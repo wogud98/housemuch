@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  # gitleaks-action이 PR의 커밋 목록을 읽는 데 필요하다(없으면 403)
+  pull-requests: read
 
 jobs:
   verify:
