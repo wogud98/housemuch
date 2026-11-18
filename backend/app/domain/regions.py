@@ -7,10 +7,13 @@
 umdNm과 맞춰 코드를 찾는다.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.domain.housing import RegionLevel, level_of
+
+_PAREN = re.compile(r"\s*\([^)]*\)")
 
 
 @dataclass(frozen=True)
@@ -45,4 +48,6 @@ class RegionIndex:
 
 def _normalize(name: str) -> str:
     # 공백이 여러 칸이거나 앞뒤에 붙어 오는 경우를 맞춘다.
-    return " ".join(name.split())
+    # 같은 이름의 리를 구분하려고 한자를 괄호로 덧붙여 오는 경우가 있다(실제 응답: "진량읍 평사리 (平沙)").
+    # 법정동 목록에는 괄호가 없으므로 떼고 맞춘다.
+    return " ".join(_PAREN.sub(" ", name).split())

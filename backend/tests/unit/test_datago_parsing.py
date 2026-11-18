@@ -76,6 +76,11 @@ def test_index_resolves_dong_and_county_ri(index: RegionIndex) -> None:
     assert index.resolve("30200", "없는동") is None
 
 
+def test_index_ignores_hanja_in_parentheses(index: RegionIndex) -> None:
+    # 실제 전국 수집에서 나온 형식: "진량읍 평사리 (平沙)". 옥천군 샘플에 같은 모양을 만들어 확인한다.
+    assert index.resolve("43730", "옥천읍 서정리 (西亭)") == index.resolve("43730", "옥천읍 서정리")
+
+
 def test_every_fixture_trade_maps_to_a_region(index: RegionIndex) -> None:
     for name in (
         "apt_trade_30200_202610.xml",
