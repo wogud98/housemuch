@@ -1,0 +1,68 @@
+# 하우스머치 아키텍처 개요
+
+결정 근거는 `docs/adr/0001`~`0007`에 있다. 이 문서는 전체 그림과 데이터 모델만 다룬다.
+
+## 구성도
+```
+브라우저 (Next.js 정적 페이지 + MapLibre)
+   │  정적 파일·경계 타일(PMTiles)       │  API (HTTPS, 세션 쿠키)
+   ▼                                    ▼
+CloudFront → S3                    서버 1대 (Docker Compose)
+                                   ├─ proxy  : Caddy (HTTPS)
+                                   ├─ api    : FastAPI ── LangGraph/LangChain ── Gemini API (개발: 무료 / 배포: 유료)
+                                   ├─ worker : arq (수집·집계·색인 정기 작업) ── data.go.kr API
+                                   ├─ redis  : arq 큐 · 질문 수 제한 · 캐시 · 대화 상태(TTL 30분)
+                                   └─ db     : PostgreSQL + PostGIS + pgvector (세션 포함)
+                                         └─ 매일 백업 → S3
+비밀값: SSM Parameter Store · 인프라: Terraform · CI/CD: GitHub Actions · 오류: Sentry · 로그: CloudWatch
+```
+
+## 저장소 구조 (예정)
+```
+frontend/   Next.js 앱 (지도, 상세 패널, 챗봇 UI, 처리방침·약관 페이지)
+backend/    FastAPI 앱 (ADR-0007)
+  app/api/v1/     라우터 (HTTP 요청·응답만)
+  app/schemas/    Pydantic 입력·출력 모델
+  app/services/   흐름 조합
+  app/domain/     순수 로직 (price_stats, loan_calc, pii_scrub) ← 다른 계층 import 금지
+  app/repositories/ DB 접근
+  app/models/     SQLAlchemy 테이블
+  app/ai/         LangGraph 챗봇 흐름, 검색, LangChain 설정 (제공자 패키지는 여기서만 import)
+  app/workers/    arq 작업: data.go.kr 수집, 집계, OKF 번들 색인
+  app/core/  app/db/
+  migrations/     Alembic
+  tests/unit/  tests/integration/
+knowledge/  OKF 지식 번들 (법령·대출 규정 Markdown)
+infra/      Terraform, docker-compose, Caddyfile
+```
+
+## 주요 API (초안)
+| 메서드·경로 | 설명 | 로그인 |
+|---|---|---|
+| `GET /stats?level=&type=&period=` | 지역 코드별 ㎡당 중위가·건수·변동계수 (지도 색칠용) | 불필요 |
+| `GET /regions/{code}` | 동네 상세: 대표 시세, 최고·최저, 월별 추이 | 불필요 |
+| `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커 | 불필요 |
+| `GET /complexes/{id}` | 단지 상세와 최근 거래 | 불필요 |
+| `GET /search?q=` | 주소·단지 검색 | 불필요 |
+| `POST /chat` | 챗봇 질문 (호출 한도 있음) | 필요 |
+| `GET /auth/{provider}/login`, `/callback`, `POST /auth/logout` | 소셜 로그인 | — |
+| `GET /me`, `DELETE /me` | 내 정보, 회원 탈퇴(즉시 파기) | 필요 |
+
+## 데이터 모델 (초안)
+| 테이블 | 주요 컬럼 | 비고 |
+|---|---|---|
+| `regions` | code(PK), level(sido/sigungu/dong), name, parent_code, geom(MultiPolygon) | 법정동 코드 기준 |
+| `complexes` | id, region_code, housing_type, name, location(Point) | 단지명이 공개되는 유형만 |
+| `raw_trades` | id, source_api, sigungu_code, deal_ym, payload(jsonb), fetched_at | 원본 보관 |
+| `trades` | id, housing_type, region_code, complex_id?, deal_date, price_krw(bigint), area_m2, floor, deal_kind(중개/직거래), canceled_at? | 금액은 원 단위 정수 |
+| `price_stats` | region_code, level, housing_type, base_ym, period_months, median_per_m2, n, cv, min_price, max_price | 미리 계산 |
+| `knowledge_chunks` | id, doc_path, okf_type, source_url, effective_date, checked_at, content, embedding(vector), embedding_model | OKF 번들 색인 |
+| `users` | id, nickname, age_confirmed_at, policy_version, created_at | |
+| `auth_identities` | user_id, provider, provider_user_id (unique) | |
+| `sessions` | id, user_id, expires_at | |
+| `chat_messages` | id, user_id, role, content, created_at | 동의한 경우에만 저장, 보관 기간 후 파기 |
+
+## 불변조건 (AGENTS.md에도 적음)
+- 금액은 원 단위 정수(bigint), 면적은 ㎡로 저장한다.
+- 화면과 챗봇에 나오는 시세·대출 수치는 DB 값이나 `loan_calc` 결과만 쓴다. LLM이 숫자를 만들지 않는다.
+- 소득·자산 입력값은 저장하지 않는다. LLM으로 보내기 전에 `pii_scrub`을 거친다.

@@ -1,0 +1,21 @@
+{
+  "context": {
+    "fileName": ["AGENTS.md", "GEMINI.md"]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          { "name": "guard-bash", "type": "command", "command": "./scripts/hooks/guard-bash.sh" }
+        ]
+      },
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          { "name": "protect-files", "type": "command", "command": "./scripts/hooks/protect-files.sh" }
+        ]
+      }
+    ]
+  }
+}

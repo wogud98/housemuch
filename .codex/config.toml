@@ -1,0 +1,15 @@
+# Codex CLI 안전 기본값
+# 위치: 프로젝트의 .codex/config.toml (신뢰한 프로젝트에서 적용) 또는 ~/.codex/config.toml
+# 작업공간 안에서만 쓰고, 네트워크는 끄고, 경계를 넘을 때는 사용자에게 묻는다.
+
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
+[sandbox_workspace_write]
+network_access = false        # 의존성 설치·외부 호출이 필요하면 그때 승인
+writable_roots = []           # 꼭 필요한 절대 경로만 하나씩 추가
+exclude_slash_tmp = true
+exclude_tmpdir_env_var = true
+
+# 금지: sandbox_mode = "danger-full-access", approval_policy = "never", --yolo
+# 예외: 통제된 일회용 CI 환경에서만 approval_policy = "never" (그래도 workspace-write + 네트워크 차단 유지)

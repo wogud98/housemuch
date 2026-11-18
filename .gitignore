@@ -1,0 +1,19 @@
+# >>> AI-Agent-Rules >>>
+# 비밀값 — 실제 값은 커밋하지 않는다 (.gitignore는 이미 추적 중인 파일은 막지 못한다)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+
+# 에이전트 로컬 상태
+.agent/allow-test-edits
+.agent/review-*.md
+.claude/settings.local.json
+CLAUDE.local.md
+# <<< AI-Agent-Rules <<<
+
+# macOS
+.DS_Store

@@ -1,0 +1,35 @@
+name: verify
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # 프로젝트 언어에 맞는 setup 단계를 여기에 추가 (예: actions/setup-node, actions/setup-python)
+      - name: verify
+        env:
+          BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
+        run: ./scripts/verify.sh
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+# 저장소 설정에서 함께 켤 것 (Settings → Rules / Branches):
+#  - main: PR 필수, 승인 1명 이상, 위 verify·secrets 체크 필수, force push·삭제 금지
+#  - CODEOWNERS로 tests/, .github/, scripts/ 변경에 사람 리뷰 강제

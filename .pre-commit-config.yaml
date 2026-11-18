@@ -1,0 +1,13 @@
+# 설치: brew install pre-commit && pre-commit install
+# 로컬 hook은 SKIP=gitleaks 나 --no-verify로 우회할 수 있다. 그래서 CI에서도 같은 검사를 필수로 돌린다.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.2  # 도입할 때 최신 안정 버전으로 고정하고 정기적으로 갱신
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
