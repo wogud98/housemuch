@@ -156,3 +156,41 @@ async def test_month_is_replaced_so_later_cancellation_is_reflected(session: Asy
     rows = (await session.scalars(select(Trade).where(Trade.region_code == "3020011100"))).all()
     assert len(rows) == 3  # 이전 2건이 남지 않고 최신 3건으로 교체됐다
     assert sum(r.canceled for r in rows) == 1
+
+
+async def test_backfill_resumes_and_stops_on_quota(session: AsyncSession) -> None:
+    from app.services.backfill import backfill
+
+    calls: list[tuple[str, str]] = []
+    quota_after = {"n": 3}  # 3번째 실거래 호출부터 한도 초과
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("getStanReginCdList"):
+            return fake_datago(request)
+        calls.append((request.url.params["LAWD_CD"], request.url.params["DEAL_YMD"]))
+        if len(calls) >= quota_after["n"]:
+            return httpx.Response(
+                200,
+                text="<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR</errMsg>"
+                "<returnReasonCode>22</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>",
+            )
+        return httpx.Response(200, text=(FIXTURES / "sh_trade_30200_202610.xml").read_text())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DatagoClient("test-key", http, rows=10_000)
+        await sync_regions(session, client)  # 대상 시군구: 30200, 43730
+        months = ["202609", "202610"]
+
+        first = await backfill(session, client, months=months, housing_types=[HousingType.DETACHED])
+        assert first.stopped_by_quota is True
+        assert first.done == 2  # 한도 전까지 받은 것은 저장됐다
+
+        quota_after["n"] = 10_000  # 다음 날: 한도 풀림
+        second = await backfill(
+            session, client, months=months, housing_types=[HousingType.DETACHED]
+        )
+
+    assert second.stopped_by_quota is False
+    assert second.skipped == 2  # 이미 받은 2건은 건너뛰었다
+    assert second.done == 2  # 나머지 2건만 새로 받았다
+    assert first.done + second.done == 2 * 2  # 시군구 2 × 월 2

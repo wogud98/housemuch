@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.datago import TRADE_APIS, DatagoClient
 from app.domain.housing import HousingType, RegionLevel, level_of, validate_region_code
+from app.domain.regions import RegionIndex
 from app.domain.trade_mapping import TradeRecord, assign_dedup_keys, map_item
 from app.repositories import regions as region_repo
 from app.repositories import trades as trade_repo
@@ -65,6 +66,8 @@ async def ingest_month(
     housing_type: HousingType,
     sigungu_code: str,
     deal_ym: str,
+    *,
+    index: RegionIndex | None = None,
 ) -> IngestResult:
     """한 유형·한 시·군·구·한 달을 받아 그 달의 거래를 통째로 교체한다.
 
@@ -72,7 +75,8 @@ async def ingest_month(
     거래 고유번호가 없어서 "같은 거래"를 확실히 가려낼 수 없다. 최신 응답 전체를 그대로 저장하는 쪽이
     가장 정확하다(ADR-0002). 지우기와 넣기는 한 트랜잭션이라, 중간에 실패하면 이전 상태가 그대로 남는다.
     """
-    index = await region_repo.load_region_index(session)
+    # 일괄 수집에서는 index를 한 번 만들어 넘겨받는다(매번 2만 행을 다시 읽지 않도록).
+    index = index or await region_repo.load_region_index(session)
     if len(index) == 0:
         raise RuntimeError("regions가 비어 있습니다. 먼저 sync_regions를 실행하세요.")
 

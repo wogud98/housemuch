@@ -158,3 +158,17 @@ def test_ri_trades_roll_up_to_eup_myeon() -> None:
     codes = {(s.region_code, s.level) for s in summarize_all_levels(trades, base_ym="202610")}
     assert ("4373025000", RegionLevel.DONG) in codes  # 리 → 읍으로 합쳐짐
     assert all(level is not RegionLevel.RI for _, level in codes)
+
+
+def test_recent_months_crosses_year_boundary() -> None:
+    from app.services.backfill import recent_months
+
+    assert recent_months("202611", 6) == [
+        "202606",
+        "202607",
+        "202608",
+        "202609",
+        "202610",
+        "202611",
+    ]
+    assert recent_months("202602", 3) == ["202512", "202601", "202602"]

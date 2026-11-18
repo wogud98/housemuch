@@ -4,6 +4,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli sync-regions
   uv run python -m app.workers.cli ingest --type apartment --sigungu 30200 --ym 202610
   uv run python -m app.workers.cli recompute --ym 202610
+  uv run python -m app.workers.cli backfill --latest 202611 --months 6 --types apartment officetel detached
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
 """
@@ -19,6 +20,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.housing import HousingType
+from app.services.backfill import backfill, recent_months
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
 
@@ -48,6 +50,21 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "recompute":
             n = await recompute_price_stats(session, args.ym)
             print(f"price_stats {n}행 저장")
+        elif args.command == "backfill":
+            months = recent_months(args.latest, args.months)
+            b = await backfill(
+                session, make_client(http), months=months,
+                housing_types=[HousingType(t) for t in args.types],
+            )  # fmt: skip
+            print(
+                f"받음 {b.done}, 건너뜀 {b.skipped}, 실패 {len(b.failed)}, 거래 {b.trades}, 코드 못 찾음 {b.unmapped}, 한도로 멈춤 {b.stopped_by_quota}"
+            )
+            for f in b.failed[:20]:
+                print("  실패:", f)
+            if not b.stopped_by_quota:
+                for ym in months:  # 각 달을 기준 월로 시세를 다시 계산한다(추이 그래프용)
+                    n = await recompute_price_stats(session, ym)
+                    print(f"  price_stats {ym}: {n}행")
     await get_engine().dispose()
 
 
@@ -62,6 +79,15 @@ def main() -> None:
     p.add_argument("--ym", required=True, help="계약 연월 YYYYMM")
     r = sub.add_parser("recompute", help="기준 월의 시세 재계산")
     r.add_argument("--ym", required=True)
+    b = sub.add_parser("backfill", help="전국 여러 달 일괄 수집(이어 받기 지원) 후 시세 재계산")
+    b.add_argument("--latest", required=True, help="마지막 달 YYYYMM")
+    b.add_argument("--months", type=int, default=6)
+    b.add_argument(
+        "--types",
+        nargs="+",
+        default=["apartment", "officetel", "detached"],
+        choices=[t.value for t in HousingType],
+    )
     asyncio.run(_run(parser.parse_args()))
 
 

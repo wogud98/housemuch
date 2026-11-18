@@ -2,9 +2,10 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.domain.housing import RegionLevel
 from app.domain.regions import RegionIndex, RegionRow
@@ -45,3 +46,21 @@ async def upsert_regions(
 async def load_region_index(session: AsyncSession) -> RegionIndex:
     rows = await session.execute(select(Region.code, Region.full_name))
     return RegionIndex(RegionRow(code, full_name) for code, full_name in rows)
+
+
+async def list_trade_sigungu_codes(session: AsyncSession) -> list[str]:
+    """실거래 API에 넣을 시·군·구 코드 5자리 목록.
+
+    읍·면·동을 직접 거느린 시·군·구만 고른다. 구가 있는 시(예: 수원시 41110)는 빼고 그 아래 구
+    (장안구 41111 등)를 넣는다. 실거래 API는 구 코드로 요청해야 하기 때문이다.
+    """
+    child = aliased(Region)
+    stmt = (
+        select(Region.code)
+        .where(
+            Region.level == RegionLevel.SIGUNGU,
+            exists().where(child.parent_code == Region.code, child.level == RegionLevel.DONG),
+        )
+        .order_by(Region.code)
+    )
+    return [code[:5] for code in (await session.scalars(stmt)).all()]

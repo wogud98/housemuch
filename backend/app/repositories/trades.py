@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from sqlalchemy import delete, func, select, tuple_
+from sqlalchemy import delete, exists, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,20 @@ async def save_raw_page(
 
 
 ComplexKey = tuple[str, str, str, str]  # (주택 유형, 법정동 코드, 단지명, 지번)
+
+
+async def has_raw_page(
+    session: AsyncSession, source_api: str, sigungu_code: str, deal_ym: str
+) -> bool:
+    """이미 받아 둔 달인지 확인한다. 일괄 수집을 중간에 멈췄다가 이어 받을 때 쓴다."""
+    stmt = select(
+        exists().where(
+            RawTrade.source_api == source_api,
+            RawTrade.sigungu_code == sigungu_code,
+            RawTrade.deal_ym == deal_ym,
+        )
+    )
+    return bool(await session.scalar(stmt))
 
 
 async def upsert_complexes(
