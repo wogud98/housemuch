@@ -26,7 +26,8 @@ BASE_URL = "https://apis.data.go.kr"
 TRADE_APIS: dict[HousingType, str] = {
     HousingType.APARTMENT: "RTMSDataSvcAptTrade",
     HousingType.OFFICETEL: "RTMSDataSvcOffiTrade",
-    HousingType.ROW_HOUSE: "RTMSDataSvcRHTrade",
+    # 연립·다세대는 2026년에 주소가 RTMSDataSvcRHTrade2로 바뀌었다(이전 주소는 403).
+    HousingType.ROW_HOUSE: "RTMSDataSvcRHTrade2",
     HousingType.DETACHED: "RTMSDataSvcSHTrade",
 }
 REGION_API_PATH = "/1741000/StanReginCd/getStanReginCdList"

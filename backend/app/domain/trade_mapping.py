@@ -4,7 +4,7 @@
 - 아파트: aptNm(단지명), aptDong(동), excluUseAr(전용면적), floor
 - 오피스텔: offiNm(단지명), excluUseAr, floor
 - 단독·다가구: houseType("단독"/"다가구"), totalFloorAr(연면적), plottageAr(대지면적), 지번 일부 가림, 층 없음
-- 연립·다세대: 아직 승인이 반영되지 않아 응답을 보지 못했다. 응답을 확인한 뒤 매핑을 추가한다.
+- 연립·다세대: mhouseNm(단지명), houseType("연립"/"다세대"), excluUseAr, floor, landAr(대지권 면적, 저장 안 함)
 
 같은 거래가 여러 행으로 올 수 있다(실제 응답으로 확인, 2026-11-18).
 - 신고 후 해제되고 다시 신고되면, 해제 행(cdealType "O")과 정상 행이 둘 다 온다.
@@ -38,6 +38,7 @@ Item = dict[str, str]
 _COMPLEX_NAME_FIELD = {
     HousingType.APARTMENT: "aptNm",
     HousingType.OFFICETEL: "offiNm",
+    HousingType.ROW_HOUSE: "mhouseNm",
 }
 
 
@@ -66,9 +67,6 @@ def _get(item: Item, field: str) -> str:
 
 
 def map_item(item: Item, housing_type: HousingType, region_code: str) -> TradeRecord:
-    if housing_type is HousingType.ROW_HOUSE:
-        raise NotImplementedError("연립·다세대 응답 형식을 아직 확인하지 못했다(ADR-0002).")
-
     detached = housing_type is HousingType.DETACHED
     name_field = _COMPLEX_NAME_FIELD.get(housing_type)
     complex_name = (_get(item, name_field) or None) if name_field else None

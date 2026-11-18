@@ -87,6 +87,7 @@ def test_every_fixture_trade_maps_to_a_region(index: RegionIndex) -> None:
         "offi_trade_30200_202610.xml",
         "sh_trade_30200_202610.xml",
         "sh_trade_43730_202610.xml",
+        "rh_trade_30200_202610.xml",
     ):
         for item in parse_trade_response(fixture(name)).items:
             assert index.resolve(item["sggCd"], item["umdNm"]) is not None, (name, item["umdNm"])
@@ -154,6 +155,12 @@ def test_look_alike_rows_are_all_kept(index: RegionIndex) -> None:
     }
 
 
-def test_row_house_mapping_is_not_guessed() -> None:
-    with pytest.raises(NotImplementedError):
-        map_item({}, HousingType.ROW_HOUSE, "3020011100")
+def test_row_house_item_maps_to_record(index: RegionIndex) -> None:
+    item = parse_trade_response(fixture("rh_trade_30200_202610.xml")).items[0]
+    code = index.resolve(item["sggCd"], item["umdNm"])
+    assert code is not None
+    record = map_item(item, HousingType.ROW_HOUSE, code)
+    assert record.complex_name == "성하그린타운"
+    assert record.price_krw == 145_000_000
+    assert record.area_m2 == Decimal("81.00")
+    assert record.floor == 1
