@@ -1,0 +1,8 @@
+"""v1 API 라우터 모음. 새 라우터를 만들면 여기 `router`에 등록한다."""
+
+from fastapi import APIRouter
+
+from app.api.v1 import health
+
+router = APIRouter()
+router.include_router(health.router)

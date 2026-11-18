@@ -3,11 +3,22 @@
 <!-- 백로그 전체가 아니라 "실행 가능한 작은 항목 + 완료 증거"의 목록이다. 검증까지 끝난 항목만 체크한다. -->
 
 ## 지금
-- [ ] T-003: 프로젝트 골격 생성 (frontend/ backend/ infra/) + verify.sh에 실제 lint/test 명령 등록 + 서울 리전 비용 확인
-- [ ] T-004: data.go.kr 활용신청 → 응답 필드·호출 한도 확인 → 수집·정제·집계 구현
+- [ ] T-004: 실거래 데이터 수집·정제·집계
+  - 완료기준: 한 시·군·구 1개월치를 수집해 `trades`·`price_stats`에 저장하고, 정제·집계 함수 단위 테스트가 통과한다
+  - 검증: `./scripts/verify.sh` + 수집 결과 행 수 확인
+  - 범위: `backend/app/{models,repositories,workers,domain}/`, `backend/migrations/`
+  - 선행: 사용자의 공공데이터포털 인증키
+
+## 다음
+- [ ] T-005: 행정구역 경계 → PMTiles, 배경 지도 선정(이용 조건 확인), 지도 색칠
+- [ ] T-006: 동네·단지 상세 API와 패널, 주소 검색
+- [ ] T-007: OKF 지식 번들 작성·색인 + loan_calc(Attested Computation) + LangGraph 챗봇
+- [ ] T-008: 소셜 로그인(Google·카카오), 처리방침·약관 페이지
+- [ ] T-009: AWS 배포(Terraform, multi-arch 이미지, Budgets 알림)
 
 ## 막힘
 
 ## 완료 (최근 5개만 남기고 나머지는 git·이슈 트래커로)
+- [x] T-003: 프로젝트 골격 — 검증: `./scripts/verify.sh` pass, compose `/health` ok (2026-11-18)
 - [x] T-002: 아키텍처 설계 — 검증: ADR 0001~0006 accepted (사용자, 2026-11-18), 커밋 없음
 - [x] T-001: 제품 요구사항 확정 — 검증: spec.md Approved (사용자, 2026-11-18), 커밋 없음

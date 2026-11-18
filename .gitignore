@@ -17,3 +17,8 @@ CLAUDE.local.md
 
 # macOS
 .DS_Store
+
+# Terraform 상태 파일에는 리소스 정보와 비밀값이 들어갈 수 있다.
+.terraform/
+*.tfstate
+*.tfstate.*

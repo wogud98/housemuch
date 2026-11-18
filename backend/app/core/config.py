@@ -1,0 +1,58 @@
+"""애플리케이션 설정.
+
+모든 설정은 환경변수(또는 로컬 개발용 `.env`)에서 읽는다. 코드에 비밀값을 쓰지 않는다.
+운영 환경에서는 서버가 시작할 때 SSM Parameter Store 값을 환경변수로 넣어 준다. (ADR-0001)
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+from typing import Self
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class LlmTier(StrEnum):
+    # free: Gemini 무료 등급. 입력이 Google 제품 개선에 쓰일 수 있으므로 가짜 데이터로만 테스트한다.
+    # paid: 결제 계정이 연결된 유료 등급. 공개 배포에서는 반드시 이 값이어야 한다. (ADR-0005)
+    FREE = "free"
+    PAID = "paid"
+
+
+class Settings(BaseSettings):
+    # 환경변수 이름은 필드 이름의 대문자다. 예: env → ENV, database_url → DATABASE_URL
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    env: Environment = Environment.DEVELOPMENT
+    llm_tier: LlmTier = LlmTier.FREE
+
+    # 기본값은 로컬 docker compose 기준이다. 운영에서는 환경변수로 덮어쓴다.
+    database_url: str = "postgresql+asyncpg://housemuch:housemuch@localhost:5432/housemuch"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # SecretStr: print나 로그에 찍혀도 값이 '**********'로 가려진다.
+    gemini_api_key: SecretStr | None = None
+    sentry_dsn: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def _forbid_free_llm_in_production(self) -> Self:
+        """운영 환경에서 무료 LLM 등급을 쓰면 시작 자체를 막는다.
+
+        무료 등급으로 공개 배포하면 실제 사용자의 소득·자산 입력이 Google 검토자에게 노출될 수 있다.
+        실수를 문서가 아니라 코드로 막기 위한 안전장치다. (ADR-0005)
+        """
+        if self.env is Environment.PRODUCTION and self.llm_tier is not LlmTier.PAID:
+            raise ValueError("ENV=production 에서는 LLM_TIER=paid 여야 합니다 (ADR-0005).")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """설정 객체를 한 번만 만들어 재사용한다. 테스트에서는 Settings(...)를 직접 만들어 쓴다."""
+    return Settings()

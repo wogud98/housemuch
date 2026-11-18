@@ -1,8 +1,6 @@
 # 하우스머치 (housemuch) — Agent guide
 
-<!-- 이 파일은 모든 AI 에이전트(Claude Code, Codex, Gemini CLI)가 읽는 단일 원본이다.
-     CLAUDE.md / GEMINI.md는 이 파일을 불러오기만 한다. 200줄 미만으로 유지할 것.
-     <...> 칸을 채우고, 해당 없는 줄은 지운다. 이 주석은 채운 뒤 지워도 된다. -->
+<!-- 모든 AI 에이전트(Claude Code, Codex, Gemini CLI)가 읽는 단일 원본. CLAUDE.md / GEMINI.md는 이 파일을 불러오기만 한다. 200줄 미만 유지. -->
 
 ## 한 줄 소개
 전국 동네별 부동산 시세를 지도 색상으로 보여주고, 시세 추이·동네 이슈·기사·AI 리서치와 부동산 상담 챗봇(RAG)을 제공하는 미니멀 웹사이트. 대상: "우리 집·우리 동네 얼마지?"가 궁금한 일반 사용자. 목적: 백엔드·AI 활용·설계 역량을 보여주는 개인 포트폴리오.
@@ -14,17 +12,25 @@
 4. TODO 하나 선택 → 완료기준·검증 명령을 먼저 말하기
 
 ## 저장소 지도
-- 소스: `<src/>`
-- 테스트: `<tests/>` (규칙: `<src/foo/bar.py> → <tests/foo/test_bar.py>`)
+- `backend/app/`: FastAPI. 계층 `api → services → ai → schemas → repositories → models → db → core`, 순수 로직은 `domain/` (ADR-0007, import-linter로 강제)
+- `backend/tests/`: `unit/`(domain·core), `integration/`(API·DB). 규칙: `app/core/config.py → tests/unit/test_config.py`
+- `frontend/src/`: Next.js 정적 내보내기 + MapLibre. 테스트는 같은 폴더의 `*.test.ts`
+  - `frontend/AGENTS.md`는 `next dev`가 자동으로 만드는 파일이다. frontend 작업 전에 읽는다(Next.js 16 문서: `frontend/node_modules/next/dist/docs/`)
+- `knowledge/`: 챗봇 지식 OKF v0.2 번들 (`knowledge/README.md`)
+- `infra/`: `docker-compose.yml`(로컬), `Caddyfile`(운영 HTTPS), `db/`(PostGIS+pgvector 이미지), `terraform/`
 - 문서: `docs/` · 설계 결정: `docs/adr/` · 스펙: `specs/`
-- 생성 파일(직접 수정 금지): `<경로>` → 재생성 명령 `<명령>`
+- 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
 
 ## 명령 (저장소 루트에서)
 ```sh
-<설치 명령>
-<lint 명령>
-<단위 테스트 명령>          # 단일 테스트: <예: pytest path::test_name>
-<빌드 명령>
+docker compose -f infra/docker-compose.yml up -d --build   # 로컬 DB·Redis·API·worker → http://127.0.0.1:8000/health
+(cd backend && uv sync)                                     # backend 설치
+(cd backend && uv run ruff check . && uv run mypy app tests && uv run lint-imports)
+(cd backend && uv run pytest -q)                            # 단일 테스트: uv run pytest tests/unit/test_config.py::test_name
+(cd frontend && npm ci)                                     # frontend 설치
+(cd frontend && npm run lint && npm run typecheck && npm test)   # 단일 테스트: npx vitest run src/lib/config.test.ts
+(cd frontend && npm run dev)                                # http://localhost:3000
+(cd frontend && npm run build)                              # 정적 파일 → frontend/out/
 ./scripts/verify.sh         # 전체 검증 = 완료 판정 기준
 ```
 
