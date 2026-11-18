@@ -28,7 +28,16 @@
 - `trades.region_code` → `regions` 외래키는 경계 데이터를 넣는 T-005에서 건다(지금은 regions가 비어 있다).
 - 재계산은 시·도 단위로 나눠 읽고, 집계하고, 저장한다. 1GB 서버에서 전국 1년치를 한 번에 메모리에 올리지 않기 위해서다. 시·도 집계에는 그 시·도의 거래만 필요하므로 결과는 같다.
 - 집계 기준값은 임시값이다: `MIN_TRADES = 5`, `HIGH_DISPERSION_CV = 0.35` (`app/domain/price_stats.py`). 실제 분포를 보고 확정한다.
-- 아직 실제 응답으로 확인하지 않은 것: 필드 이름(`dealAmount`, `excluUseAr`, `cdealType` 등), 금액 형식(만 원, 콤마), 해제 표시("O"), 법정동 코드 구성(`sggCd` + `umdCd`). 공개 자료 여러 곳에서 일치하지만, 인증키를 받은 뒤 실제 응답을 `tests/fixtures/`에 저장하고 다시 검증한다.
+- 실제 응답으로 확인한 것 (2026-11-18, 대전 유성구 30200 · 2026-10, `backend/tests/fixtures/datago/`):
+  - 응답은 XML. 정상이면 `resultCode` 000, 승인되지 않은 API는 HTTP 403 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`(코드 30).
+  - 쓰는 API: 아파트 `RTMSDataSvcAptTrade`(상세 자료 `...AptTradeDev`는 신청 안 함), 오피스텔 `RTMSDataSvcOffiTrade`, 단독·다가구 `RTMSDataSvcSHTrade`, 연립·다세대 `RTMSDataSvcRHTrade`(승인 후 아직 403, 재확인 필요).
+  - `dealAmount`는 만 원 단위에 콤마가 있다(예: "68,630"). 해제가 아닌 거래의 `cdealType`·`cdealDay`는 공백 한 칸(" ")이다.
+  - 계약일은 `dealYear`·`dealMonth`·`dealDay` 세 필드로 나뉘어 온다. 거래 유형은 `dealingGbn`("중개거래"/"직거래").
+  - **법정동 코드가 없다.** `sggCd`(5자리)와 동 이름 `umdNm`만 온다. 10자리 코드로 바꾸려면 법정동 코드 목록이 필요하다.
+  - 면적: 아파트·오피스텔은 `excluUseAr`(전용면적). **단독·다가구에는 전용면적이 없고** `totalFloorAr`(연면적)와 `plottageAr`(대지면적)만 있다.
+  - 층: 아파트·오피스텔은 `floor`, 단독·다가구는 없다.
+  - 단지명: 아파트 `aptNm`(+`aptDong`), 오피스텔 `offiNm`. 단독·다가구는 `jibun`이 가려져 온다(예: "6**"). 고유 거래 번호는 없다.
+  - 한 시·군·구 한 달에 아파트만 수백 건(유성구 10월 450건)이라 페이지 나눠 받기가 필요하다.
 
 ## 검토한 대안
 - 요청할 때마다 `trades`에서 바로 집계 — 데이터가 바뀌면 바로 반영되지만, 전국 지도를 그릴 때 수천 개 지역을 매번 계산해서 느리다.
