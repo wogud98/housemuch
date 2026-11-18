@@ -15,6 +15,8 @@ from arq.connections import RedisSettings
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.db.session import get_engine, make_sessionmaker
+from app.services.price_stats import recompute_price_stats
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,12 @@ async def heartbeat(ctx: dict[str, Any]) -> None:
     logger.info("worker heartbeat")
 
 
+async def recompute_stats(ctx: dict[str, Any], base_ym: str) -> int:
+    """기준 월(YYYYMM)의 시세를 다시 계산한다. 수집 작업이 끝난 뒤 실행한다(T-004에서 연결)."""
+    async with make_sessionmaker(get_engine())() as session:
+        return await recompute_price_stats(session, base_ym)
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
     logger.info("worker started")
@@ -37,6 +45,6 @@ class WorkerSettings:
 
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_startup = startup
-    functions: ClassVar[list[Any]] = [heartbeat]
+    functions: ClassVar[list[Any]] = [heartbeat, recompute_stats]
     # 매시 정각에 heartbeat 실행. 실제 수집 작업도 이런 식으로 등록한다.
     cron_jobs: ClassVar[list[Any]] = [cron(heartbeat, minute=0)]

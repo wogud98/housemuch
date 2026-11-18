@@ -19,14 +19,15 @@
 - `knowledge/`: 챗봇 지식 OKF v0.2 번들 (`knowledge/README.md`)
 - `infra/`: `docker-compose.yml`(로컬), `Caddyfile`(운영 HTTPS), `db/`(PostGIS+pgvector 이미지), `terraform/`
 - 문서: `docs/` · 설계 결정: `docs/adr/` · 스펙: `specs/`
-- 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
+- 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `backend/migrations/versions/` → 적용된 마이그레이션은 고치지 말고 새 마이그레이션을 추가, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
 
 ## 명령 (저장소 루트에서)
 ```sh
 docker compose -f infra/docker-compose.yml up -d --build   # 로컬 DB·Redis·API·worker → http://127.0.0.1:8000/health
 (cd backend && uv sync)                                     # backend 설치
 (cd backend && uv run ruff check . && uv run mypy app tests && uv run lint-imports)
-(cd backend && uv run pytest -q)                            # 단일 테스트: uv run pytest tests/unit/test_config.py::test_name
+(cd backend && uv run pytest -q)                            # DB 필요(위 compose). 단일 테스트: uv run pytest tests/unit/test_config.py::test_name
+(cd backend && uv run alembic upgrade head)                 # 마이그레이션 적용. 새 파일: uv run alembic revision --autogenerate -m "설명" → 반드시 읽고 고친 뒤 커밋
 (cd frontend && npm ci)                                     # frontend 설치
 (cd frontend && npm run lint && npm run typecheck && npm test)   # 단일 테스트: npx vitest run src/lib/config.test.ts
 (cd frontend && npm run dev)                                # http://localhost:3000

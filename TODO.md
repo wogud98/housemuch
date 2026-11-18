@@ -8,6 +8,7 @@
   - 검증: `./scripts/verify.sh` + 수집 결과 행 수 확인
   - 범위: `backend/app/{models,repositories,workers,domain}/`, `backend/migrations/`
   - 선행: 사용자의 공공데이터포털 인증키
+  - 진행: [x] DB 모델·마이그레이션 [x] 집계 규칙·재계산 서비스 [ ] 실제 응답 확인·필드 매핑 [ ] 수집 클라이언트·upsert [ ] 1개월치 수집
 
 ## 다음
 - [ ] T-005: 행정구역 경계 → PMTiles, 배경 지도 선정(이용 조건 확인), 지도 색칠

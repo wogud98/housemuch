@@ -51,11 +51,11 @@ infra/      Terraform, docker-compose, Caddyfile
 ## 데이터 모델 (초안)
 | 테이블 | 주요 컬럼 | 비고 |
 |---|---|---|
-| `regions` | code(PK), level(sido/sigungu/dong), name, parent_code, geom(MultiPolygon) | 법정동 코드 기준 |
-| `complexes` | id, region_code, housing_type, name, location(Point) | 단지명이 공개되는 유형만 |
-| `raw_trades` | id, source_api, sigungu_code, deal_ym, payload(jsonb), fetched_at | 원본 보관 |
-| `trades` | id, housing_type, region_code, complex_id?, deal_date, price_krw(bigint), area_m2, floor, deal_kind(중개/직거래), canceled_at? | 금액은 원 단위 정수 |
-| `price_stats` | region_code, level, housing_type, base_ym, period_months, median_per_m2, n, cv, min_price, max_price | 미리 계산 |
+| `regions` | code(PK), level(sido/sigungu/dong), name, parent_code, geom(MultiPolygon)? | 법정동 코드 기준. 테이블만 있음, 데이터는 T-005 |
+| `complexes` | id, housing_type, region_code, name, jibun, build_year?, location(Point)? | 단지명이 공개되는 유형만. 구현됨(T-004) |
+| `raw_trades` | id, source_api, sigungu_code, deal_ym, page, payload(jsonb), fetched_at | 원본 보관. 구현됨(T-004) |
+| `trades` | id, dedup_key(unique), housing_type, region_code, complex_id?, deal_date, price_krw(bigint), area_m2, floor?, deal_kind(중개/직거래/모름), canceled, canceled_on?, raw_trade_id? | 금액은 원 단위 정수. 구현됨(T-004) |
+| `price_stats` | PK(region_code, housing_type, base_ym), level, period_months, n, median_per_m2?, cv?, min_price_krw?, max_price_krw?, computed_at | 미리 계산. 구현됨(T-004) |
 | `knowledge_chunks` | id, doc_path, okf_type, source_url, effective_date, checked_at, content, embedding(vector), embedding_model | OKF 번들 색인 |
 | `users` | id, nickname, age_confirmed_at, policy_version, created_at | |
 | `auth_identities` | user_id, provider, provider_user_id (unique) | |

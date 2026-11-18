@@ -4,39 +4,38 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-18, Claude Code
-- 브랜치: `feat/scaffold` (main 브랜치에는 아직 커밋이 없음)
-- 목표: T-003 프로젝트 골격 — 완료, 사용자 코드 검토 대기
-- 상태: ready-for-review
+- 브랜치: `feat/t004-trades` (← `feat/scaffold` ← main 비어 있음)
+- 목표: T-004 실거래 데이터 수집·정제·집계
+- 상태: blocked (공공데이터포털 인증키 대기) — 키 없이 가능한 부분은 완료
 
 ## 검증된 사실
 - 동작함:
-  - backend: ruff·mypy(strict)·import-linter(계층 규칙 2개)·pytest 8개 통과 — 근거: `./scripts/verify.sh`
-  - import-linter가 `domain/`의 금지 import를 실제로 잡음 — 근거: 임시 파일로 BROKEN 확인 후 삭제
-  - frontend: ESLint·tsc·Vitest 3개·정적 빌드(`out/`) 통과
-  - 로컬 compose: db(postgis 3.7.0, vector 0.8.7), redis(maxmemory 64mb, volatile-lru), api(`/health` → `{"status":"ok"}`, appuser로 실행), worker(arq, heartbeat cron 등록) 기동
-  - 메모리(빈 상태): api 47MB, worker 39MB, redis 19MB, db 25MB
+  - DB 테이블 5개(regions, complexes, raw_trades, trades, price_stats) — 근거: `alembic upgrade head` → `downgrade base` → `upgrade head` 성공, `alembic check` 차이 없음
+  - 시세 집계 규칙(중위가, 해제 제외, 3→6→12개월 확장, 변동계수, 시·도/구/동 묶기) — 근거: 단위 테스트
+  - 재계산 서비스가 실제 DB에 price_stats를 저장하고, 두 번 돌려도 행이 늘지 않음 — 근거: 통합 테스트(housemuch_test DB)
+  - `./scripts/verify.sh` 통과: backend 51개, frontend 3개
 - 알려진 위험:
-  - frontend 개발 의존성(eslint-config-next → fast-glob)에 npm audit high 16건. 런타임 의존성은 0건(`npm audit --omit=dev`). 강제 수정(`--force`)은 하지 않음
-  - Terraform이 설치되어 있지 않아 `infra/terraform`은 문법 검사를 하지 않음
-  - 배경 지도는 MapLibre 데모 타일(임시). 화면을 브라우저로 직접 확인하지는 않았고, 빌드된 HTML만 확인함
-  - `postgis/postgis` 이미지는 arm64 빌드가 없어 `pgvector/pgvector:pg17` + `postgresql-17-postgis-3`로 바꿈
-- 제약: 공개 배포 전 `LLM_TIER=paid` 필수(코드로 강제)
+  - 응답 필드 이름·형식은 공개 자료 기준이며 실제 응답으로 확인 전(ADR-0002 구현 메모)
+  - data.go.kr 아파트 상세 API가 403을 낸다는 2026-09 보고가 있음. 키를 받으면 먼저 확인
+  - MIN_TRADES=5, HIGH_DISPERSION_CV=0.35는 임시값
+  - frontend 개발 의존성 npm audit high 16건(런타임 0건)
+  - 실행 중인 api·worker 컨테이너는 이전 이미지. 새 코드를 쓰려면 `docker compose ... up -d --build`
+- 제약: 통합 테스트와 verify.sh는 DB 컨테이너가 떠 있어야 한다
 
 ## 이번 세션 변경
-- `8accac1`: 규칙·spec·ADR 0001~0006
-- (이번 커밋): backend/frontend/infra/knowledge 골격, ADR-0007, verify.sh·CI 실제 명령
+- `feat/scaffold`: `8accac1` 문서, `9ef6e52` 골격
+- `feat/t004-trades`: DB 모델·마이그레이션, domain(housing, trade_parsing, price_stats), repository·service·worker 작업, 통합 테스트, CI에 DB 추가
 
 ## 검증 결과
 | 명령 또는 수동 확인 | 결과 | 근거 / 실패 요약 |
 |---|---|---|
-| `./scripts/verify.sh` | pass | 2026-11-18, backend 5단계 + frontend 4단계 실행 |
-| `docker compose -f infra/docker-compose.yml up -d --build` + `curl /health` | pass | 2026-11-18 |
+| `./scripts/verify.sh` | pass | 2026-11-18, backend 51 tests, frontend 3 tests + build |
+| alembic upgrade/downgrade/upgrade + check | pass | 2026-11-18, 개발 DB |
 | CI(GitHub Actions) | 미실행 | 원격 저장소 없음 |
 
 ## 다음 한 단계
-1. 사용자 코드 검토 → 피드백 반영 → main 병합
-2. T-004: 공공데이터포털 인증키 발급 → 응답 필드·호출 한도 확인 → DB 모델·Alembic·수집 구현
+1. 인증키 받으면: 아파트 매매 API 1회 호출 → 응답을 `backend/tests/fixtures/`에 저장 → 필드 매핑·dedup_key 확정 → 수집 클라이언트와 upsert 구현 → 한 시·군·구 1개월치 수집
 
 ## 막힌 점 / 결정 필요
-- 사용자: 공공데이터포털 활용신청(T-004에 필요)
-- 사용자: GitHub 원격 저장소 생성 여부(CI 실행에 필요)
+- 사용자: 공공데이터포털 인증키(아파트·오피스텔·연립다세대·단독다가구 매매 4개 API 활용신청)
+- 사용자: GitHub 원격 저장소 생성 여부(CI 실행)

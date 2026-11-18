@@ -1,1 +1,8 @@
-"""models 계층: SQLAlchemy 테이블 정의. (T-004에서 regions, trades 등을 추가한다)"""
+"""models 계층: SQLAlchemy 테이블 정의.
+
+Alembic이 모든 테이블을 찾을 수 있도록 여기서 모델을 import해 둔다.
+"""
+
+from app.models.real_estate import Complex, PriceStat, RawTrade, Region, Trade
+
+__all__ = ["Complex", "PriceStat", "RawTrade", "Region", "Trade"]

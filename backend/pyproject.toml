@@ -20,7 +20,7 @@ dependencies = [
     "pyyaml>=6.0.3",
     "redis>=5.3.1",
     "sentry-sdk>=2.75.0",
-    "sqlalchemy>=2.1.9",
+    "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -45,6 +45,8 @@ target-version = "py313"
 [tool.ruff.lint]
 # E/F: 기본 오류, I: import 정렬, B: 흔한 버그 패턴, UP: 최신 문법, S: 보안(bandit), ASYNC: async 실수
 select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+# E501(줄 길이): 코드 줄 길이는 ruff format이 맞춘다. 한글 주석·문서 문자열은 조금 길어도 허용한다.
+ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 # 테스트에서는 assert 사용이 정상이다.
@@ -54,6 +56,11 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
+
+# asyncpg는 타입 정보를 제공하지 않는다(테스트 준비 코드에서만 직접 쓴다).
+[[tool.mypy.overrides]]
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
