@@ -46,6 +46,11 @@ docker compose -f infra/docker-compose.yml up -d --build   # 로컬 DB·Redis·A
 - 사용자의 소득·자산 입력은 저장하지 않고, LLM 호출 전에 `pii_scrub`을 거친다.
 - 실거래 데이터는 공공데이터포털 API로만 받는다(스크래핑 금지).
 
+## 커밋 메시지·PR 제목
+- 형식 `type: 제목`. 제목은 짧은 한국어 명사형, 끝에 마침표 없음, "~했습니다/~입니다" 금지. 괄호 범위(`feat(backend):`) 쓰지 않음. 범위는 대시(F1–F11).
+- type: feat · fix · docs · style(포맷만) · design(화면·CSS) · test · refactor · build(빌드·의존성) · ci · perf · chore · rename · remove
+- 본문은 필요할 때만: 무엇을·왜. 관련 이슈는 끝에(`Fixes #1`).
+
 ## 문서 계약
 - 동작·API·설정·개발 절차가 바뀌면 같은 변경 안에서 문서를 고친다.
 - 되돌리기 어렵거나 여러 모듈에 영향을 주는 결정은 `docs/adr/NNNN-*.md`로 남긴다.
