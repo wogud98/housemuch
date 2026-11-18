@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-18, Claude Code
-- 브랜치: `feat/t004-trades` (← `feat/scaffold` ← main 비어 있음)
+- 브랜치: `feat/t004-trades` ([PR #2](https://github.com/wogud98/housemuch/pull/2), base `feat/scaffold` [PR #1](https://github.com/wogud98/housemuch/pull/1) → main)
 - 목표: T-004 실거래 데이터 수집·정제·집계
-- 상태: in-progress — 유성구 3개월 실수집·집계까지 동작. 남은 것: 연립·다세대(403), 전국 수집 일정, 집계 기준값 확정
+- 상태: ready-for-review — 전국 6개월 수집 완료. CI는 테스트 변조 검사의 사람 승인 대기
 
 ## 검증된 사실
 - 동작함:
@@ -17,7 +17,9 @@
   - httpx 로그로 인증키가 새지 않음 — 근거: 테스트(수정을 빼면 실패하는 것까지 확인)
   - `./scripts/verify.sh` 통과: backend 80개, frontend 3개
 - 알려진 위험:
-  - 연립·다세대 API(`RTMSDataSvcRHTrade`)는 사용자가 승인됐다고 했지만 아직 403. 매핑도 응답을 본 뒤 작성
+  - 연립·다세대 API(`RTMSDataSvcRHTrade`)는 승인됐다고 했지만 아직 403. 승인된 End Point 확인 필요
+  - 전국 6개월 수집: 거래 246,718건, 실패 0, 코드 못 찾음 2건(원천 데이터 시군구 기재 오류로 보임)
+  - GitHub 브랜치 보호는 비공개 무료 저장소에서 불가(403)
   - 집계 기준값(MIN_TRADES=5, CV=0.35)은 임시값. 시·군·구 이상은 CV가 모두 0.35를 넘음(ADR-0002)
   - 해제일(`cdealDay`) 형식 "26.11.04"는 확인됨. 등기일(`rgstDate`)은 저장하지 않음
   - frontend 개발 의존성 npm audit high 16건(런타임 0건)
@@ -37,10 +39,11 @@
 | CI(GitHub Actions) | 미실행 | 원격 저장소 없음 |
 
 ## 다음 한 단계
-1. 연립·다세대 API 재확인 → 매핑 추가
-2. 전국 수집 계획: 시·군·구 약 250 × 4유형 × 12개월 ≈ 12,000회 호출 → 개발계정 일일 한도 확인 후 며칠에 나눠 받기(arq 정기 작업)
+1. 사용자 승인 후 `[test-change-approved]` 커밋으로 CI 통과 → PR #1, #2 병합
+2. 매일 최근 3개월 재수집 arq 정기 작업, 연립·다세대(End Point 확인 후)
+3. T-005 지도 색칠
 
 ## 막힌 점 / 결정 필요
 - 사용자: 연립·다세대 API 승인 상태 재확인
-- 사용자: 전국 과거 데이터를 몇 개월치 받을지(기본 제안: 12개월)
-- 사용자: GitHub 원격 저장소 생성 여부(CI 실행)
+- 사용자: PR CI의 테스트·CI 설정 변경 승인(`[test-change-approved]`)
+- 사용자: 연립·다세대 API End Point
