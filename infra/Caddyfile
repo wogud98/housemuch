@@ -1,0 +1,15 @@
+# 운영용 리버스 프록시. Caddy가 Let's Encrypt 인증서를 자동으로 발급·갱신한다(HTTPS). (ADR-0001)
+{$DOMAIN} {
+	encode gzip
+
+	# 보안 헤더 (spec 7절). CSP는 프론트엔드 도메인이 정해지면 함께 조정한다.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy api:8000
+}

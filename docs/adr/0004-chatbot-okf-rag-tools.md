@@ -11,15 +11,27 @@
 - OKF(Open Knowledge Format)는 Google이 2026년 6월 공개한 규격이다. 지식을 Markdown 파일과 메타데이터(필수 필드는 `type`)로 정리하고, 0.2 버전에서 신뢰도·최신성 필드가 추가됐다. 번들이 크면 여전히 검색 시스템으로 색인하라고 안내한다.
 
 ## 결정
-- 지식 원본: `knowledge/` 폴더에 OKF 번들을 둔다.
-  - 파일 1개 = 지식 1단위. 예: 주택임대차보호법 제6조(계약의 갱신), 규제지역 LTV 기준.
-  - 메타데이터에 `type`, 출처 URL, 시행일·기준일, 최종 확인일을 넣는다.
+- 지식 원본: `knowledge/` 폴더에 OKF v0.2 번들을 둔다(규격: GoogleCloudPlatform/knowledge-catalog `okf/SPEC.md`, 2026-11-18 확인).
+  - 파일 1개 = concept 1개. 예: 주택임대차보호법 제6조(계약의 갱신), 규제지역 LTV 기준.
+  - 쓰는 frontmatter (규격 필드):
+    - `type`(필수), `title`, `description`, `tags`
+    - `sources`: 출처 목록. 항목마다 `id`, `resource`(URL), `title`, `author`, `last_modified`를 둔다. 본문의 각 주장에는 `[^id]` 각주를 달아 출처와 연결한다.
+    - `generated`: `{by, at}` — 누가(사람·에이전트) 언제 썼는지
+    - `verified`: `[{by, at}]` — 누가 원문과 대조해 확인했는지. `human:` 확인이 있어야 "human-reviewed" 등급이 된다.
+    - `status`(draft | stable | deprecated), `stale_after`(이 시각이 지나면 오래된 정보)
+  - 하우스머치 확장 필드(규격은 모르는 키를 허용한다): `effective_from`·`effective_to`(법령·규정 시행 기간).
+  - 챗봇은 `status: stable`이고 human-reviewed인 concept만 답변 근거로 쓴다. `stale_after`가 지났으면 답변에 "확인이 필요한 정보"라고 표시한다.
+  - `index.md`(목차)와 `log.md`(변경 이력)를 번들에 둔다.
   - 원문은 국가법령정보센터, 금융위원회 보도자료 같은 공식 출처에서만 가져온다.
   - 변경은 git 커밋으로 남기고, PR에서 리뷰한다.
 - 색인: 수집 배치가 번들을 조각으로 나누고 임베딩을 만들어 pgvector에 넣는다. 메타데이터도 함께 저장해서 검색할 때 기준일로 거를 수 있게 한다.
-- 계산: 대출 한도 계산은 `backend`의 순수 Python 모듈(`loan_calc`)이 한다.
-  - 규정 수치(LTV·DSR 비율 등)는 기준일이 붙은 규칙 파일에서 읽는다. 코드에 숫자를 직접 쓰지 않는다.
-  - 경계값을 포함해 단위 테스트로 검증한다.
+- 계산: 대출 한도 계산은 `backend/app/domain/loan_calc`(순수 Python)가 한다.
+  - OKF의 **Attested Computation** concept(`type: Attested Computation`, `runtime: python`)로 계산의 계약을 적는다.
+    - `parameters`: LLM이 채울 수 있는 값의 이름과 타입만 정한다(소득, 주택 가격, 지역 등).
+    - `computation`: 계산 코드 경로. LLM은 값만 넣을 수 있고 계산식은 만들거나 바꿀 수 없다.
+    - `attester`: 실제로 실행된 것이 승인된 계산인지 확인하는 결정적 검사(LLM 아님).
+  - 규정 수치(LTV·DSR 비율 등)는 시행 기간이 붙은 규칙 파일에서 읽는다. 코드에 숫자를 직접 쓰지 않는다.
+  - 경계값을 포함해 단위 테스트로 검증한다. 검증에 실패한 계산 결과는 화면에 보여 주지 않는다.
 - 대화 흐름:
   1. LLM이 질문을 분류한다: 계산 / 법령·규정 / 범위 밖.
   2. 필요한 정보가 빠졌으면 되묻는다.
@@ -38,7 +50,8 @@
 - 비용·위험:
   - 지식 번들을 처음 만들고 계속 최신으로 유지하는 데 손이 간다.
   - OKF는 초기 버전(0.x)이라 규격이 바뀔 수 있다. 번들 읽기 코드를 한곳에 모아 둔다.
+  - Attested Computation은 원래 SQL 실행 같은 외부 계산을 검증하려고 만든 개념이다. Python 함수 호출에 맞게 영수증(receipt) 형식을 정해야 한다(T-00x 챗봇 작업에서).
 
 ## 검증과 후속
 - [ ] 질문·기대답변 평가 세트(예: 30문항)를 만들어 근거 인용률과 계산 정확도를 측정한다
-- [ ] 지식 파일의 최종 확인일이 오래되면 경고하는 검사를 CI에 넣는다
+- [ ] `stale_after`가 지났거나 `verified`가 없는 stable concept를 경고하는 검사를 CI에 넣는다

@@ -9,9 +9,18 @@ step() { printf '\n▶ %s\n' "$1"; ran=1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # ── PROJECT: 프로젝트 고유 명령이 있으면 여기에 적고, 아래 자동 감지는 지워도 된다 ──
-# step "lint";      <명령>
-# step "typecheck"; <명령>
-# step "test";      <명령>
+# backend (Python, uv) — 서브셸 ( ) 안에서 cd 하므로 다음 단계의 현재 폴더에 영향을 주지 않는다.
+step "backend: format";    (cd backend && uv run ruff format --check .)
+step "backend: lint";      (cd backend && uv run ruff check .)
+step "backend: typecheck"; (cd backend && uv run mypy app tests)
+step "backend: 계층 규칙"; (cd backend && uv run lint-imports)
+step "backend: test";      (cd backend && uv run pytest -q)
+# frontend (Next.js) — node_modules가 없으면 먼저 설치한다.
+[[ -d frontend/node_modules ]] || (cd frontend && npm ci)
+step "frontend: lint";      (cd frontend && npm run -s lint)
+step "frontend: typecheck"; (cd frontend && npm run -s typecheck)
+step "frontend: test";      (cd frontend && npm test --silent)
+step "frontend: build";     (cd frontend && npm run -s build >/dev/null)
 # ─────────────────────────────────────────────────────────────────────────────
 
 if [[ $ran -eq 0 ]]; then
