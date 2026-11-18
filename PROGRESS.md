@@ -6,36 +6,41 @@
 - 마지막 갱신: 2026-11-18, Claude Code
 - 브랜치: `feat/t004-trades` (← `feat/scaffold` ← main 비어 있음)
 - 목표: T-004 실거래 데이터 수집·정제·집계
-- 상태: blocked (공공데이터포털 인증키 대기) — 키 없이 가능한 부분은 완료
+- 상태: in-progress — 유성구 3개월 실수집·집계까지 동작. 남은 것: 연립·다세대(403), 전국 수집 일정, 집계 기준값 확정
 
 ## 검증된 사실
 - 동작함:
-  - DB 테이블 5개(regions, complexes, raw_trades, trades, price_stats) — 근거: `alembic upgrade head` → `downgrade base` → `upgrade head` 성공, `alembic check` 차이 없음
-  - 시세 집계 규칙(중위가, 해제 제외, 3→6→12개월 확장, 변동계수, 시·도/구/동 묶기) — 근거: 단위 테스트
-  - 재계산 서비스가 실제 DB에 price_stats를 저장하고, 두 번 돌려도 행이 늘지 않음 — 근거: 통합 테스트(housemuch_test DB)
-  - `./scripts/verify.sh` 통과: backend 51개, frontend 3개
+  - 법정동코드 API → regions 20,560행 — 근거: `python -m app.workers.cli sync-regions`
+  - 유성구 2026-08~10 실수집: 아파트 292/292/450, 오피스텔 31/34/43, 단독·다가구 9/4/3건, 모두 저장, 코드 못 찾음 0 — 근거: cli ingest 출력
+  - 10월 기준 시세 52행 계산 — 근거: `cli recompute --ym 202610`, 동별 값 확인(도룡동 평당 4,672만, 원내동 826만)
+  - 같은 달을 다시 받으면 통째로 교체됨(해제 반영) — 근거: 통합 테스트
+  - httpx 로그로 인증키가 새지 않음 — 근거: 테스트(수정을 빼면 실패하는 것까지 확인)
+  - `./scripts/verify.sh` 통과: backend 80개, frontend 3개
 - 알려진 위험:
-  - 응답 필드 이름·형식은 공개 자료 기준이며 실제 응답으로 확인 전(ADR-0002 구현 메모)
-  - data.go.kr 아파트 상세 API가 403을 낸다는 2026-09 보고가 있음. 키를 받으면 먼저 확인
-  - MIN_TRADES=5, HIGH_DISPERSION_CV=0.35는 임시값
+  - 연립·다세대 API(`RTMSDataSvcRHTrade`)는 사용자가 승인됐다고 했지만 아직 403. 매핑도 응답을 본 뒤 작성
+  - 집계 기준값(MIN_TRADES=5, CV=0.35)은 임시값. 시·군·구 이상은 CV가 모두 0.35를 넘음(ADR-0002)
+  - 해제일(`cdealDay`) 형식 "26.11.04"는 확인됨. 등기일(`rgstDate`)은 저장하지 않음
   - frontend 개발 의존성 npm audit high 16건(런타임 0건)
-  - 실행 중인 api·worker 컨테이너는 이전 이미지. 새 코드를 쓰려면 `docker compose ... up -d --build`
+  - 실행 중인 api·worker 컨테이너는 이전 이미지
+  - `backend/.env`에 SENTRY_DSN이 있음. 테스트에서는 비워서 실행하도록 막음
 - 제약: 통합 테스트와 verify.sh는 DB 컨테이너가 떠 있어야 한다
 
-## 이번 세션 변경
-- `feat/scaffold`: `8accac1` 문서, `9ef6e52` 골격
-- `feat/t004-trades`: DB 모델·마이그레이션, domain(housing, trade_parsing, price_stats), repository·service·worker 작업, 통합 테스트, CI에 DB 추가
+## 이번 세션 변경 (feat/t004-trades)
+- `e1718f7` 테이블·집계·재계산, `64bc19b` 실제 응답 샘플, (이번 커밋) 법정동 동기화·수집 클라이언트·한 달 교체·단독 거래가 중위값·로그 보안
 
 ## 검증 결과
 | 명령 또는 수동 확인 | 결과 | 근거 / 실패 요약 |
 |---|---|---|
-| `./scripts/verify.sh` | pass | 2026-11-18, backend 51 tests, frontend 3 tests + build |
-| alembic upgrade/downgrade/upgrade + check | pass | 2026-11-18, 개발 DB |
+| `./scripts/verify.sh` | pass | 2026-11-18, backend 80, frontend 3 + build |
+| alembic 2개 리비전 up/down/up + check | pass | 2026-11-18 |
+| 실제 API 수집(유성구 3개월) | pass | 2026-11-18, 연립·다세대만 403 |
 | CI(GitHub Actions) | 미실행 | 원격 저장소 없음 |
 
 ## 다음 한 단계
-1. 인증키 받으면: 아파트 매매 API 1회 호출 → 응답을 `backend/tests/fixtures/`에 저장 → 필드 매핑·dedup_key 확정 → 수집 클라이언트와 upsert 구현 → 한 시·군·구 1개월치 수집
+1. 연립·다세대 API 재확인 → 매핑 추가
+2. 전국 수집 계획: 시·군·구 약 250 × 4유형 × 12개월 ≈ 12,000회 호출 → 개발계정 일일 한도 확인 후 며칠에 나눠 받기(arq 정기 작업)
 
 ## 막힌 점 / 결정 필요
-- 사용자: 공공데이터포털 인증키(아파트·오피스텔·연립다세대·단독다가구 매매 4개 API 활용신청)
+- 사용자: 연립·다세대 API 승인 상태 재확인
+- 사용자: 전국 과거 데이터를 몇 개월치 받을지(기본 제안: 12개월)
 - 사용자: GitHub 원격 저장소 생성 여부(CI 실행)

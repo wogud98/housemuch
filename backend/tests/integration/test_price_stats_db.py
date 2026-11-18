@@ -11,7 +11,7 @@ from app.domain.trade_parsing import DealKind
 from app.models import PriceStat, Trade
 from app.services.price_stats import recompute_price_stats
 
-BONGMYEONG = "3020011600"  # 대전 유성구 봉명동
+BONGMYEONG = "3020011100"  # 대전 유성구 봉명동
 GANGNAM_YEOKSAM = "1168010100"  # 서울 강남구 역삼동
 
 

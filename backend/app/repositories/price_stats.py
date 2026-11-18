@@ -74,6 +74,7 @@ async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat])
             "level": s.level,
             "period_months": s.period_months,
             "n": s.n,
+            "median_price_krw": s.median_price_krw,
             "median_per_m2": s.median_per_m2,
             "cv": s.cv,
             "min_price_krw": s.min_price_krw,

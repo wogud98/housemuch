@@ -16,7 +16,7 @@ from app.domain.price_stats import (
     summarize_all_levels,
 )
 
-BONGMYEONG = "3020011600"  # 대전 유성구 봉명동
+BONGMYEONG = "3020011100"  # 대전 유성구 봉명동
 APT = HousingType.APARTMENT
 
 
@@ -108,12 +108,12 @@ def test_price_per_m2_uses_area() -> None:
 
 
 def test_summarize_all_levels_rolls_up_to_sigungu_and_sido() -> None:
-    sinseong = "3020012100"  # 같은 유성구의 다른 동
-    trades = [trade(50_000) for _ in range(3)] + [trade(50_000, region=sinseong) for _ in range(3)]
+    jukdong = "3020012100"  # 같은 유성구의 죽동
+    trades = [trade(50_000) for _ in range(3)] + [trade(50_000, region=jukdong) for _ in range(3)]
     stats = {(s.region_code, s.level): s for s in summarize_all_levels(trades, base_ym="202610")}
 
-    assert stats[("3020011600", RegionLevel.DONG)].n == 3  # 동 단위는 부족
-    assert not stats[("3020011600", RegionLevel.DONG)].is_sufficient
+    assert stats[("3020011100", RegionLevel.DONG)].n == 3  # 동 단위는 부족
+    assert not stats[("3020011100", RegionLevel.DONG)].is_sufficient
     assert stats[("3020000000", RegionLevel.SIGUNGU)].n == 6  # 구 단위로 합치면 충분
     assert stats[("3020000000", RegionLevel.SIGUNGU)].is_sufficient
     assert stats[("3000000000", RegionLevel.SIDO)].n == 6
@@ -123,3 +123,38 @@ def test_summarize_all_levels_rolls_up_to_sigungu_and_sido() -> None:
 def test_invalid_base_ym_is_rejected(bad: str) -> None:
     with pytest.raises(ValueError):
         parse_base_ym(bad)
+
+
+def detached(price_manwon: int) -> TradeForStats:
+    # 단독·다가구는 전용면적이 없다.
+    return TradeForStats(
+        BONGMYEONG, HousingType.DETACHED, date(2026, 10, 15), price_manwon * 10_000, None, False
+    )
+
+
+def test_detached_uses_median_sale_price_not_per_m2() -> None:
+    stat = summarize(
+        [detached(p) for p in (50_000, 60_000, 70_000, 80_000, 900_000)],
+        region_code=BONGMYEONG,
+        level=RegionLevel.DONG,
+        housing_type=HousingType.DETACHED,
+        base_ym="202610",
+    )
+    assert stat.median_per_m2 is None
+    assert stat.median_price_krw == 70_000 * 10_000
+    assert stat.is_sufficient
+    assert stat.cv is not None  # 거래가 기준으로 잰다
+
+
+def test_apartment_also_keeps_median_sale_price() -> None:
+    stat = run([trade(p) for p in (30_000, 40_000, 50_000, 60_000, 70_000)])
+    assert stat.median_price_krw == 50_000 * 10_000
+    assert stat.median_per_m2 == 5_000_000
+
+
+def test_ri_trades_roll_up_to_eup_myeon() -> None:
+    ri = "4373025021"  # 옥천군 옥천읍 죽향리
+    trades = [trade(50_000, region=ri) for _ in range(MIN_TRADES)]
+    codes = {(s.region_code, s.level) for s in summarize_all_levels(trades, base_ym="202610")}
+    assert ("4373025000", RegionLevel.DONG) in codes  # 리 → 읍으로 합쳐짐
+    assert all(level is not RegionLevel.RI for _, level in codes)

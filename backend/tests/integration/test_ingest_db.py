@@ -1,0 +1,158 @@
+"""수집 흐름 통합 테스트: 가짜 공공데이터포털(실제 응답 샘플을 돌려줌) → DB 저장 → 시세 재계산."""
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.clients.datago import DatagoClient
+from app.domain.housing import HousingType
+from app.models import Complex, PriceStat, RawTrade, Region, Trade
+from app.services.ingest import ingest_month, sync_regions
+from app.services.price_stats import recompute_price_stats
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "datago"
+TRADE_FIXTURES = {
+    ("RTMSDataSvcAptTrade", "30200"): "apt_trade_30200_202610.xml",
+    ("RTMSDataSvcOffiTrade", "30200"): "offi_trade_30200_202610.xml",
+    ("RTMSDataSvcSHTrade", "30200"): "sh_trade_30200_202610.xml",
+    ("RTMSDataSvcSHTrade", "43730"): "sh_trade_43730_202610.xml",
+}
+
+
+def fake_datago(request: httpx.Request) -> httpx.Response:
+    path = request.url.path
+    if path.endswith("getStanReginCdList"):
+        # 실제 API는 전국을 페이지로 주지만, 테스트는 두 지역 샘플을 한 페이지에 합쳐 준다.
+        import json
+
+        rows = []
+        for code in ("30200", "43730"):
+            data = json.loads((FIXTURES / f"stan_regin_cd_{code}.json").read_text())
+            rows += data["StanReginCd"][1]["row"]
+        body = {
+            "StanReginCd": [
+                {"head": [{"totalCount": len(rows)}, {"RESULT": {"resultCode": "INFO-0"}}]},
+                {"row": rows},
+            ]
+        }
+        return httpx.Response(200, text=json.dumps(body, ensure_ascii=False))
+    api = path.split("/")[2]
+    name = TRADE_FIXTURES[(api, request.url.params["LAWD_CD"])]
+    return httpx.Response(200, text=(FIXTURES / name).read_text())
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[DatagoClient]:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake_datago)) as http:
+        # rows를 크게 잡아 샘플(totalCount가 실제 값이라 크다)에서 한 페이지만 받게 한다.
+        yield DatagoClient("test-key", http, rows=10_000)
+
+
+async def count(session: AsyncSession, model: type) -> int:
+    return int(await session.scalar(select(func.count()).select_from(model)) or 0)
+
+
+async def test_sync_regions_saves_all_levels_with_parents(
+    session: AsyncSession, client: DatagoClient
+) -> None:
+    saved = await sync_regions(session, client)
+
+    assert saved == 54 + 135
+    bongmyeong = await session.get(Region, "3020011100")
+    assert bongmyeong is not None
+    assert bongmyeong.full_name == "대전광역시 유성구 봉명동"
+    assert bongmyeong.parent_code == "3020000000"
+
+
+async def test_ingest_saves_raw_trades_complexes_and_is_idempotent(
+    session: AsyncSession, client: DatagoClient
+) -> None:
+    await sync_regions(session, client)
+
+    apt = await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+    sh = await ingest_month(session, client, HousingType.DETACHED, "43730", "202610")
+
+    assert (apt.items, apt.saved, apt.unmapped) == (3, 3, 0)
+    assert (sh.unmapped, sh.saved) == (0, sh.items)
+    assert await count(session, RawTrade) == 2
+    trades_before = await count(session, Trade)
+    assert trades_before == 3 + sh.items
+    assert await count(session, Complex) >= 1  # 아파트 단지가 만들어졌다
+
+    # 같은 달을 다시 받아도 거래가 늘지 않는다(dedup_key upsert).
+    await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+    assert await count(session, Trade) == trades_before
+
+    detached = await session.scalar(select(Trade).where(Trade.housing_type == HousingType.DETACHED))
+    assert detached is not None
+    assert detached.area_m2 is None and detached.plot_area_m2 is not None
+    assert detached.region_code.startswith("43730")
+
+
+async def test_ingest_requires_regions(session: AsyncSession, client: DatagoClient) -> None:
+    with pytest.raises(RuntimeError, match="sync_regions"):
+        await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+
+
+async def test_end_to_end_recompute_after_ingest(
+    session: AsyncSession, client: DatagoClient
+) -> None:
+    await sync_regions(session, client)
+    await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+    await ingest_month(session, client, HousingType.OFFICETEL, "30200", "202610")
+
+    written = await recompute_price_stats(session, "202610")
+
+    assert written > 0
+    sigungu = await session.scalar(
+        select(PriceStat).where(
+            PriceStat.region_code == "3020000000",
+            PriceStat.housing_type == HousingType.APARTMENT,
+        )
+    )
+    assert sigungu is not None
+    assert sigungu.n == 3  # 샘플이 3건뿐이라 MIN_TRADES(5) 미만
+    assert sigungu.median_price_krw is None  # → 데이터 부족으로 표시된다
+
+
+async def test_month_is_replaced_so_later_cancellation_is_reflected(session: AsyncSession) -> None:
+    """1차 수집: 정상 2건(구분 불가) → 2차 수집: 그중 1건이 해제 + 재신고 1건. 결과가 최신 응답과 같아야 한다."""
+    base = (
+        "<aptNm>테스트단지</aptNm><aptDong> </aptDong><buildYear>2000</buildYear>"
+        "<dealAmount>50,000</dealAmount><dealYear>2026</dealYear><dealMonth>10</dealMonth><dealDay>5</dealDay>"
+        "<dealingGbn>중개거래</dealingGbn><excluUseAr>84.9</excluUseAr><floor>3</floor><jibun>1</jibun>"
+        "<sggCd>30200</sggCd><umdNm>봉명동</umdNm>"
+    )
+    active = f"<item>{base}<cdealType> </cdealType><cdealDay> </cdealDay></item>"
+    canceled = f"<item>{base}<cdealType>O</cdealType><cdealDay>26.11.04</cdealDay></item>"
+    responses = [[active, active], [active, canceled, active]]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("getStanReginCdList"):
+            return fake_datago(request)
+        items = responses[0]
+        return httpx.Response(
+            200,
+            text="<response><header><resultCode>000</resultCode></header><body><items>"
+            + "".join(items)
+            + f"</items><totalCount>{len(items)}</totalCount></body></response>",
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DatagoClient("test-key", http, rows=10_000)
+        await sync_regions(session, client)
+
+        first = await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+        assert first.saved == 2  # 구분할 수 없는 두 거래가 하나로 합쳐지지 않는다
+
+        responses.pop(0)
+        second = await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")
+
+    assert second.saved == 3
+    rows = (await session.scalars(select(Trade).where(Trade.region_code == "3020011100"))).all()
+    assert len(rows) == 3  # 이전 2건이 남지 않고 최신 3건으로 교체됐다
+    assert sum(r.canceled for r in rows) == 1

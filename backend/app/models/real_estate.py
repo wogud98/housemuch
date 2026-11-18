@@ -40,13 +40,16 @@ def _enum(cls: type, name: str) -> Enum:
 
 
 class Region(Base):
-    """행정구역(시·도, 시·군·구, 법정동). 경계(geom)는 T-005에서 채운다."""
+    """행정구역(시·도, 시·군·구, 읍·면·동, 리). 행정안전부 법정동코드 API로 채운다. 경계(geom)는 T-005."""
 
     __tablename__ = "regions"
 
     code: Mapped[str] = mapped_column(String(10), primary_key=True)  # 법정동 코드 10자리
     level: Mapped[RegionLevel] = mapped_column(_enum(RegionLevel, "region_level"))
-    name: Mapped[str] = mapped_column(String(50))
+    name: Mapped[str] = mapped_column(String(50))  # 가장 아래 이름. 예: "봉명동"
+    full_name: Mapped[str] = mapped_column(
+        String(100), default=""
+    )  # 예: "대전광역시 유성구 봉명동"
     parent_code: Mapped[str | None] = mapped_column(ForeignKey("regions.code"))
     # SRID 4326 = 위도·경도(WGS84). MapLibre와 같은 좌표계다.
     geom: Mapped[Any | None] = mapped_column(Geometry("MULTIPOLYGON", srid=4326))
@@ -90,7 +93,8 @@ class Trade(Base):
     __tablename__ = "trades"
     __table_args__ = (
         CheckConstraint("price_krw > 0", name="price_positive"),
-        CheckConstraint("area_m2 > 0", name="area_positive"),
+        # 전용면적은 단독·다가구에 없으므로 NULL을 허용한다. 값이 있으면 0보다 커야 한다.
+        CheckConstraint("area_m2 IS NULL OR area_m2 > 0", name="area_positive"),
         # 지도 집계 질의: "이 유형, 이 지역, 이 기간"을 빠르게 찾는다.
         Index("ix_trades_type_region_date", "housing_type", "region_code", "deal_date"),
     )
@@ -105,7 +109,15 @@ class Trade(Base):
     complex_id: Mapped[int | None] = mapped_column(ForeignKey("complexes.id"))
     deal_date: Mapped[date] = mapped_column(Date)
     price_krw: Mapped[int] = mapped_column(BigInteger)  # 원 단위 정수(AGENTS.md 불변조건)
-    area_m2: Mapped[Decimal] = mapped_column(Numeric(8, 2))  # 전용면적 ㎡
+    area_m2: Mapped[Decimal | None] = mapped_column(
+        Numeric(8, 2)
+    )  # 전용면적 ㎡ (단독·다가구는 NULL)
+    plot_area_m2: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2)
+    )  # 대지면적 ㎡ (단독·다가구)
+    total_floor_area_m2: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2)
+    )  # 연면적 ㎡ (단독·다가구)
     floor: Mapped[int | None] = mapped_column(SmallInteger)
     deal_kind: Mapped[DealKind] = mapped_column(_enum(DealKind, "deal_kind"))
     canceled: Mapped[bool] = mapped_column(default=False)
@@ -135,7 +147,12 @@ class PriceStat(Base):
     level: Mapped[RegionLevel] = mapped_column(_enum(RegionLevel, "region_level"))
     period_months: Mapped[int] = mapped_column(SmallInteger)
     n: Mapped[int] = mapped_column(Integer)
-    median_per_m2: Mapped[int | None] = mapped_column(BigInteger)  # 원/㎡, 데이터 부족이면 NULL
+    median_price_krw: Mapped[int | None] = mapped_column(
+        BigInteger
+    )  # 거래가 중위값(원). 단독·다가구의 대표값
+    median_per_m2: Mapped[int | None] = mapped_column(
+        BigInteger
+    )  # 원/㎡. 단독·다가구이거나 데이터 부족이면 NULL
     cv: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
     min_price_krw: Mapped[int | None] = mapped_column(BigInteger)
     max_price_krw: Mapped[int | None] = mapped_column(BigInteger)

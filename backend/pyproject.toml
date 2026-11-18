@@ -8,6 +8,7 @@ dependencies = [
     "arq>=0.28.0",
     "asyncpg>=0.32.0",
     "authlib>=1.9.9",
+    "defusedxml>=0.7.1",
     "fastapi>=0.163.2",
     "geoalchemy2>=0.21.0",
     "httpx>=0.28.1",
@@ -31,6 +32,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.5",
+    "types-defusedxml>=0.7.0.20260504",
     "types-pyyaml>=6.0.12.20261113",
 ]
 
@@ -49,8 +51,8 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# 테스트에서는 assert 사용이 정상이다.
-"tests/**" = ["S101"]
+# S101: 테스트의 assert는 정상. S105/S106: 테스트용 가짜 키 문자열은 비밀값이 아니다.
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -80,7 +82,7 @@ layers = [
     "app.main",
     "app.api | app.workers",
     "app.services",
-    "app.ai",
+    "app.ai | app.clients",
     "app.schemas",
     "app.repositories",
     "app.models",
@@ -93,7 +95,7 @@ name = "domain은 순수 로직만 둔다 (DB·LLM·네트워크·다른 계층 
 type = "forbidden"
 source_modules = ["app.domain"]
 forbidden_modules = [
-    "app.api", "app.workers", "app.services", "app.ai", "app.schemas",
+    "app.api", "app.workers", "app.services", "app.ai", "app.clients", "app.schemas",
     "app.repositories", "app.models", "app.db", "app.main",
     "sqlalchemy", "langchain", "langgraph", "httpx", "redis", "arq", "fastapi",
 ]

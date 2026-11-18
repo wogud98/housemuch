@@ -66,8 +66,8 @@ def test_floor_allows_basement_and_missing() -> None:
 
 
 def test_region_code_roll_up() -> None:
-    code = "3020011600"
-    assert region_code_at(code, RegionLevel.DONG) == "3020011600"
+    code = "3020011100"
+    assert region_code_at(code, RegionLevel.DONG) == "3020011100"
     assert region_code_at(code, RegionLevel.SIGUNGU) == "3020000000"
     assert region_code_at(code, RegionLevel.SIDO) == "3000000000"
 
