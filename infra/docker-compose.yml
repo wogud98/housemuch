@@ -37,6 +37,11 @@ services:
 
   api:
     build: ../backend
+    # 로컬 개발: backend/.env의 API 키(공공데이터포털·브이월드 등)를 읽는다. 파일이 없어도 뜬다.
+    # 아래 environment 값(DB·Redis 주소 등)이 .env보다 우선한다. 운영에서는 SSM에서 받는다(ADR-0001).
+    env_file: &backend-env-file
+      - path: ../backend/.env
+        required: false
     environment: &backend-env
       ENV: development
       LLM_TIER: free
@@ -55,6 +60,7 @@ services:
   worker:
     build: ../backend
     command: ["arq", "app.workers.main.WorkerSettings"]
+    env_file: *backend-env-file
     environment: *backend-env
     depends_on:
       db: { condition: service_healthy }
