@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AUTO_3D_PITCH, fillOpacity, isOverlayLayer, pitchForZoom, STATION_FILTER } from "./mapStyle";
+import { AUTO_3D_PITCH, fillOpacity, HIDDEN_BASEMAP_LAYERS, isOverlayLayer, pitchForZoom, STATION_FILTER } from "./mapStyle";
 
 describe("pitchForZoom (3D 하이브리드)", () => {
   it("13단계 이하는 언제나 내려다보는 시점(축소하면 2D로 돌아온다)", () => {
@@ -40,5 +40,12 @@ describe("fillOpacity / isOverlayLayer", () => {
 describe("STATION_FILTER", () => {
   it("실제 데이터의 역 분류(railway)를 고른다", () => {
     expect(STATION_FILTER).toEqual(["==", ["get", "class"], "railway"]);
+  });
+});
+
+describe("HIDDEN_BASEMAP_LAYERS", () => {
+  it("배경 지도의 시설 아이콘만 숨기고 우리 레이어는 건드리지 않는다", () => {
+    expect(HIDDEN_BASEMAP_LAYERS).toContain("poi_r1");
+    expect(HIDDEN_BASEMAP_LAYERS.some(isOverlayLayer)).toBe(false);
   });
 });

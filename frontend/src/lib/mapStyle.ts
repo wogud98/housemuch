@@ -8,6 +8,13 @@
  * 무료 서비스라 바뀌거나 중단될 수 있다. 배포 전에 대안(직접 호스팅 등)을 검토한다(ADR-0003).
  */
 export const BASEMAP_URL = "https://tiles.openfreemap.org/styles/liberty";
+/**
+ * 숨기는 배경 지도 레이어: 상점·미용실·버스정류장 같은 시설 아이콘(liberty의 poi_*).
+ * 미니멀 방향에 맞춰 숨기고, 필요한 시설(역, 학교·병원·마트)은 우리 레이어로 골라서 보여 준다(사용자 결정, 2026-11-19).
+ * 지명·도로 이름·물 이름은 남긴다.
+ */
+export const HIDDEN_BASEMAP_LAYERS = ["poi_r1", "poi_r7", "poi_r20", "poi_transit"] as const;
+
 /** 배경 지도의 OpenMapTiles 벡터 소스 이름. 역 표시가 이 소스를 쓴다. */
 export const BASEMAP_VECTOR_SOURCE = "openmaptiles";
 

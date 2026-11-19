@@ -36,6 +36,7 @@ import {
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
   fillOpacity,
+  HIDDEN_BASEMAP_LAYERS,
   KOREAN_NAME,
   pitchForZoom,
   STATION_FILTER,
@@ -266,6 +267,10 @@ export default function KoreaMap() {
         },
         paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
+      // 배경 지도의 시설 아이콘을 숨긴다(없는 레이어는 건너뜀: 배경 지도 스타일이 바뀌어도 오류 없이)
+      for (const id of HIDDEN_BASEMAP_LAYERS) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+      }
       map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id;
         if (id != null) setSelectedComplexId(Number(id));
