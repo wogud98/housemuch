@@ -7,12 +7,28 @@ import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl 
 import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 
+import ComplexPanel from "@/components/ComplexPanel";
 import Legend from "@/components/Legend";
 import RegionPanel from "@/components/RegionPanel";
 import SearchBox from "@/components/SearchBox";
 import TypeSwitch from "@/components/TypeSwitch";
-import { fetchMapStats, type HousingType, type MapStats, type RegionLevel, type SearchItem } from "@/lib/api";
-import { buildFillColorExpression, NO_DATA_COLOR, NO_DATA_STRIPE, valuedCodes } from "@/lib/colors";
+import {
+  fetchComplexMarkers,
+  fetchMapStats,
+  type HousingType,
+  type MapStats,
+  markersToGeoJSON,
+  type RegionLevel,
+  type SearchItem,
+} from "@/lib/api";
+import {
+  buildFillColorExpression,
+  formatKrw,
+  NO_DATA_COLOR,
+  NO_DATA_STRIPE,
+  perPyeong,
+  valuedCodes,
+} from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import { stripePattern } from "@/lib/pattern";
@@ -29,6 +45,10 @@ const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
 
 const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
+
+/** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
+const MARKER_MIN_ZOOM = 14;
+const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 /** maplibre worker 파일 주소. scripts/copy-maplibre-worker.mjs가 복사해 둔다(번들링 때문에 기본 주소가 틀어진다). */
 const MAPLIBRE_WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
@@ -57,6 +77,7 @@ export default function KoreaMap() {
   const [stats, setStats] = useState<MapStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -97,7 +118,16 @@ export default function KoreaMap() {
           maxzoom: zoom.max,
         };
         map.addLayer(
-          { ...common, id: `fill-${lv}`, type: "fill", paint: { "fill-color": NO_DATA_COLOR, "fill-opacity": 0.72 } },
+          {
+            ...common,
+            id: `fill-${lv}`,
+            type: "fill",
+            paint: {
+              "fill-color": NO_DATA_COLOR,
+              // 단지 마커가 보이는 단계(14~)에서는 동네 색을 옅게 해 길·지명·마커가 잘 보이게 한다
+              "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.72, 15, 0.35] as unknown as number,
+            },
+          },
           firstLabel,
         );
         // 대표값이 없는 지역 위에 빗금을 깐다. 처음에는 아무 지역도 고르지 않고(빈 목록),
@@ -133,12 +163,47 @@ export default function KoreaMap() {
           firstLabel,
         );
         map.on("click", `fill-${lv}`, (e: MapLayerMouseEvent) => {
+          // 단지 마커를 누른 경우에는 그 아래 동네 클릭을 무시한다(마커 클릭이 처리한다)
+          if (map.queryRenderedFeatures(e.point, { layers: ["complex-circles"] }).length > 0) return;
           const f = e.features?.[0];
-          if (f) setSelectedCode(String(f.properties.code));
+          if (f) {
+            setSelectedComplexId(null);
+            setSelectedCode(String(f.properties.code));
+          }
         });
         map.on("mouseenter", `fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", `fill-${lv}`, () => (map.getCanvas().style.cursor = ""));
       }
+      // 단지 마커: 화면 범위의 단지를 API에서 받아 채운다(아래 effect 3)
+      map.addSource("complexes", { type: "geojson", data: EMPTY_FC });
+      map.addLayer({
+        id: "complex-circles",
+        type: "circle",
+        source: "complexes",
+        minzoom: MARKER_MIN_ZOOM,
+        paint: { "circle-radius": 5, "circle-color": "#171717", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
+      });
+      map.addLayer({
+        id: "complex-labels",
+        type: "symbol",
+        source: "complexes",
+        minzoom: MARKER_MIN_ZOOM,
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Noto Sans Regular"], // 배경 지도(positron)가 제공하는 글꼴. 한글도 그려진다
+          "text-size": 11,
+          "text-offset": [0, 1.1],
+          "text-anchor": "top",
+          "text-optional": true, // 겹치면 글자만 숨기고 점은 남긴다
+        },
+        paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+      });
+      map.on("click", "complex-circles", (e: MapLayerMouseEvent) => {
+        const id = e.features?.[0]?.properties.id;
+        if (id != null) setSelectedComplexId(Number(id));
+      });
+      map.on("mouseenter", "complex-circles", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "complex-circles", () => (map.getCanvas().style.cursor = ""));
       setMapReady(true);
     });
 
@@ -187,6 +252,38 @@ export default function KoreaMap() {
     return () => controller.abort();
   }, [mapReady, level, housingType]);
 
+  // 3) 단지 마커: 지도를 움직이거나 유형을 바꾸면, 충분히 확대돼 있을 때만 화면 범위의 단지를 받는다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    let controller = new AbortController();
+    const refresh = () => {
+      controller.abort(); // 지도를 계속 움직이면 이전 요청은 버린다
+      controller = new AbortController();
+      const source = map.getSource("complexes") as { setData: (d: unknown) => void } | undefined;
+      if (map.getZoom() < MARKER_MIN_ZOOM) {
+        source?.setData(EMPTY_FC);
+        return;
+      }
+      const b = map.getBounds();
+      fetchComplexMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], housingType, { signal: controller.signal })
+        .then((markers) =>
+          source?.setData(
+            markersToGeoJSON(markers, (m) =>
+              m.median_per_m2 != null ? `${m.name} ${formatKrw(perPyeong(m.median_per_m2))}` : m.name,
+            ),
+          ),
+        )
+        .catch(() => undefined); // 마커는 보조 정보라 실패해도 지도는 그대로 쓴다
+    };
+    refresh();
+    map.on("moveend", refresh);
+    return () => {
+      controller.abort();
+      map.off("moveend", refresh);
+    };
+  }, [mapReady, housingType]);
+
   // 4) 선택한 지역에 테두리를 그린다(세 단계 모두 같은 조건, 그 단계에 없는 코드는 그려지지 않음)
   useEffect(() => {
     const map = mapRef.current;
@@ -204,6 +301,7 @@ export default function KoreaMap() {
       }
     }
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
+    setSelectedComplexId(null);
     setSelectedCode(item.code);
   };
 
@@ -222,8 +320,21 @@ export default function KoreaMap() {
       <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
         <Legend stats={stats} />
       </div>
+      {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
+      {selectedComplexId != null && (
+        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+          <ComplexPanel
+            complexId={selectedComplexId}
+            onClose={() => setSelectedComplexId(null)}
+            onOpenRegion={(code) => {
+              setSelectedComplexId(null);
+              setSelectedCode(code);
+            }}
+          />
+        </div>
+      )}
       {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
-      {selectedCode && (
+      {selectedCode && selectedComplexId == null && (
         <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
           <RegionPanel code={selectedCode} housingType={housingType} onClose={() => setSelectedCode(null)} />
         </div>
