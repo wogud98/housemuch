@@ -172,3 +172,13 @@ def test_recent_months_crosses_year_boundary() -> None:
         "202611",
     ]
     assert recent_months("202602", 3) == ["202512", "202601", "202602"]
+
+
+def test_default_base_month_skips_current_incomplete_month() -> None:
+    from app.domain.price_stats import default_base_ym
+
+    months = ["202609", "202610", "202611"]
+    assert default_base_ym(months, date(2026, 11, 19)) == "202610"  # 11월은 아직 신고 중
+    assert default_base_ym(months, date(2026, 12, 1)) == "202611"  # 12월이 되면 11월
+    assert default_base_ym(["202611"], date(2026, 11, 19)) == "202611"  # 이전 달이 없으면 있는 것
+    assert default_base_ym([], date(2026, 11, 19)) is None

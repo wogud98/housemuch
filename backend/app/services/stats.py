@@ -1,9 +1,13 @@
 """지도 색칠용 시세 조회 (use case)."""
 
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
+from app.domain.price_stats import default_base_ym
 from app.repositories import price_stats as repo
 from app.schemas.stats import MapStatsResponse, RegionValue
 
@@ -18,8 +22,11 @@ async def get_map_stats(
     level: RegionLevel,
     housing_type: HousingType,
     base_ym: str | None,
+    today: date | None = None,
 ) -> MapStatsResponse:
-    ym = base_ym or await repo.latest_base_ym(session)
+    # "이번 달"은 한국 시간 기준이다(서버는 UTC로 돈다).
+    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")
 

@@ -100,14 +100,17 @@ async def test_detached_uses_median_price(client: AsyncClient, session: AsyncSes
     assert body["items"][0]["value"] == 700_000_000
 
 
-async def test_defaults_to_latest_month(client: AsyncClient, session: AsyncSession) -> None:
+async def test_defaults_to_latest_month_before_this_month(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    # 미래 달(2099-12)은 "이번 달 이후"라 기본값이 될 수 없다 → 그 전의 가장 최근 달
     session.add(stat("3000000000", RegionLevel.SIDO, HousingType.APARTMENT, ym="202609"))
-    session.add(stat("3000000000", RegionLevel.SIDO, HousingType.APARTMENT, ym="202611"))
+    session.add(stat("3000000000", RegionLevel.SIDO, HousingType.APARTMENT, ym="209912"))
     await session.flush()
 
     body = (await client.get("/stats")).json()
 
-    assert body["base_ym"] == "202611"
+    assert body["base_ym"] == "202609"
 
 
 async def test_empty_database_returns_404(client: AsyncClient) -> None:

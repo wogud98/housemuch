@@ -18,7 +18,7 @@ MIN_TRADES와 HIGH_DISPERSION_CV는 임시값이다. 실제 데이터 분포를 
 
 import statistics
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -150,3 +150,20 @@ def summarize_all_levels(trades: Iterable[TradeForStats], *, base_ym: str) -> li
         summarize(group, region_code=code, level=level, housing_type=htype, base_ym=base_ym)
         for (code, level, htype), group in sorted(groups.items())
     ]
+
+
+def current_ym(today: date) -> str:
+    return f"{today.year:04d}{today.month:02d}"
+
+
+def default_base_ym(available: Sequence[str], today: date) -> str | None:
+    """기준 월을 지정하지 않았을 때 쓸 달: 이번 달보다 이전인 가장 최근 달 (사용자 결정, 2026-11-19).
+
+    실거래 신고 기한(계약 후 30일) 때문에 이번 달은 거래가 덜 들어와 있어 값이 불안정하다.
+    이전 달이 하나도 없으면(데이터를 막 채운 경우) 있는 달 중 가장 최근 달을 쓴다.
+    """
+    if not available:
+        return None
+    this_month = current_ym(today)
+    past = [ym for ym in available if ym < this_month]
+    return max(past) if past else max(available)

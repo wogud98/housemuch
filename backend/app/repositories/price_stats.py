@@ -97,8 +97,13 @@ async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat])
     return len(values)
 
 
-async def latest_base_ym(session: AsyncSession) -> str | None:
-    return await session.scalar(select(func.max(PriceStat.base_ym)))
+async def list_base_yms(session: AsyncSession) -> list[str]:
+    """계산된 기준 월 목록(오름차순)."""
+    return list(
+        (
+            await session.scalars(select(PriceStat.base_ym).distinct().order_by(PriceStat.base_ym))
+        ).all()
+    )
 
 
 async def list_stats(
