@@ -25,3 +25,13 @@ export const LEVEL_LABEL: Record<RegionLevel, string> = {
   sigungu: "시·군·구",
   dong: "읍·면·동",
 };
+
+/**
+ * 검색으로 고른 지역이 그 단계로 보이도록 확대 정도를 범위 안으로 맞춘다.
+ * 예: 넓은 읍·면을 골라 경계에 맞춘 확대가 9.2라면, 읍·면·동 단계가 보이는 10으로 올린다.
+ */
+export function clampZoomToLevel(level: RegionLevel, zoom: number): number {
+  const { min, max } = LEVEL_ZOOM[level];
+  const upper = level === "dong" ? 15 : max - 0.01; // 동은 너무 가까이 가지 않게 15에서 멈춘다
+  return Math.min(Math.max(zoom, min + 0.01), upper);
+}

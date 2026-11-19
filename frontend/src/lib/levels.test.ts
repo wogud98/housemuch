@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LEVEL_ZOOM, levelForZoom } from "./levels";
+import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "./levels";
 
 // backend app/domain/boundaries.py ZOOM_RANGE와 같은 값이어야 한다(타일에 도형이 들어 있는 범위).
 const TILE_ZOOM = { sido: [0, 7], sigungu: [6, 10], dong: [9, 13] } as const;
@@ -19,5 +19,14 @@ describe("levelForZoom", () => {
     expect(LEVEL_ZOOM.sigungu.min).toBeGreaterThanOrEqual(TILE_ZOOM.sigungu[0]);
     expect(LEVEL_ZOOM.sigungu.max).toBeLessThanOrEqual(TILE_ZOOM.sigungu[1]);
     expect(LEVEL_ZOOM.dong.min).toBeGreaterThanOrEqual(TILE_ZOOM.dong[0]);
+  });
+});
+
+describe("clampZoomToLevel", () => {
+  it("고른 단계가 보이는 확대 범위로 맞춘다", () => {
+    expect(levelForZoom(clampZoomToLevel("dong", 9.2))).toBe("dong");
+    expect(levelForZoom(clampZoomToLevel("sido", 8.5))).toBe("sido");
+    expect(levelForZoom(clampZoomToLevel("sigungu", 11))).toBe("sigungu");
+    expect(clampZoomToLevel("dong", 18)).toBe(15);
   });
 });
