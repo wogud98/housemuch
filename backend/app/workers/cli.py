@@ -7,6 +7,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli backfill --latest 202611 --months 6 --types apartment officetel detached
   uv run python -m app.workers.cli export-boundaries --out ../build/regions.geojsonl
   uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl
+  uv run python -m app.workers.cli geocode-complexes --limit 1000
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -28,6 +29,7 @@ from app.db.session import get_engine, make_sessionmaker
 from app.domain.housing import HousingType
 from app.services.backfill import backfill, recent_months
 from app.services.boundaries import export_boundaries, load_boundaries
+from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
 from app.services.refresh import refresh_recent
@@ -52,6 +54,13 @@ async def _export_boundaries(out: Path) -> None:
     print("경계 저장:", {lv.value: n for lv, n in counts.items()}, "→", out)
 
 
+def _vworld_client(http: httpx.AsyncClient) -> VworldClient:
+    key = get_settings().vworld_api_key
+    if key is None or not key.get_secret_value().strip():
+        raise SystemExit("VWORLD_API_KEY가 설정되지 않았습니다(backend/.env).")
+    return VworldClient(key.get_secret_value(), http)
+
+
 async def _run(args: argparse.Namespace) -> None:
     if args.command == "export-boundaries":  # DB가 필요 없다
         await _export_boundaries(Path(args.out))
@@ -74,6 +83,9 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
+        elif args.command == "geocode-complexes":
+            geo = await geocode_complexes(session, _vworld_client(http), limit=args.limit)
+            print("좌표 변환:", dict(geo))
         elif args.command == "refresh":
             rr = await refresh_recent(session, make_client(http), today=datetime.now(KST).date())
             print(
@@ -114,6 +126,8 @@ def main() -> None:
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
     )
     lb.add_argument("--path", required=True)
+    g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
+    g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")
     e = sub.add_parser("export-boundaries", help="브이월드 행정구역 경계를 GeoJSON 줄 파일로 저장")
     e.add_argument("--out", required=True)

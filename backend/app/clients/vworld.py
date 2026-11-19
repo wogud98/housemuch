@@ -19,6 +19,7 @@ import httpx
 from app.domain.housing import RegionLevel
 
 URL = "https://api.vworld.kr/req/data"
+GEOCODER_URL = "https://api.vworld.kr/req/address"
 PAGE_SIZE = 1000  # API가 허용하는 한 페이지 최대 행 수
 
 
@@ -38,6 +39,10 @@ LAYERS: dict[RegionLevel, BoundaryLayer] = {
 
 class VworldError(Exception):
     """브이월드 호출 실패. 메시지에 인증키·URL을 넣지 않는다."""
+
+
+class VworldNetworkError(VworldError):
+    """연결 끊김·시간 초과처럼 다시 시도하면 될 수 있는 오류."""
 
 
 @dataclass(frozen=True)
@@ -106,3 +111,46 @@ class VworldClient:
             if page >= result.total_pages:
                 return
             page += 1
+
+
+def parse_geocode_response(text: str) -> tuple[float, float] | None:
+    """지오코더 응답 → (경도, 위도). 주소를 못 찾으면 None, 그 밖의 오류는 VworldError."""
+    try:
+        response = json.loads(text)["response"]
+    except (ValueError, KeyError, TypeError):
+        raise VworldError("지오코더 응답 형식이 예상과 다릅니다") from None
+    status = response.get("status")
+    if status == "NOT_FOUND":
+        return None
+    if status != "OK":
+        error = response.get("error") or {}
+        raise VworldError(f"지오코더 오류 {error.get('code', status)}: {error.get('text', '')}")
+    point = response["result"]["point"]
+    return float(point["x"]), float(point["y"])
+
+
+async def geocode_parcel(client: "VworldClient", address: str) -> tuple[float, float] | None:
+    """지번 주소 → (경도, 위도). 실제 응답 형식 확인: 2026-11-19 "대전광역시 유성구 용계동 701"."""
+    params = {
+        "service": "address",
+        "request": "getcoord",
+        "version": "2.0",
+        "crs": "epsg:4326",
+        "address": address,
+        "refine": "true",
+        "simple": "true",  # 정제된 주소 상세는 필요 없다(응답을 작게)
+        "format": "json",
+        "type": "parcel",  # 지번 주소
+        "key": client._key,
+    }
+    try:
+        response = await client._http.get(GEOCODER_URL, params=params, timeout=30)
+    except httpx.HTTPError as e:
+        raise VworldNetworkError(f"지오코더: 네트워크 오류 {type(e).__name__}") from None
+    # 5xx(502 등)는 브이월드 쪽의 일시적 문제다. 다시 시도할 수 있게 네트워크 오류로 분류한다(실측 2026-11-19).
+    if response.status_code >= 500:
+        raise VworldNetworkError(f"지오코더: 서버 오류 HTTP {response.status_code}")
+    try:
+        return parse_geocode_response(response.text)
+    except VworldError as e:
+        raise VworldError(f"지오코더 HTTP {response.status_code}: {e}") from None

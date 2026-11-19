@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { regionUrl, searchUrl, statsUrl } from "./api";
+import { complexesUrl, markersToGeoJSON, regionUrl, searchUrl, statsUrl } from "./api";
 
 describe("statsUrl", () => {
   it("단계·유형을 쿼리로 붙인다", () => {
@@ -25,5 +25,22 @@ describe("regionUrl", () => {
 describe("searchUrl", () => {
   it("검색어를 안전하게 인코딩한다", () => {
     expect(searchUrl("도안 우미린&x=1", "http://api")).toBe("http://api/search?q=%EB%8F%84%EC%95%88+%EC%9A%B0%EB%AF%B8%EB%A6%B0%26x%3D1");
+  });
+});
+
+describe("complexesUrl / markersToGeoJSON", () => {
+  it("범위를 반올림해 캐시가 잘 맞게 한다", () => {
+    expect(complexesUrl([127.123456, 36.1, 127.2, 36.2], "apartment", "http://api")).toBe(
+      "http://api/complexes?bbox=127.1235%2C36.1000%2C127.2000%2C36.2000&type=apartment",
+    );
+  });
+
+  it("마커를 지도용 GeoJSON 점으로 바꾼다", () => {
+    const fc = markersToGeoJSON(
+      [{ id: 1, name: "A", lng: 127, lat: 36, n: 3, median_per_m2: 5_000_000, last_deal_date: null }],
+      (m) => `${m.n}건`,
+    );
+    expect(fc.features[0].geometry.coordinates).toEqual([127, 36]);
+    expect(fc.features[0].properties).toEqual({ id: 1, name: "A", label: "3건" });
   });
 });

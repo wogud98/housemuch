@@ -71,6 +71,10 @@ class Complex(Base):
     )  # 지번. 같은 동에 같은 이름의 단지가 있을 수 있다
     build_year: Mapped[int | None] = mapped_column(SmallInteger)
     location: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
+    # 지번 → 좌표 변환 결과: ok(저장함) / not_found(주소를 못 찾음) / outside(동 경계 밖이라 버림)
+    # 실패한 단지를 매번 다시 요청하지 않기 위해 남긴다. NULL이면 아직 시도하지 않음.
+    geocode_status: Mapped[str | None] = mapped_column(String(20))
+    geocoded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RawTrade(Base):
@@ -110,7 +114,8 @@ class Trade(Base):
     housing_type: Mapped[HousingType] = mapped_column(_enum(HousingType, "housing_type"))
     # 법정동 10자리. regions 외래키는 경계 데이터를 넣는 T-005에서 건다(지금은 regions가 비어 있다).
     region_code: Mapped[str] = mapped_column(String(10))
-    complex_id: Mapped[int | None] = mapped_column(ForeignKey("complexes.id"))
+    # index: 단지별 거래 조회(단지 상세, 거래 수 집계)용. PostgreSQL은 외래키에 인덱스를 자동으로 만들지 않는다.
+    complex_id: Mapped[int | None] = mapped_column(ForeignKey("complexes.id"), index=True)
     deal_date: Mapped[date] = mapped_column(Date)
     price_krw: Mapped[int] = mapped_column(BigInteger)  # 원 단위 정수(AGENTS.md 불변조건)
     area_m2: Mapped[Decimal | None] = mapped_column(

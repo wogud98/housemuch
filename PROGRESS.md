@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-19, Claude Code
-- 브랜치: `feat/t006-search` (main ← PR #1–#5 squash 병합 완료)
-- 목표: T-006 ③ 동네·단지 검색 (다음: ② 단지 마커)
-- 상태: ready-for-review — `/search` API, 검색창, 경계 DB 저장. 실제 데이터로 화면 확인
+- 브랜치: `feat/t006-complex-markers` (main ← PR #1–#6 squash 병합 완료)
+- 목표: T-006 ② 단지 마커
+- 상태: ready-for-review — 지오코딩, `/complexes` API, 마커·단지 패널. 전체 좌표 변환은 백그라운드 진행 중
 
 ## 검증된 사실
 - 동작함:

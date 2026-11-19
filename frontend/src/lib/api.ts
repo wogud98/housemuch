@@ -113,3 +113,62 @@ export async function fetchSearch(q: string, init?: RequestInit): Promise<Search
   if (!res.ok) throw new ApiError(res.status, `검색하지 못했습니다 (HTTP ${res.status})`);
   return ((await res.json()) as { items: SearchItem[] }).items;
 }
+
+export interface ComplexMarker {
+  id: number;
+  name: string;
+  lng: number;
+  lat: number;
+  n: number;
+  median_per_m2: number | null;
+  last_deal_date: string | null;
+}
+
+export interface ComplexDetail {
+  id: number;
+  name: string;
+  housing_type: HousingType;
+  address: string;
+  region_code: string;
+  build_year: number | null;
+  lng: number | null;
+  lat: number | null;
+  n: number;
+  median_per_m2: number | null;
+  trades: TradeRow[];
+  source: string;
+}
+
+/** bbox는 소수 넷째 자리(약 10m)로 반올림한다. 조금 움직일 때마다 다른 주소가 되어 캐시가 안 맞는 것을 줄인다. */
+export function complexesUrl(bbox: [number, number, number, number], type: HousingType, base = getApiBaseUrl()): string {
+  const b = bbox.map((v) => v.toFixed(4)).join(",");
+  return `${base}/complexes?${new URLSearchParams({ bbox: b, type }).toString()}`;
+}
+
+export async function fetchComplexMarkers(
+  bbox: [number, number, number, number],
+  type: HousingType,
+  init?: RequestInit,
+): Promise<ComplexMarker[]> {
+  const res = await fetch(complexesUrl(bbox, type), init);
+  if (!res.ok) throw new ApiError(res.status, `단지를 불러오지 못했습니다 (HTTP ${res.status})`);
+  return ((await res.json()) as { items: ComplexMarker[] }).items;
+}
+
+export async function fetchComplexDetail(id: number, init?: RequestInit): Promise<ComplexDetail> {
+  const res = await fetch(`${getApiBaseUrl()}/complexes/${id}`, init);
+  if (!res.ok) throw new ApiError(res.status, `단지 정보를 불러오지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as ComplexDetail;
+}
+
+/** 단지 마커 목록 → 지도 GeoJSON. 라벨(평당 가격)도 여기서 만들어 지도는 그리기만 한다. */
+export function markersToGeoJSON(markers: readonly ComplexMarker[], label: (m: ComplexMarker) => string) {
+  return {
+    type: "FeatureCollection" as const,
+    features: markers.map((m) => ({
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
+      properties: { id: m.id, name: m.name, label: label(m) },
+    })),
+  };
+}

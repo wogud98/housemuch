@@ -4,9 +4,10 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from sqlalchemy import delete, exists, func, select, tuple_
+from sqlalchemy import case, delete, exists, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.domain.housing import HousingType, code_range
 from app.domain.trade_mapping import TradeRecord
@@ -182,3 +183,146 @@ async def recent_trades(
         .limit(limit)
     )
     return [(t, cname, dname) for t, cname, dname in (await session.execute(stmt)).all()]
+
+
+async def complexes_to_geocode(session: AsyncSession, limit: int) -> list[tuple[int, str, str]]:
+    """아직 좌표 변환을 시도하지 않은 단지 (id, 지역 전체 이름, 지번). 거래가 많은 단지부터."""
+    # 단지별 거래 수를 거래 표 한 번 읽기로 미리 묶는다.
+    # (단지마다 따로 세는 상관 서브쿼리는 단지 6만 × 거래 28만이 되어 10분이 넘게 걸렸다, 2026-11-19)
+    counts = (
+        select(Trade.complex_id, func.count().label("n"))
+        .where(Trade.complex_id.is_not(None))
+        .group_by(Trade.complex_id)
+        .subquery()
+    )
+    stmt = (
+        select(Complex.id, Region.full_name, Complex.jibun)
+        .join(Region, Region.code == Complex.region_code)
+        .outerjoin(counts, counts.c.complex_id == Complex.id)
+        .where(Complex.geocode_status.is_(None))
+        .order_by(func.coalesce(counts.c.n, 0).desc(), Complex.id)
+        .limit(limit)
+    )
+    return [(cid, full, jibun) for cid, full, jibun in (await session.execute(stmt)).all()]
+
+
+async def save_complex_location(
+    session: AsyncSession, complex_id: int, point: tuple[float, float] | None, tolerance_m: float
+) -> str:
+    """좌표를 검증해 저장하고 결과(ok/not_found/outside)를 돌려준다.
+
+    검증: 좌표가 단지의 읍·면·동 경계에서 tolerance_m 안에 있어야 저장한다.
+    (지번이 다른 지역의 같은 번지로 잘못 변환되는 경우를 거른다)
+    """
+    if point is None:
+        status = "not_found"
+        await session.execute(
+            update(Complex)
+            .where(Complex.id == complex_id)
+            .values(geocode_status=status, geocoded_at=func.now())
+        )
+        return status
+    lng, lat = point
+    geom = func.ST_SetSRID(func.ST_Point(lng, lat), 4326)
+    dong = aliased(Region)
+    dong_code = func.rpad(func.left(Complex.region_code, 8), 10, "0")
+    # geography로 바꿔 미터 단위 거리로 잰다.
+    near = (
+        select(func.ST_DWithin(func.Geography(dong.geom), func.Geography(geom), tolerance_m))
+        .where(dong.code == dong_code)
+        .correlate(Complex)
+        .scalar_subquery()
+    )
+    ok = case((near.is_(True), True), else_=False)
+    result = await session.execute(
+        update(Complex)
+        .where(Complex.id == complex_id)
+        .values(
+            location=case((ok, geom), else_=None),
+            geocode_status=case((ok, "ok"), else_="outside"),
+            geocoded_at=func.now(),
+        )
+        .returning(Complex.geocode_status)
+    )
+    return str(result.scalar_one())
+
+
+def _window_start(today: date, months: int) -> date:
+    idx = today.year * 12 + today.month - 1 - months
+    return date(idx // 12, idx % 12 + 1, 1)
+
+
+async def complex_markers(
+    session: AsyncSession,
+    *,
+    bbox: tuple[float, float, float, float],
+    housing_type: HousingType,
+    today: date,
+    limit: int,
+) -> list[tuple[Any, ...]]:
+    """화면 범위 안 단지와 최근 12개월 요약. (id, name, lng, lat, n, median_per_m2, last_deal_date)
+
+    && 는 "경계 상자가 겹치는가" 연산자로, 단지 위치 GiST 인덱스(idx_complexes_location)를 쓴다.
+    """
+    envelope = func.ST_MakeEnvelope(*bbox, 4326)
+    per_m2 = Trade.price_krw / Trade.area_m2
+    stmt = (
+        select(
+            Complex.id,
+            Complex.name,
+            func.ST_X(Complex.location),
+            func.ST_Y(Complex.location),
+            func.count(Trade.id),
+            # 중위값: PostgreSQL의 percentile_cont(0.5) (정렬해서 가운데 값)
+            func.percentile_cont(0.5).within_group(per_m2),
+            func.max(Trade.deal_date),
+        )
+        .join(Trade, Trade.complex_id == Complex.id)
+        .where(
+            Complex.location.op("&&")(envelope),
+            Complex.housing_type == housing_type,
+            Trade.canceled.is_(False),
+            Trade.deal_date >= _window_start(today, 12),
+        )
+        .group_by(Complex.id)
+        .order_by(func.count(Trade.id).desc(), Complex.id)
+        .limit(limit + 1)  # 하나 더 받아 보고 넘치면 "잘렸다"고 알린다
+    )
+    return [tuple(r) for r in (await session.execute(stmt)).all()]
+
+
+async def complex_detail(session: AsyncSession, complex_id: int) -> tuple[Any, ...] | None:
+    """(Complex, 지역 전체 이름, lng, lat)"""
+    stmt = (
+        select(Complex, Region.full_name, func.ST_X(Complex.location), func.ST_Y(Complex.location))
+        .join(Region, Region.code == Complex.region_code)
+        .where(Complex.id == complex_id)
+    )
+    row = (await session.execute(stmt)).first()
+    return tuple(row) if row else None
+
+
+async def complex_trades(session: AsyncSession, complex_id: int, *, limit: int = 30) -> list[Trade]:
+    stmt = (
+        select(Trade)
+        .where(Trade.complex_id == complex_id, Trade.canceled.is_(False))
+        .order_by(Trade.deal_date.desc(), Trade.id.desc())
+        .limit(limit)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def complex_summary(
+    session: AsyncSession, complex_id: int, *, today: date
+) -> tuple[int, float | None]:
+    """단지의 최근 12개월 (유효 거래 수, ㎡당 중위가). 마커(complex_markers)와 같은 기준이다."""
+    stmt = select(
+        func.count(Trade.id),
+        func.percentile_cont(0.5).within_group(Trade.price_krw / Trade.area_m2),
+    ).where(
+        Trade.complex_id == complex_id,
+        Trade.canceled.is_(False),
+        Trade.deal_date >= _window_start(today, 12),
+    )
+    n, median = (await session.execute(stmt)).one()
+    return int(n), float(median) if median is not None else None
