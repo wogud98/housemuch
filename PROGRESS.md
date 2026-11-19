@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-19, Claude Code
-- 브랜치: `feat/t006-region-detail` (main ← PR #1–#4 squash 병합 완료)
-- 목표: T-006 ① 동네 상세 패널 (다음: ③ 검색, ② 단지 마커)
-- 상태: ready-for-review — `/regions/{code}` API와 상세 패널, 실제 데이터로 화면 확인
+- 브랜치: `feat/t006-search` (main ← PR #1–#5 squash 병합 완료)
+- 목표: T-006 ③ 동네·단지 검색 (다음: ② 단지 마커)
+- 상태: ready-for-review — `/search` API, 검색창, 경계 DB 저장. 실제 데이터로 화면 확인
 
 ## 검증된 사실
 - 동작함:

@@ -2,6 +2,7 @@
 # 행정구역 경계 지도 타일(PMTiles) 만들기 (ADR-0003).
 #   1) 브이월드에서 전국 경계를 받아 build/regions.geojsonl 로 저장 (backend/.env 의 VWORLD_API_KEY 필요)
 #   2) tippecanoe 로 frontend/public/tiles/regions.pmtiles 생성
+#   3) 같은 경계를 DB(regions.geom)에 저장 (DB 컨테이너 필요)
 # 결과 파일은 생성물이라 git에 넣지 않는다(.gitignore). 배포 때 S3에 올린다.
 # 필요 도구: tippecanoe (brew install tippecanoe)
 set -euo pipefail
@@ -27,3 +28,6 @@ tippecanoe -o frontend/public/tiles/regions.pmtiles --force \
   build/regions.geojsonl
 
 ls -lh frontend/public/tiles/regions.pmtiles
+
+# 3) 같은 경계를 DB(regions.geom)에도 넣는다: 검색 결과로 지도를 이동할 범위, 공간 질의에 쓴다
+(cd backend && uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl)

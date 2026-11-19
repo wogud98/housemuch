@@ -32,6 +32,10 @@ def _include_object(obj, name, type_, reflected, compare_to):  # type: ignore[no
     # PostGIS가 스스로 만드는 테이블(spatial_ref_sys 등)은 우리 마이그레이션이 건드리지 않는다.
     if type_ == "table" and reflected and compare_to is None:
         return False
+    # 이름이 _trgm으로 끝나는 검색용 trigram 인덱스는 식(expression)에 걸려 있어 모델로 표현하지 않는다.
+    # 마이그레이션(search_trigram_indexes)에서 직접 만들고 지우므로 자동 비교에서 뺀다.
+    if type_ == "index" and name and name.endswith("_trgm"):
+        return False
     return alembic_helpers.include_object(obj, name, type_, reflected, compare_to)
 
 

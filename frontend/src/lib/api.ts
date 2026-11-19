@@ -93,3 +93,23 @@ export async function fetchRegionDetail(code: string, type: HousingType, init?: 
   if (!res.ok) throw new ApiError(res.status, `지역 정보를 불러오지 못했습니다 (HTTP ${res.status})`);
   return (await res.json()) as RegionDetail;
 }
+
+export interface SearchItem {
+  kind: "region" | "complex";
+  code: string;
+  level: RegionLevel;
+  name: string;
+  subtitle: string;
+  housing_type: HousingType | null;
+  bbox: [number, number, number, number] | null;
+}
+
+export function searchUrl(q: string, base = getApiBaseUrl()): string {
+  return `${base}/search?${new URLSearchParams({ q }).toString()}`;
+}
+
+export async function fetchSearch(q: string, init?: RequestInit): Promise<SearchItem[]> {
+  const res = await fetch(searchUrl(q), init);
+  if (!res.ok) throw new ApiError(res.status, `검색하지 못했습니다 (HTTP ${res.status})`);
+  return ((await res.json()) as { items: SearchItem[] }).items;
+}

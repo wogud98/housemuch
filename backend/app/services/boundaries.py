@@ -9,9 +9,12 @@ import logging
 from collections import Counter
 from pathlib import Path
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.clients.vworld import LAYERS, VworldClient
 from app.domain.boundaries import to_tile_feature
 from app.domain.housing import RegionLevel
+from app.repositories import regions as region_repo
 
 logger = logging.getLogger(__name__)
 
@@ -45,4 +48,26 @@ async def export_boundaries(client: VworldClient, out: Path) -> Counter[RegionLe
                     counts[level] += 1
             logger.info("경계 %s: %d개", level.value, counts[level])
     tmp.replace(out)
+    return counts
+
+
+async def load_boundaries(session: AsyncSession, path: Path) -> Counter[RegionLevel]:
+    """export_boundaries가 쓴 파일을 읽어 regions.geom에 넣는다(검색 결과 이동 범위, 공간 질의용)."""
+    rows: list[tuple[str, RegionLevel, str, str]] = []
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            feature = json.loads(line)
+            props = feature["properties"]
+            rows.append(
+                (
+                    props["code"],
+                    RegionLevel(props["level"]),
+                    props["name"],
+                    json.dumps(feature["geometry"]),
+                )
+            )
+    await region_repo.upsert_region_geoms(session, rows)
+    await session.commit()
+    counts: Counter[RegionLevel] = Counter(level for _, level, _, _ in rows)
+    logger.info("경계 DB 저장: %s", {lv.value: n for lv, n in counts.items()})
     return counts

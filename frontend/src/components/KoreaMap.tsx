@@ -9,11 +9,12 @@ import { useEffect, useRef, useState } from "react";
 
 import Legend from "@/components/Legend";
 import RegionPanel from "@/components/RegionPanel";
+import SearchBox from "@/components/SearchBox";
 import TypeSwitch from "@/components/TypeSwitch";
-import { fetchMapStats, type HousingType, type MapStats, type RegionLevel } from "@/lib/api";
+import { fetchMapStats, type HousingType, type MapStats, type RegionLevel, type SearchItem } from "@/lib/api";
 import { buildFillColorExpression, NO_DATA_COLOR, NO_DATA_STRIPE, valuedCodes } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
-import { LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import { stripePattern } from "@/lib/pattern";
 
 /**
@@ -193,10 +194,24 @@ export default function KoreaMap() {
     for (const lv of LEVELS) map.setFilter(`selected-${lv}`, ["==", ["get", "code"], selectedCode ?? ""] as never);
   }, [mapReady, selectedCode]);
 
+  // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기
+  const onSearchSelect = (item: SearchItem) => {
+    const map = mapRef.current;
+    if (map && item.bbox) {
+      const camera = map.cameraForBounds(item.bbox, { padding: 60 });
+      if (camera) {
+        map.flyTo({ ...camera, zoom: clampZoomToLevel(item.level, camera.zoom ?? map.getZoom()), duration: 800 });
+      }
+    }
+    if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
+    setSelectedCode(item.code);
+  };
+
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-4 pt-16 [&>*]:pointer-events-auto">
+        <SearchBox onSelect={onSearchSelect} />
         <TypeSwitch value={housingType} onChange={setHousingType} />
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">

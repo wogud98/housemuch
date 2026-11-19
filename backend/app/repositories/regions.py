@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -68,3 +68,45 @@ async def list_trade_sigungu_codes(session: AsyncSession) -> list[str]:
 
 async def get_region(session: AsyncSession, code: str) -> Region | None:
     return await session.get(Region, code)
+
+
+async def upsert_region_geoms(
+    session: AsyncSession, rows: Sequence[tuple[str, RegionLevel, str, str]]
+) -> int:
+    """(code, level, name, GeoJSON 문자열) 목록으로 경계를 저장한다.
+
+    이미 있는 지역은 경계(geom)만 바꾸고 이름은 그대로 둔다(이름은 법정동코드 API가 기준).
+    목록에 없던 지역(예: 시·도 행이 없는 세종 3600000000)은 이름과 함께 새로 넣는다.
+    """
+    batch = 200  # 경계 GeoJSON이 커서 한 문장에 너무 많이 넣지 않는다
+    for i in range(0, len(rows), batch):
+        chunk = rows[i : i + batch]
+        stmt = insert(Region).values(
+            [
+                {
+                    "code": code,
+                    "level": level,
+                    "name": name,
+                    "full_name": name,
+                    # ST_GeomFromGeoJSON: GeoJSON → PostGIS 도형.
+                    # ST_MakeValid: 원천 경계 중 44개가 자기 교차 등 형태 오류가 있어(2026-11-19 확인) 바로잡는다.
+                    #   오류가 있으면 "이 점이 어느 동에 속하나" 같은 공간 질의가 실패하거나 틀린 답을 낸다.
+                    # ST_CollectionExtract(…, 3): 바로잡는 과정에서 생길 수 있는 선·점을 버리고 면(3)만 남긴다.
+                    # ST_Multi: 단일 폴리곤도 MultiPolygon으로 맞춘다(컬럼 타입).
+                    "geom": func.ST_Multi(
+                        func.ST_CollectionExtract(
+                            func.ST_MakeValid(
+                                func.ST_SetSRID(func.ST_GeomFromGeoJSON(geojson), 4326)
+                            ),
+                            3,
+                        )
+                    ),
+                }
+                for code, level, name, geojson in chunk
+            ]
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["code"], set_={"geom": stmt.excluded.geom}
+        )
+        await session.execute(stmt)
+    return len(rows)
