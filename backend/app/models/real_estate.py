@@ -22,6 +22,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -97,6 +98,9 @@ class Trade(Base):
         CheckConstraint("area_m2 IS NULL OR area_m2 > 0", name="area_positive"),
         # 지도 집계 질의: "이 유형, 이 지역, 이 기간"을 빠르게 찾는다.
         Index("ix_trades_type_region_date", "housing_type", "region_code", "deal_date"),
+        # 최근 거래 목록: 큰 지역(시·도)에서 최신 날짜부터 읽다가 10건을 채우면 멈추게 한다.
+        # 실측: 경기도 최근 10건 92ms → 1.2ms (2026-11-19)
+        Index("ix_trades_type_date", "housing_type", text("deal_date DESC"), text("id DESC")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.housing import HousingType, RegionLevel
+from app.domain.housing import HousingType, RegionLevel, code_range
 from app.domain.price_stats import PERIOD_STEPS_MONTHS, RegionStat, TradeForStats, parse_base_ym
 from app.models import PriceStat, Trade
 
@@ -55,7 +55,7 @@ async def fetch_trades_for_stats(
         Trade.area_m2,
         Trade.canceled,
     ).where(
-        Trade.region_code.startswith(sido_prefix),
+        Trade.region_code.between(*code_range(sido_prefix)),
         Trade.deal_date >= window_start(base_ym),
         Trade.deal_date < window_end_exclusive(base_ym),
     )
@@ -118,6 +118,35 @@ async def list_stats(
                 PriceStat.base_ym == base_ym,
             )
             .order_by(PriceStat.region_code)
+        )
+    ).all()
+    return [
+        RegionStat(
+            region_code=r.region_code,
+            level=r.level,
+            housing_type=r.housing_type,
+            base_ym=r.base_ym,
+            period_months=r.period_months,
+            n=r.n,
+            median_price_krw=r.median_price_krw,
+            median_per_m2=r.median_per_m2,
+            cv=float(r.cv) if r.cv is not None else None,
+            min_price_krw=r.min_price_krw,
+            max_price_krw=r.max_price_krw,
+        )  # fmt: skip
+        for r in rows
+    ]
+
+
+async def list_region_stats(
+    session: AsyncSession, *, region_code: str, housing_type: HousingType
+) -> list[RegionStat]:
+    """한 지역·한 유형의 기준 월별 시세(오래된 달부터). 추이 그래프용."""
+    rows = (
+        await session.scalars(
+            select(PriceStat)
+            .where(PriceStat.region_code == region_code, PriceStat.housing_type == housing_type)
+            .order_by(PriceStat.base_ym)
         )
     ).all()
     return [

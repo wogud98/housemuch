@@ -64,3 +64,7 @@ async def list_trade_sigungu_codes(session: AsyncSession) -> list[str]:
         .order_by(Region.code)
     )
     return [code[:5] for code in (await session.scalars(stmt)).all()]
+
+
+async def get_region(session: AsyncSession, code: str) -> Region | None:
+    return await session.get(Region, code)

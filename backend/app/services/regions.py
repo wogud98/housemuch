@@ -1,0 +1,79 @@
+"""동네 상세 조회 (use case): 추이, 최근 거래, 최고·최저."""
+
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.housing import HousingType, RegionLevel, code_prefix, level_of
+from app.domain.price_stats import RegionStat, default_base_ym
+from app.repositories import price_stats as stats_repo
+from app.repositories import regions as region_repo
+from app.repositories import trades as trade_repo
+from app.schemas.regions import RegionDetailResponse, TradeRow, TrendPoint
+
+
+class RegionNotFoundError(LookupError):
+    """지역 코드가 없다."""
+
+
+def _value(stat: RegionStat, per_m2: bool) -> int | None:
+    return stat.median_per_m2 if per_m2 else stat.median_price_krw
+
+
+async def get_region_detail(
+    session: AsyncSession, *, code: str, housing_type: HousingType, today: date | None = None
+) -> RegionDetailResponse:
+    region = await region_repo.get_region(session, code)
+    if region is None or level_of(code) is RegionLevel.RI:
+        raise RegionNotFoundError(code)
+
+    per_m2 = housing_type is not HousingType.DETACHED  # 단독·다가구는 거래가 중위값(ADR-0002)
+    stats = await stats_repo.list_region_stats(session, region_code=code, housing_type=housing_type)
+    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    latest_ym = default_base_ym([s.base_ym for s in stats], today)
+    # 추이는 기본 기준 월까지만 보여 준다(이번 달은 신고가 덜 들어와 값이 불안정하다).
+    shown = [s for s in stats if latest_ym is None or s.base_ym <= latest_ym]
+    latest = next((s for s in shown if s.base_ym == latest_ym), None)
+
+    trades = await trade_repo.recent_trades(
+        session, code_prefix=code_prefix(code), housing_type=housing_type
+    )
+    return RegionDetailResponse(
+        code=code,
+        name=region.name,
+        full_name=region.full_name,
+        level=level_of(code),
+        housing_type=housing_type,
+        metric="median_per_m2" if per_m2 else "median_price_krw",
+        trend=[
+            TrendPoint(
+                base_ym=s.base_ym, value=_value(s, per_m2), n=s.n, period_months=s.period_months
+            )
+            for s in shown
+        ],
+        latest=(
+            TrendPoint(
+                base_ym=latest.base_ym,
+                value=_value(latest, per_m2),
+                n=latest.n,
+                period_months=latest.period_months,
+            )
+            if latest
+            else None
+        ),
+        min_price_krw=latest.min_price_krw if latest else None,
+        max_price_krw=latest.max_price_krw if latest else None,
+        high_dispersion=bool(latest and latest.is_high_dispersion),
+        recent_trades=[
+            TradeRow(
+                deal_date=t.deal_date,
+                price_krw=t.price_krw,
+                area_m2=float(t.area_m2) if t.area_m2 is not None else None,
+                floor=t.floor,
+                complex_name=cname,
+                dong_name=dname,
+            )
+            for t, cname, dname in trades
+        ],
+    )

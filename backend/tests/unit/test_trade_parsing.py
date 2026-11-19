@@ -76,3 +76,15 @@ def test_region_code_roll_up() -> None:
 def test_invalid_region_code_is_rejected(bad: str) -> None:
     with pytest.raises(ValueError):
         region_code_at(bad, RegionLevel.SIDO)
+
+
+def test_code_range_covers_all_child_codes() -> None:
+    from app.domain.housing import code_range
+
+    lo, hi = code_range("30200")
+    assert lo <= "3020011100" <= hi  # 봉명동
+    assert lo <= "3020000000" <= hi  # 유성구 자신
+    assert not (lo <= "3021000000" <= hi)  # 다른 구
+    assert code_range("3020011100") == ("3020011100", "3020011100")
+    with pytest.raises(ValueError):
+        code_range("30a")
