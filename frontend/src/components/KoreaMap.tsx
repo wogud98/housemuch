@@ -9,10 +9,12 @@ import { useEffect, useRef } from "react";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 
 /**
- * 임시 배경 지도 스타일: MapLibre가 제공하는 데모 타일(해상도가 낮은 세계 지도).
- * TODO(ADR-0003): 이용 조건을 확인한 무료 벡터 배경 지도로 교체하고, 행정구역 PMTiles 색칠 레이어를 올린다.
+ * 배경 지도: OpenFreeMap "positron"(밝은 회색 톤). 키·가입 없이 무료로 쓰는 OpenStreetMap 기반 벡터 지도다.
+ * - 시세 색이 돋보이도록 색이 거의 없는 스타일을 고른다(미니멀 원칙).
+ * - 무보증 무료 서비스라 바뀌거나 중단될 수 있다. 배포 전에 대안(직접 호스팅 등)을 검토한다(ADR-0003).
+ * - 지도 오른쪽 아래의 OpenStreetMap 출처 표시는 지우지 않는다(이용 조건).
  */
-const TEMP_BASEMAP_STYLE = "https://demotiles.maplibre.org/style.json";
+const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -23,7 +25,7 @@ export default function KoreaMap() {
 
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: TEMP_BASEMAP_STYLE,
+      style: BASEMAP_STYLE,
       center: KOREA_INITIAL_VIEW.center,
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
