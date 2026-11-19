@@ -17,6 +17,10 @@ CloudFront → S3                    서버 1대 (Docker Compose)
 비밀값: SSM Parameter Store · 인프라: Terraform · CI/CD: GitHub Actions · 오류: Sentry · 로그: CloudWatch
 ```
 
+지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계)
+→ 지하철 노선(subway PMTiles, OpenStreetMap 노선 정보로 호선별 공식 색) → 역·단지 마커·이름.
+두 PMTiles는 `scripts/build-tiles.sh`로 만든다(생성물, git 미추적). 3D는 하이브리드: 14단계 이상으로 확대하면 자동으로 기울인다.
+
 ## 저장소 구조 (예정)
 ```
 frontend/   Next.js 앱 (지도, 상세 패널, 챗봇 UI, 처리방침·약관 페이지)

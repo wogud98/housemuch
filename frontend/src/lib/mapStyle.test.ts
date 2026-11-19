@@ -1,58 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { carryOverlay, fillOpacity, isOverlayLayer, STATION_FILTER } from "./mapStyle";
+import { AUTO_3D_PITCH, autoPitch, fillOpacity, isOverlayLayer, STATION_FILTER } from "./mapStyle";
 
-const prev = {
-  version: 8,
-  sources: { openmaptiles: { a: 1 }, regions: { type: "vector" }, complexes: { type: "geojson" } },
-  layers: [
-    { id: "background", type: "background" },
-    { id: "hm-fill-dong", type: "fill" },
-    { id: "old-label", type: "symbol" },
-    { id: "hm-complex-circles", type: "circle" },
-    { id: "hm-complex-labels", type: "symbol" },
-  ],
-};
-const next = {
-  version: 8,
-  sources: { openmaptiles: { b: 2 } },
-  layers: [
-    { id: "bg", type: "background" },
-    { id: "water", type: "fill" },
-    { id: "place-label", type: "symbol" },
-    { id: "poi-label", type: "symbol" },
-  ],
-};
-
-describe("carryOverlay", () => {
-  it("우리 면 레이어는 첫 글자 레이어 아래, 점·글자 레이어는 맨 위", () => {
-    const out = carryOverlay(prev, next);
-    expect(out.layers.map((l) => l.id)).toEqual([
-      "bg",
-      "water",
-      "hm-fill-dong",
-      "place-label",
-      "poi-label",
-      "hm-complex-circles",
-      "hm-complex-labels",
-    ]);
+describe("autoPitch (3D 하이브리드)", () => {
+  it("3D 건물이 보이는 단계로 확대하면 기울이고, 다시 축소하면 평평하게", () => {
+    expect(autoPitch(12, 14.2, true)).toBe(AUTO_3D_PITCH);
+    expect(autoPitch(15, 13.5, true)).toBe(0);
   });
 
-  it("우리 데이터 소스를 옮기고 배경 지도 소스는 새 것을 쓴다", () => {
-    const out = carryOverlay(prev, next);
-    expect(out.sources.regions).toEqual({ type: "vector" });
-    expect(out.sources.complexes).toEqual({ type: "geojson" });
-    expect(out.sources.openmaptiles).toEqual({ b: 2 });
+  it("기준선을 넘지 않으면 사용자가 정한 각도를 그대로 둔다", () => {
+    expect(autoPitch(15, 16, true)).toBeNull();
+    expect(autoPitch(10, 12, true)).toBeNull();
   });
 
-  it("배경 지도 레이어는 옮기지 않는다", () => {
-    const ids = carryOverlay(prev, next).layers.map((l) => l.id);
-    expect(ids).not.toContain("old-label");
-    expect(ids).not.toContain("background");
-  });
-
-  it("처음 불러올 때(이전 스타일 없음)는 그대로", () => {
-    expect(carryOverlay(undefined, next)).toBe(next);
+  it("3D를 끄면 기준 위에서는 평평하게", () => {
+    expect(autoPitch(15, 15, false)).toBe(0);
+    expect(autoPitch(10, 11, false)).toBeNull();
   });
 });
 

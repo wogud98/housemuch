@@ -33,13 +33,15 @@ import {
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
+  autoPitch,
+  BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
-  BASEMAPS,
-  carryOverlay,
+  BUILDING_3D_LAYER,
   fillOpacity,
   KOREAN_NAME,
-  RAIL_FILTER,
   STATION_FILTER,
+  SUBWAY_COLOR,
+  SUBWAY_TILES_PATH,
 } from "@/lib/mapStyle";
 import { stripePattern } from "@/lib/pattern";
 
@@ -80,8 +82,13 @@ export default function KoreaMap() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
-  const [view, setView] = useState<MapView>({ basemap: "price", priceStrength: 1, transit: true, buildings3d: false });
-  const basemapRef = useRef(view.basemap);
+  // 기본값: 지하철 켬, 3D 하이브리드 켬(사용자 결정, 2026-11-19)
+  const [view, setView] = useState<MapView>({ priceStrength: 1, subway: true, buildings3d: true });
+  // zoomend 처리(지도 생성 effect 안)에서 최신 설정을 읽으려고 ref에도 둔다(렌더 중이 아니라 effect에서 갱신)
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -90,7 +97,7 @@ export default function KoreaMap() {
 
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: BASEMAPS.price.url,
+      style: BASEMAP_URL,
       center: KOREA_INITIAL_VIEW.center,
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
@@ -203,20 +210,35 @@ export default function KoreaMap() {
         },
         paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
-      // 지하철·철도 노선과 역: 배경 지도 데이터(OpenMapTiles)를 그대로 쓰되, 시세 색 위에서도 보이게 진하게 그린다.
+      // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
+      // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
+      map.addSource("subway", {
+        type: "vector",
+        url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
+        attribution: "© OpenStreetMap 노선",
+      });
+      const subwayWidth = ["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5];
+      // 테두리는 노선보다 양쪽 1px씩 굵게(zoom 식은 interpolate 맨 바깥에만 쓸 수 있어 따로 정의)
+      const subwayCasingWidth = ["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7];
       map.addLayer(
         {
-          id: "hm-rail",
+          id: "hm-subway-casing",
           type: "line",
-          source: BASEMAP_VECTOR_SOURCE,
-          "source-layer": "transportation",
-          filter: RAIL_FILTER as never,
-          minzoom: 9,
-          paint: {
-            "line-color": "#1d4ed8",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 14, 3] as unknown as number,
-            "line-opacity": 0.85,
-          },
+          source: "subway",
+          "source-layer": "subway",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#ffffff", "line-width": subwayCasingWidth as unknown as number, "line-opacity": 0.9 },
+        },
+        firstLabel,
+      );
+      map.addLayer(
+        {
+          id: "hm-subway",
+          type: "line",
+          source: "subway",
+          "source-layer": "subway",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": SUBWAY_COLOR as never, "line-width": subwayWidth as unknown as number },
         },
         firstLabel,
       );
@@ -227,7 +249,7 @@ export default function KoreaMap() {
         "source-layer": "poi",
         filter: STATION_FILTER as never,
         minzoom: 11,
-        paint: { "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#1d4ed8", "circle-stroke-width": 2 },
+        paint: { "circle-radius": 4, "circle-color": "#ffffff", "circle-stroke-color": "#262626", "circle-stroke-width": 2 },
       });
       map.addLayer({
         id: "hm-station-labels",
@@ -244,26 +266,8 @@ export default function KoreaMap() {
           "text-anchor": "bottom",
           "text-optional": true,
         },
-        paint: { "text-color": "#1e3a8a", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+        paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
-      // 3D 건물: 배경 지도의 건물 높이(render_height)로 세운다. 처음에는 꺼 둔다(visibility none).
-      map.addLayer(
-        {
-          id: "hm-buildings-3d",
-          type: "fill-extrusion",
-          source: BASEMAP_VECTOR_SOURCE,
-          "source-layer": "building",
-          minzoom: 15,
-          layout: { visibility: "none" },
-          paint: {
-            "fill-extrusion-color": "#d6d3d1",
-            "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6] as unknown as number,
-            "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as unknown as number,
-            "fill-extrusion-opacity": 0.85,
-          },
-        },
-        firstLabel,
-      );
       map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id;
         if (id != null) setSelectedComplexId(Number(id));
@@ -273,7 +277,15 @@ export default function KoreaMap() {
       setMapReady(true);
     });
 
-    const onZoom = () => setLevel(levelForZoom(map.getZoom()));
+    // 확대 단계가 바뀌면: 행정구역 단계 전환 + 3D 하이브리드(3D 건물이 보이는 단계를 넘나들 때만 기울기 변경)
+    let prevZoom = map.getZoom();
+    const onZoom = () => {
+      const zoom = map.getZoom();
+      setLevel(levelForZoom(zoom));
+      const pitch = autoPitch(prevZoom, zoom, viewRef.current.buildings3d);
+      if (pitch !== null && Math.abs(map.getPitch() - pitch) > 1) map.easeTo({ pitch, duration: 500 });
+      prevZoom = zoom;
+    };
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
       if (e.id === "no-data-stripe" && !map.hasImage("no-data-stripe")) {
@@ -355,30 +367,26 @@ export default function KoreaMap() {
     };
   }, [mapReady, housingType]);
 
-  // 6) 지도 보기 설정: 배경 지도 전환(우리 레이어는 carryOverlay로 옮겨 붙임), 시세 색 진하기, 교통, 3D 건물
+  // 6) 지도 보기 설정: 시세 색 진하기, 지하철, 3D 건물
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
-    if (basemapRef.current !== view.basemap) {
-      basemapRef.current = view.basemap;
-      map.setStyle(BASEMAPS[view.basemap].url, {
-        transformStyle: (prev, next) => carryOverlay(prev as never, next as never) as never,
-      });
+    for (const lv of LEVELS) {
+      map.setPaintProperty(`hm-fill-${lv}`, "fill-opacity", fillOpacity(view.priceStrength) as never);
+      map.setLayoutProperty(`hm-nodata-${lv}`, "visibility", view.priceStrength > 0 ? "visible" : "none");
     }
-    const apply = () => {
-      for (const lv of LEVELS) {
-        map.setPaintProperty(`hm-fill-${lv}`, "fill-opacity", fillOpacity(view.priceStrength) as never);
-        map.setLayoutProperty(`hm-nodata-${lv}`, "visibility", view.priceStrength > 0 ? "visible" : "none");
-      }
-      const transit = view.transit ? "visible" : "none";
-      for (const id of ["hm-rail", "hm-station-dots", "hm-station-labels"]) map.setLayoutProperty(id, "visibility", transit);
-      map.setLayoutProperty("hm-buildings-3d", "visibility", view.buildings3d ? "visible" : "none");
-      // 3D를 켜면 지도를 기울여 높이가 보이게 하고, 끄면 위에서 내려다본다
-      map.easeTo({ pitch: view.buildings3d ? 55 : 0, duration: 600 });
-    };
-    // 배경 지도를 막 바꿨으면 새 스타일이 다 붙은 뒤에 적용한다
-    if (map.isStyleLoaded()) apply();
-    else map.once("style.load", apply);
+    const subway = view.subway ? "visible" : "none";
+    for (const id of ["hm-subway-casing", "hm-subway", "hm-station-dots", "hm-station-labels"]) {
+      map.setLayoutProperty(id, "visibility", subway);
+    }
+    // 3D를 끄면 건물 높이를 0으로(평면 건물), 켜면 실제 높이로 세운다
+    if (map.getLayer(BUILDING_3D_LAYER)) {
+      map.setPaintProperty(BUILDING_3D_LAYER, "fill-extrusion-height", (view.buildings3d ? ["get", "render_height"] : 0) as never);
+    }
+    // 지금 확대 단계에 맞춰 기울기를 바로 맞춘다(설정을 바꾼 직후)
+    const zoom = map.getZoom();
+    const target = view.buildings3d ? (zoom >= 14 ? 50 : 0) : 0;
+    if (Math.abs(map.getPitch() - target) > 1) map.easeTo({ pitch: target, duration: 500 });
   }, [mapReady, view]);
 
   // 4) 선택한 지역에 테두리를 그린다(세 단계 모두 같은 조건, 그 단계에 없는 코드는 그려지지 않음)
