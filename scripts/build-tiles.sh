@@ -3,6 +3,7 @@
 #   1) 브이월드에서 전국 경계를 받아 build/regions.geojsonl 로 저장 (backend/.env 의 VWORLD_API_KEY 필요)
 #   2) tippecanoe 로 frontend/public/tiles/regions.pmtiles 생성
 #   3) 같은 경계를 DB(regions.geom)에 저장 (DB 컨테이너 필요)
+#   4) OpenStreetMap 지하철·광역철도 노선 → frontend/public/tiles/subway.pmtiles
 # 결과 파일은 생성물이라 git에 넣지 않는다(.gitignore). 배포 때 S3에 올린다.
 # 필요 도구: tippecanoe (brew install tippecanoe)
 set -euo pipefail
@@ -28,6 +29,14 @@ tippecanoe -o frontend/public/tiles/regions.pmtiles --force \
   build/regions.geojsonl
 
 ls -lh frontend/public/tiles/regions.pmtiles
+
+# 4) 지하철·광역철도 노선(노선 색 포함): OpenStreetMap → subway.pmtiles (배경 지도에는 노선 색 정보가 없다)
+(cd backend && uv run python -m app.workers.cli export-subway --out ../build/subway.geojsonl)
+tippecanoe -o frontend/public/tiles/subway.pmtiles --force -Z8 -z15 -P \
+  --no-feature-limit --no-tile-size-limit --no-line-simplification \
+  --name "housemuch subway" --attribution '© OpenStreetMap contributors' \
+  build/subway.geojsonl
+ls -lh frontend/public/tiles/subway.pmtiles
 
 # 3) 같은 경계를 DB(regions.geom)에도 넣는다: 검색 결과로 지도를 이동할 범위, 공간 질의에 쓴다
 (cd backend && uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl)

@@ -9,11 +9,14 @@ import logging
 from collections import Counter
 from pathlib import Path
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.overpass import fetch_rail_routes
 from app.clients.vworld import LAYERS, VworldClient
 from app.domain.boundaries import to_tile_feature
 from app.domain.housing import RegionLevel
+from app.domain.subway import relations_to_features
 from app.repositories import regions as region_repo
 
 logger = logging.getLogger(__name__)
@@ -71,3 +74,18 @@ async def load_boundaries(session: AsyncSession, path: Path) -> Counter[RegionLe
     counts: Counter[RegionLevel] = Counter(level for _, level, _, _ in rows)
     logger.info("경계 DB 저장: %s", {lv.value: n for lv, n in counts.items()})
     return counts
+
+
+async def export_subway(http: httpx.AsyncClient, out: Path) -> int:
+    """지하철·광역철도 노선(노선 색 포함)을 GeoJSON 줄 파일로 쓴다. tippecanoe가 subway.pmtiles로 만든다."""
+    relations = await fetch_rail_routes(http)
+    features = relations_to_features(relations)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
+        for feature in features:
+            f.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+    tmp.replace(out)
+    lines = {ft["properties"]["line"] for ft in features}
+    logger.info("지하철 노선 %d개, 선분 %d개 저장", len(lines), len(features))
+    return len(lines)

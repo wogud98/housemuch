@@ -7,6 +7,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli backfill --latest 202611 --months 6 --types apartment officetel detached
   uv run python -m app.workers.cli export-boundaries --out ../build/regions.geojsonl
   uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl
+  uv run python -m app.workers.cli export-subway --out ../build/subway.geojsonl
   uv run python -m app.workers.cli geocode-complexes --limit 1000
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
@@ -28,7 +29,7 @@ from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.housing import HousingType
 from app.services.backfill import backfill, recent_months
-from app.services.boundaries import export_boundaries, load_boundaries
+from app.services.boundaries import export_boundaries, export_subway, load_boundaries
 from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
@@ -64,6 +65,11 @@ def _vworld_client(http: httpx.AsyncClient) -> VworldClient:
 async def _run(args: argparse.Namespace) -> None:
     if args.command == "export-boundaries":  # DB가 필요 없다
         await _export_boundaries(Path(args.out))
+        return
+    if args.command == "export-subway":  # DB가 필요 없다
+        async with httpx.AsyncClient() as http:
+            n = await export_subway(http, Path(args.out))
+        print(f"지하철 노선 {n}개 저장 → {args.out}")
         return
     sessionmaker = make_sessionmaker(get_engine())
     async with httpx.AsyncClient() as http, sessionmaker() as session:
@@ -131,6 +137,10 @@ def main() -> None:
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")
     e = sub.add_parser("export-boundaries", help="브이월드 행정구역 경계를 GeoJSON 줄 파일로 저장")
     e.add_argument("--out", required=True)
+    es = sub.add_parser(
+        "export-subway", help="OpenStreetMap 지하철·광역철도 노선(노선 색 포함) 저장"
+    )
+    es.add_argument("--out", required=True)
     b.add_argument("--latest", required=True, help="마지막 달 YYYYMM")
     b.add_argument("--months", type=int, default=6)
     b.add_argument(
