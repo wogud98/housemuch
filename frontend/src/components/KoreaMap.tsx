@@ -81,8 +81,8 @@ export default function KoreaMap() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
-  // 기본값: 지하철 켬(사용자 결정, 2026-11-19). 3D 건물은 항상 켜짐(하이브리드, mapStyle.pitchForZoom)
-  const [view, setView] = useState<MapView>({ priceStrength: 1, subway: true });
+  // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
+  const [view, setView] = useState<MapView>({ priceStrength: 1 });
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -357,17 +357,13 @@ export default function KoreaMap() {
     };
   }, [mapReady, housingType]);
 
-  // 6) 지도 보기 설정: 시세 색 진하기, 지하철
+  // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
     for (const lv of LEVELS) {
       map.setPaintProperty(`hm-fill-${lv}`, "fill-opacity", fillOpacity(view.priceStrength) as never);
       map.setLayoutProperty(`hm-nodata-${lv}`, "visibility", view.priceStrength > 0 ? "visible" : "none");
-    }
-    const subway = view.subway ? "visible" : "none";
-    for (const id of ["hm-subway-casing", "hm-subway", "hm-station-dots", "hm-station-labels"]) {
-      map.setLayoutProperty(id, "visibility", subway);
     }
   }, [mapReady, view]);
 
