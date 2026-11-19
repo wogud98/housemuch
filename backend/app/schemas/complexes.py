@@ -33,7 +33,7 @@ class ComplexDetailResponse(BaseModel):
     build_year: int | None
     lng: float | None
     lat: float | None
-    n: int
-    median_per_m2: int | None
+    n: int = Field(description="최근 12개월 유효 거래 수(마커와 같은 기준)")
+    median_per_m2: int | None = Field(description="최근 12개월 ㎡당 중위가(마커와 같은 기준)")
     trades: list[TradeRow] = Field(description="거래 내역(해제 제외, 최신순, 최대 30건)")
     source: str = "국토교통부 실거래가 공개시스템(공공데이터포털)"

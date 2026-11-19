@@ -61,14 +61,17 @@ async def get_markers(
     )
 
 
-async def get_complex(session: AsyncSession, complex_id: int) -> ComplexDetailResponse:
+async def get_complex(
+    session: AsyncSession, complex_id: int, *, today: date | None = None
+) -> ComplexDetailResponse:
     found = await repo.complex_detail(session, complex_id)
     if found is None:
         raise ComplexNotFoundError(complex_id)
     complex_, full_name, lng, lat = found
     trades = await repo.complex_trades(session, complex_id)
-    per_m2_values = sorted(t.price_krw / float(t.area_m2) for t in trades if t.area_m2)
-    median = per_m2_values[len(per_m2_values) // 2] if per_m2_values else None
+    # 마커와 같은 기준(최근 12개월 전체 거래)으로 요약한다. 목록(최근 30건)으로 계산하면 마커와 숫자가 달라진다.
+    n, median = await repo.complex_summary(session, complex_id, today=today or _today())
+    per_m2 = complex_.housing_type is not HousingType.DETACHED
     dong_name = full_name.split(" ")[-1]
     return ComplexDetailResponse(
         id=complex_.id,
@@ -79,8 +82,8 @@ async def get_complex(session: AsyncSession, complex_id: int) -> ComplexDetailRe
         build_year=complex_.build_year,
         lng=lng,
         lat=lat,
-        n=len(trades),
-        median_per_m2=round(median) if median is not None else None,
+        n=n,
+        median_per_m2=round(median) if per_m2 and median is not None else None,
         trades=[
             TradeRow(
                 deal_date=t.deal_date,

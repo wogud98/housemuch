@@ -123,6 +123,8 @@ async def test_complex_detail(client: AsyncClient, session: AsyncSession) -> Non
 
     assert body["name"] == "안쪽아파트" and body["address"] == "대전광역시 유성구 봉명동 1"
     assert body["region_code"] == DONG and body["build_year"] == 2010
+    # 마커와 같은 기준: 최근 12개월, 해제 제외 → 2건, ㎡당 550만
+    assert body["n"] == 2 and body["median_per_m2"] == 5_500_000
     # 같은 날 거래는 나중에 저장된 것(id가 큰 것)이 먼저. 해제 거래(90억)는 빠진다.
     assert [t["price_krw"] for t in body["trades"]] == [600_000_000, 500_000_000]
     assert (await client.get("/complexes/999999999")).status_code == 404

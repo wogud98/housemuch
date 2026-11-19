@@ -310,3 +310,19 @@ async def complex_trades(session: AsyncSession, complex_id: int, *, limit: int =
         .limit(limit)
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def complex_summary(
+    session: AsyncSession, complex_id: int, *, today: date
+) -> tuple[int, float | None]:
+    """단지의 최근 12개월 (유효 거래 수, ㎡당 중위가). 마커(complex_markers)와 같은 기준이다."""
+    stmt = select(
+        func.count(Trade.id),
+        func.percentile_cont(0.5).within_group(Trade.price_krw / Trade.area_m2),
+    ).where(
+        Trade.complex_id == complex_id,
+        Trade.canceled.is_(False),
+        Trade.deal_date >= _window_start(today, 12),
+    )
+    n, median = (await session.execute(stmt)).one()
+    return int(n), float(median) if median is not None else None

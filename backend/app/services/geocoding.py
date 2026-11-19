@@ -50,10 +50,12 @@ async def geocode_with_retry(client: VworldClient, address: str) -> tuple[float,
     for attempt in range(RETRIES + 1):
         try:
             return await geocode_parcel(client, address)
-        except VworldNetworkError:
+        except VworldNetworkError as e:
             if attempt == RETRIES:
                 raise
-            await asyncio.sleep(RETRY_WAIT_S * 2**attempt)
+            wait = RETRY_WAIT_S * 2**attempt
+            logger.warning("좌표 변환 재시도 %d/%d (%.0f초 뒤): %s", attempt + 1, RETRIES, wait, e)
+            await asyncio.sleep(wait)
     return None  # 도달하지 않음(반복문 안에서 return 또는 raise)
 
 
