@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 설치된 maplibre-gl에서 복사하는 생성물(scripts/copy-maplibre-worker.mjs)
+/public/vendor/

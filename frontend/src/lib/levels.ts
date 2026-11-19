@@ -1,0 +1,27 @@
+/**
+ * 확대 단계(zoom)에 따라 어느 행정구역 단계를 보여 줄지 정한다.
+ *
+ * 지도 타일(PMTiles)에는 단계마다 들어 있는 확대 범위가 있다(backend app/domain/boundaries.py ZOOM_RANGE):
+ *   시·도 0–7, 시·군·구 6–10, 읍·면·동 9–13
+ * 화면 전환 기준은 그 범위 안쪽에 둔다. 범위 밖으로 나가면 타일에 도형이 없어 빈 화면이 된다.
+ */
+
+import type { RegionLevel } from "./api";
+
+export const LEVEL_ZOOM: Record<RegionLevel, { min: number; max: number }> = {
+  sido: { min: 0, max: 7 },
+  sigungu: { min: 7, max: 10 },
+  dong: { min: 10, max: 24 },
+};
+
+export function levelForZoom(zoom: number): RegionLevel {
+  if (zoom < LEVEL_ZOOM.sigungu.min) return "sido";
+  if (zoom < LEVEL_ZOOM.dong.min) return "sigungu";
+  return "dong";
+}
+
+export const LEVEL_LABEL: Record<RegionLevel, string> = {
+  sido: "시·도",
+  sigungu: "시·군·구",
+  dong: "읍·면·동",
+};
