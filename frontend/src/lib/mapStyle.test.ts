@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { AUTO_3D_PITCH, autoPitch, fillOpacity, isOverlayLayer, STATION_FILTER } from "./mapStyle";
+import { AUTO_3D_PITCH, fillOpacity, isOverlayLayer, pitchForZoom, STATION_FILTER } from "./mapStyle";
 
-describe("autoPitch (3D 하이브리드)", () => {
-  it("3D 건물이 보이는 단계로 확대하면 기울이고, 다시 축소하면 평평하게", () => {
-    expect(autoPitch(12, 14.2, true)).toBe(AUTO_3D_PITCH);
-    expect(autoPitch(15, 13.5, true)).toBe(0);
+describe("pitchForZoom (3D 하이브리드)", () => {
+  it("13단계 이하는 언제나 내려다보는 시점(축소하면 2D로 돌아온다)", () => {
+    expect(pitchForZoom(12, 60)).toBe(0);
+    expect(pitchForZoom(13, 30)).toBe(0);
   });
 
-  it("기준선을 넘지 않으면 사용자가 정한 각도를 그대로 둔다", () => {
-    expect(autoPitch(15, 16, true)).toBeNull();
-    expect(autoPitch(10, 12, true)).toBeNull();
+  it("13~14 사이는 확대할수록 점점 기울어진다", () => {
+    expect(pitchForZoom(13.5, 0)).toBe(AUTO_3D_PITCH / 2);
+    expect(pitchForZoom(13.9, 60)).toBe(45);
   });
 
-  it("3D를 끄면 기준 위에서는 평평하게", () => {
-    expect(autoPitch(15, 15, false)).toBe(0);
-    expect(autoPitch(10, 11, false)).toBeNull();
+  it("14 이상은 언제나 비스듬한 시점(단계를 건너뛰어 확대해도)", () => {
+    expect(pitchForZoom(15.4, 0)).toBe(AUTO_3D_PITCH);
+    expect(pitchForZoom(14, 10)).toBe(AUTO_3D_PITCH);
+  });
+
+  it("14 이상에서 사용자가 더 기울인 각도는 유지한다", () => {
+    expect(pitchForZoom(16, 60)).toBe(60);
   });
 });
 

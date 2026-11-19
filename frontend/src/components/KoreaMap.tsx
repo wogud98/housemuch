@@ -33,12 +33,11 @@ import {
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
-  autoPitch,
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
-  BUILDING_3D_LAYER,
   fillOpacity,
   KOREAN_NAME,
+  pitchForZoom,
   STATION_FILTER,
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
@@ -82,13 +81,8 @@ export default function KoreaMap() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
-  // 기본값: 지하철 켬, 3D 하이브리드 켬(사용자 결정, 2026-11-19)
-  const [view, setView] = useState<MapView>({ priceStrength: 1, subway: true, buildings3d: true });
-  // zoomend 처리(지도 생성 effect 안)에서 최신 설정을 읽으려고 ref에도 둔다(렌더 중이 아니라 effect에서 갱신)
-  const viewRef = useRef(view);
-  useEffect(() => {
-    viewRef.current = view;
-  }, [view]);
+  // 기본값: 지하철 켬(사용자 결정, 2026-11-19). 3D 건물은 항상 켜짐(하이브리드, mapStyle.pitchForZoom)
+  const [view, setView] = useState<MapView>({ priceStrength: 1, subway: true });
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -102,6 +96,10 @@ export default function KoreaMap() {
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
     });
+    // 3D 하이브리드: 카메라가 움직이는 매 프레임에 확대 단계로 기울기를 정한다(확대 → 비스듬히, 축소 → 내려다봄)
+    map.setTransformCameraUpdate((next) => ({
+      pitch: pitchForZoom(next.zoom, next.pitch),
+    }));
     mapRef.current = map;
     // 개발 모드에서만: 브라우저 콘솔·자동 화면 점검 스크립트가 지도 상태를 읽을 수 있게 노출한다.
     // 운영 빌드에서는 이 줄이 빠진다(NODE_ENV가 production이면 조건이 거짓).
@@ -277,15 +275,7 @@ export default function KoreaMap() {
       setMapReady(true);
     });
 
-    // 확대 단계가 바뀌면: 행정구역 단계 전환 + 3D 하이브리드(3D 건물이 보이는 단계를 넘나들 때만 기울기 변경)
-    let prevZoom = map.getZoom();
-    const onZoom = () => {
-      const zoom = map.getZoom();
-      setLevel(levelForZoom(zoom));
-      const pitch = autoPitch(prevZoom, zoom, viewRef.current.buildings3d);
-      if (pitch !== null && Math.abs(map.getPitch() - pitch) > 1) map.easeTo({ pitch, duration: 500 });
-      prevZoom = zoom;
-    };
+    const onZoom = () => setLevel(levelForZoom(map.getZoom()));
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
       if (e.id === "no-data-stripe" && !map.hasImage("no-data-stripe")) {
@@ -367,7 +357,7 @@ export default function KoreaMap() {
     };
   }, [mapReady, housingType]);
 
-  // 6) 지도 보기 설정: 시세 색 진하기, 지하철, 3D 건물
+  // 6) 지도 보기 설정: 시세 색 진하기, 지하철
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
@@ -379,14 +369,6 @@ export default function KoreaMap() {
     for (const id of ["hm-subway-casing", "hm-subway", "hm-station-dots", "hm-station-labels"]) {
       map.setLayoutProperty(id, "visibility", subway);
     }
-    // 3D를 끄면 건물 높이를 0으로(평면 건물), 켜면 실제 높이로 세운다
-    if (map.getLayer(BUILDING_3D_LAYER)) {
-      map.setPaintProperty(BUILDING_3D_LAYER, "fill-extrusion-height", (view.buildings3d ? ["get", "render_height"] : 0) as never);
-    }
-    // 지금 확대 단계에 맞춰 기울기를 바로 맞춘다(설정을 바꾼 직후)
-    const zoom = map.getZoom();
-    const target = view.buildings3d ? (zoom >= 14 ? 50 : 0) : 0;
-    if (Math.abs(map.getPitch() - target) > 1) map.easeTo({ pitch: target, duration: 500 });
   }, [mapReady, view]);
 
   // 4) 선택한 지역에 테두리를 그린다(세 단계 모두 같은 조건, 그 단계에 없는 코드는 그려지지 않음)
