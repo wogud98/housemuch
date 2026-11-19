@@ -5,6 +5,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli ingest --type apartment --sigungu 30200 --ym 202610
   uv run python -m app.workers.cli recompute --ym 202610
   uv run python -m app.workers.cli backfill --latest 202611 --months 6 --types apartment officetel detached
+  uv run python -m app.workers.cli export-boundaries --out ../build/regions.geojsonl
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
 """
@@ -12,15 +13,18 @@ backend 폴더에서:
 import argparse
 import asyncio
 import logging
+from pathlib import Path
 
 import httpx
 
 from app.clients.datago import DatagoClient
+from app.clients.vworld import VworldClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.housing import HousingType
 from app.services.backfill import backfill, recent_months
+from app.services.boundaries import export_boundaries
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
 
@@ -34,7 +38,19 @@ def make_client(http: httpx.AsyncClient) -> DatagoClient:
     return DatagoClient(key.get_secret_value(), http)
 
 
+async def _export_boundaries(out: Path) -> None:
+    key = get_settings().vworld_api_key
+    if key is None or not key.get_secret_value().strip():
+        raise SystemExit("VWORLD_API_KEY가 설정되지 않았습니다(backend/.env).")
+    async with httpx.AsyncClient() as http:
+        counts = await export_boundaries(VworldClient(key.get_secret_value(), http), out)
+    print("경계 저장:", {lv.value: n for lv, n in counts.items()}, "→", out)
+
+
 async def _run(args: argparse.Namespace) -> None:
+    if args.command == "export-boundaries":  # DB가 필요 없다
+        await _export_boundaries(Path(args.out))
+        return
     sessionmaker = make_sessionmaker(get_engine())
     async with httpx.AsyncClient() as http, sessionmaker() as session:
         if args.command == "sync-regions":
@@ -80,6 +96,8 @@ def main() -> None:
     r = sub.add_parser("recompute", help="기준 월의 시세 재계산")
     r.add_argument("--ym", required=True)
     b = sub.add_parser("backfill", help="전국 여러 달 일괄 수집(이어 받기 지원) 후 시세 재계산")
+    e = sub.add_parser("export-boundaries", help="브이월드 행정구역 경계를 GeoJSON 줄 파일로 저장")
+    e.add_argument("--out", required=True)
     b.add_argument("--latest", required=True, help="마지막 달 YYYYMM")
     b.add_argument("--months", type=int, default=6)
     b.add_argument(

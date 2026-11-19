@@ -1,0 +1,48 @@
+"""전국 행정구역 경계 내보내기 (use case).
+
+브이월드에서 시·도, 시·군·구, 읍·면·동 경계를 받아 GeoJSON 줄 단위 파일(한 줄 = 도형 1개)로 쓴다.
+이 파일을 tippecanoe가 지도 타일(PMTiles)로 만든다(scripts/build-tiles.sh).
+"""
+
+import json
+import logging
+from collections import Counter
+from pathlib import Path
+
+from app.clients.vworld import LAYERS, VworldClient
+from app.domain.boundaries import to_tile_feature
+from app.domain.housing import RegionLevel
+
+logger = logging.getLogger(__name__)
+
+# 시·도 코드의 첫 자리(1–5). 한 번에 전국을 요청하지 않고 나눠 받는다(응답 크기·시간 제한 대비).
+_FIRST_DIGITS = ("1", "2", "3", "4", "5")
+
+
+async def export_boundaries(client: VworldClient, out: Path) -> Counter[RegionLevel]:
+    """경계를 out 파일에 쓰고 단계별 도형 수를 돌려준다. 같은 코드가 두 번 오면 처음 것만 쓴다."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    counts: Counter[RegionLevel] = Counter()
+    seen: set[str] = set()
+    tmp = out.with_suffix(
+        out.suffix + ".tmp"
+    )  # 다 쓴 뒤에만 바꿔 끼워, 중간에 실패해도 이전 파일이 남게 한다
+    with tmp.open("w", encoding="utf-8") as f:
+        for level, layer in LAYERS.items():
+            for digit in _FIRST_DIGITS:
+                async for feature in client.iter_features(layer, digit):
+                    tile = to_tile_feature(
+                        feature,
+                        level=level,
+                        code_field=layer.code_field,
+                        name_field=layer.name_field,
+                    )
+                    code = tile["properties"]["code"]
+                    if code in seen:
+                        continue
+                    seen.add(code)
+                    f.write(json.dumps(tile, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    counts[level] += 1
+            logger.info("경계 %s: %d개", level.value, counts[level])
+    tmp.replace(out)
+    return counts

@@ -22,3 +22,7 @@ CLAUDE.local.md
 .terraform/
 *.tfstate
 *.tfstate.*
+
+# 지도 타일 생성물 (scripts/build-tiles.sh로 다시 만든다)
+/build/
+/frontend/public/tiles/
