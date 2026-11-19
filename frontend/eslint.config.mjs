@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 설치된 라이브러리에서 복사한 생성물(scripts/copy-maplibre-worker.mjs)
+    "public/vendor/**",
   ]),
 ]);
 

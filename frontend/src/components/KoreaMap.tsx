@@ -3,10 +3,18 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { Map as MapLibreMap } from "maplibre-gl";
-import { useEffect, useRef } from "react";
+import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl } from "maplibre-gl";
+import { Protocol } from "pmtiles";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import Legend from "@/components/Legend";
+import RegionCard, { type SelectedRegion } from "@/components/RegionCard";
+import TypeSwitch from "@/components/TypeSwitch";
+import { fetchMapStats, type HousingType, type MapStats, type RegionLevel } from "@/lib/api";
+import { buildFillColorExpression, NO_DATA_COLOR, NO_DATA_STRIPE, valuedCodes } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
+import { LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { stripePattern } from "@/lib/pattern";
 
 /**
  * 배경 지도: OpenFreeMap "positron"(밝은 회색 톤). 키·가입 없이 무료로 쓰는 OpenStreetMap 기반 벡터 지도다.
@@ -16,12 +24,43 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
  */
 const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
+/** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
+const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
+
+const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
+
+/** maplibre worker 파일 주소. scripts/copy-maplibre-worker.mjs가 복사해 둔다(번들링 때문에 기본 주소가 틀어진다). */
+const MAPLIBRE_WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
+
+// 앱 전체에서 한 번만 하는 설정:
+// - worker 주소 지정
+// - PMTiles 프로토콜 등록: "pmtiles://주소" 로 시작하는 타일 요청을 이 객체가 처리한다(파일의 필요한 부분만 Range 요청으로 읽음).
+let initialized = false;
+function initMapLibre() {
+  if (initialized) return;
+  setWorkerUrl(MAPLIBRE_WORKER_URL);
+  addProtocol("pmtiles", new Protocol().tile);
+  initialized = true;
+}
+
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  // 받은 시세를 (단계, 유형)별로 기억해 같은 요청을 반복하지 않는다.
+  const cacheRef = useRef(new globalThis.Map<string, MapStats>());
 
+  const [mapReady, setMapReady] = useState(false);
+  const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
+  const [housingType, setHousingType] = useState<HousingType>("apartment");
+  const [stats, setStats] = useState<MapStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<SelectedRegion | null>(null);
+
+  // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
     if (!containerRef.current) return;
+    initMapLibre();
 
     const map = new MapLibreMap({
       container: containerRef.current,
@@ -30,10 +69,138 @@ export default function KoreaMap() {
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
     });
+    mapRef.current = map;
+    // 개발 모드에서만: 브라우저 콘솔·자동 화면 점검 스크립트가 지도 상태를 읽을 수 있게 노출한다.
+    // 운영 빌드에서는 이 줄이 빠진다(NODE_ENV가 production이면 조건이 거짓).
+    if (process.env.NODE_ENV === "development") {
+      (window as unknown as { __hmMap?: MapLibreMap }).__hmMap = map;
+    }
+
+    map.on("load", () => {
+      map.addSource("regions", {
+        type: "vector",
+        url: `pmtiles://${window.location.origin}${REGIONS_TILES_PATH}`,
+        attribution: '<a href="https://www.vworld.kr" target="_blank" rel="noreferrer">브이월드</a> 행정구역',
+      });
+      // "데이터 부족" 빗금 무늬 이미지(코드로 생성)
+      map.addImage("no-data-stripe", stripePattern(NO_DATA_STRIPE));
+      // 배경 지도의 글자(지명) 아래에 색을 깔아야 지명이 가려지지 않는다.
+      const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+      for (const lv of LEVELS) {
+        const zoom = LEVEL_ZOOM[lv];
+        const common = {
+          source: "regions",
+          "source-layer": "regions",
+          filter: ["==", ["get", "level"], lv] as unknown as never,
+          minzoom: zoom.min,
+          maxzoom: zoom.max,
+        };
+        map.addLayer(
+          { ...common, id: `fill-${lv}`, type: "fill", paint: { "fill-color": NO_DATA_COLOR, "fill-opacity": 0.72 } },
+          firstLabel,
+        );
+        // 대표값이 없는 지역 위에 빗금을 깐다. 처음에는 아무 지역도 고르지 않고(빈 목록),
+        // 시세를 받은 뒤 "값이 있는 지역이 아닌 곳"으로 필터를 바꾼다.
+        map.addLayer(
+          {
+            ...common,
+            id: `nodata-${lv}`,
+            type: "fill",
+            filter: ["all", ["==", ["get", "level"], lv], ["in", ["get", "code"], ["literal", []]]] as unknown as never,
+            paint: { "fill-pattern": "no-data-stripe" },
+          },
+          firstLabel,
+        );
+        map.addLayer(
+          {
+            ...common,
+            id: `line-${lv}`,
+            type: "line",
+            paint: { "line-color": "#ffffff", "line-width": lv === "dong" ? 0.4 : 0.8, "line-opacity": 0.8 },
+          },
+          firstLabel,
+        );
+        map.on("click", `fill-${lv}`, (e: MapLayerMouseEvent) => {
+          const f = e.features?.[0];
+          if (f) setSelected({ code: String(f.properties.code), name: String(f.properties.name), stat: undefined, metric: "median_per_m2" });
+        });
+        map.on("mouseenter", `fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", `fill-${lv}`, () => (map.getCanvas().style.cursor = ""));
+      }
+      setMapReady(true);
+    });
+
+    const onZoom = () => setLevel(levelForZoom(map.getZoom()));
+    map.on("zoomend", onZoom);
 
     // 컴포넌트가 화면에서 사라질 때 지도를 정리한다. 안 하면 WebGL 메모리가 계속 쌓인다.
-    return () => map.remove();
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
   }, []);
 
-  return <div ref={containerRef} className="h-full w-full" aria-label="대한민국 지도" />;
+  // 2) 단계·유형이 바뀌면 시세를 받아(캐시 우선) 그 단계 레이어에 색을 입힌다.
+  useEffect(() => {
+    if (!mapReady) return;
+    const key = `${level}:${housingType}`;
+    const controller = new AbortController();
+    const apply = (s: MapStats) => {
+      const map = mapRef.current;
+      if (!map) return;
+      map.setPaintProperty(`fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks) as never);
+      // 빗금: 이 단계의 지역 중 대표값이 "없는" 곳(목록에 없거나 값이 null)
+      map.setFilter(`nodata-${level}`, [
+        "all",
+        ["==", ["get", "level"], level],
+        ["!", ["in", ["get", "code"], ["literal", valuedCodes(s.items)]]],
+      ] as never);
+      setStats(s);
+      setError(null);
+    };
+    const cached = cacheRef.current.get(key);
+    if (cached) {
+      apply(cached);
+      return;
+    }
+    fetchMapStats({ level, type: housingType }, { signal: controller.signal })
+      .then((s) => {
+        cacheRef.current.set(key, s);
+        apply(s);
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "시세를 불러오지 못했습니다");
+      });
+    return () => controller.abort();
+  }, [mapReady, level, housingType]);
+
+  // 3) 선택한 지역의 값은 현재 시세에서 찾는다(유형을 바꾸면 카드 값도 함께 바뀐다).
+  const selectedWithStat = useCallback((): SelectedRegion | null => {
+    if (!selected || !stats) return selected;
+    return { ...selected, stat: stats.items.find((i) => i.code === selected.code), metric: stats.metric };
+  }, [selected, stats]);
+  const card = selectedWithStat();
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-4 pt-16 [&>*]:pointer-events-auto">
+        <TypeSwitch value={housingType} onChange={setHousingType} />
+        {error && (
+          <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
+            {error}. 잠시 뒤 다시 시도해 주세요.
+          </p>
+        )}
+      </div>
+      <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
+        <Legend stats={stats} />
+      </div>
+      {card && (
+        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:left-auto sm:right-4 sm:justify-end">
+          <RegionCard region={card} onClose={() => setSelected(null)} />
+        </div>
+      )}
+    </div>
+  );
 }

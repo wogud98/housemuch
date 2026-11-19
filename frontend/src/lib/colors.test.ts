@@ -8,6 +8,7 @@ import {
   NO_DATA_COLOR,
   perPyeong,
   PRICE_RAMP,
+  valuedCodes,
 } from "./colors";
 
 const BREAKS = [10, 20, 30, 40, 50, 60];
@@ -63,6 +64,17 @@ describe("buildFillColorExpression", () => {
 
   it("빈 목록이면 전부 데이터 부족 색 (match는 짝이 하나 이상 있어야 해서 따로 처리)", () => {
     expect(buildFillColorExpression([], BREAKS)).toEqual(["literal", NO_DATA_COLOR]);
+  });
+});
+
+describe("valuedCodes", () => {
+  it("대표값이 있는 지역만 고른다(나머지는 빗금으로 칠한다)", () => {
+    expect(
+      valuedCodes([
+        { code: "a", value: 1 },
+        { code: "b", value: null },
+      ]),
+    ).toEqual(["a"]);
   });
 });
 

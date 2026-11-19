@@ -16,8 +16,13 @@ export const PRICE_RAMP = [
   "#7f2419",
 ] as const;
 
-/** 거래가 적어 대표값이 없는 지역. 색 대신 회색으로 "데이터 부족"을 나타낸다(spec AC-1.4). */
-export const NO_DATA_COLOR = "#c9cfcc";
+/**
+ * 거래가 적어 대표값이 없는 지역(spec AC-1.4). 색칠은 투명으로 두고, 그 위에 빗금 무늬 레이어를 따로 깐다.
+ * 회색으로 칠하면 배경 지도의 회색과 구분되지 않기 때문이다(실제 화면에서 확인).
+ */
+export const NO_DATA_COLOR = "rgba(0,0,0,0)";
+/** 범례와 빗금 무늬에 쓰는 선 색 */
+export const NO_DATA_STRIPE = "#8c9692";
 
 export function classOf(value: number, breaks: readonly number[]): number {
   return breaks.reduce((n, b) => (value >= b ? n + 1 : n), 0);
@@ -37,10 +42,15 @@ export interface StatItem {
   value: number | null;
 }
 
+/** 대표값이 있는 지역 코드 목록. 빗금 레이어는 이 목록에 "없는" 지역만 칠한다. */
+export function valuedCodes(items: readonly StatItem[]): string[] {
+  return items.filter((i) => i.value !== null).map((i) => i.code);
+}
+
 /**
  * MapLibre fill-color 표현식을 만든다: ["match", ["get", "code"], 코드1, 색1, 코드2, 색2, ..., 기본색]
  * 지도 타일의 지역 코드(code 속성)와 /stats의 코드를 맞춰 색을 입힌다.
- * 시세가 없는 지역(타일에는 있지만 목록에 없는 곳)은 기본색(데이터 부족)이 된다.
+ * 시세가 없는 지역(타일에는 있지만 목록에 없는 곳)은 기본색(투명, 빗금 레이어가 덮음)이 된다.
  */
 export function buildFillColorExpression(items: readonly StatItem[], breaks: readonly number[]): unknown[] {
   if (items.length === 0) return ["literal", NO_DATA_COLOR];
