@@ -4,39 +4,46 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-18, Claude Code
-- 브랜치: `feat/scaffold` (main 브랜치에는 아직 커밋이 없음)
-- 목표: T-003 프로젝트 골격 — 완료, 사용자 코드 검토 대기
-- 상태: ready-for-review
+- 브랜치: `feat/t004-trades` ([PR #2](https://github.com/wogud98/housemuch/pull/2), base `feat/scaffold` [PR #1](https://github.com/wogud98/housemuch/pull/1) → main)
+- 목표: T-004 실거래 데이터 수집·정제·집계
+- 상태: ready-for-review — 전국 6개월 수집 완료. CI는 테스트 변조 검사의 사람 승인 대기
 
 ## 검증된 사실
 - 동작함:
-  - backend: ruff·mypy(strict)·import-linter(계층 규칙 2개)·pytest 8개 통과 — 근거: `./scripts/verify.sh`
-  - import-linter가 `domain/`의 금지 import를 실제로 잡음 — 근거: 임시 파일로 BROKEN 확인 후 삭제
-  - frontend: ESLint·tsc·Vitest 3개·정적 빌드(`out/`) 통과
-  - 로컬 compose: db(postgis 3.7.0, vector 0.8.7), redis(maxmemory 64mb, volatile-lru), api(`/health` → `{"status":"ok"}`, appuser로 실행), worker(arq, heartbeat cron 등록) 기동
-  - 메모리(빈 상태): api 47MB, worker 39MB, redis 19MB, db 25MB
+  - 법정동코드 API → regions 20,560행 — 근거: `python -m app.workers.cli sync-regions`
+  - 유성구 2026-08~10 실수집: 아파트 292/292/450, 오피스텔 31/34/43, 단독·다가구 9/4/3건, 모두 저장, 코드 못 찾음 0 — 근거: cli ingest 출력
+  - 10월 기준 시세 52행 계산 — 근거: `cli recompute --ym 202610`, 동별 값 확인(도룡동 평당 4,672만, 원내동 826만)
+  - 같은 달을 다시 받으면 통째로 교체됨(해제 반영) — 근거: 통합 테스트
+  - httpx 로그로 인증키가 새지 않음 — 근거: 테스트(수정을 빼면 실패하는 것까지 확인)
+  - `./scripts/verify.sh` 통과: backend 80개, frontend 3개
 - 알려진 위험:
-  - frontend 개발 의존성(eslint-config-next → fast-glob)에 npm audit high 16건. 런타임 의존성은 0건(`npm audit --omit=dev`). 강제 수정(`--force`)은 하지 않음
-  - Terraform이 설치되어 있지 않아 `infra/terraform`은 문법 검사를 하지 않음
-  - 배경 지도는 MapLibre 데모 타일(임시). 화면을 브라우저로 직접 확인하지는 않았고, 빌드된 HTML만 확인함
-  - `postgis/postgis` 이미지는 arm64 빌드가 없어 `pgvector/pgvector:pg17` + `postgresql-17-postgis-3`로 바꿈
-- 제약: 공개 배포 전 `LLM_TIER=paid` 필수(코드로 강제)
+  - 연립·다세대 API(`RTMSDataSvcRHTrade`)는 승인됐다고 했지만 아직 403. 승인된 End Point 확인 필요
+  - 전국 6개월 수집: 거래 246,718건, 실패 0, 코드 못 찾음 2건(원천 데이터 시군구 기재 오류로 보임)
+  - GitHub 브랜치 보호는 비공개 무료 저장소에서 불가(403)
+  - 집계 기준값(MIN_TRADES=5, CV=0.35)은 임시값. 시·군·구 이상은 CV가 모두 0.35를 넘음(ADR-0002)
+  - 해제일(`cdealDay`) 형식 "26.11.04"는 확인됨. 등기일(`rgstDate`)은 저장하지 않음
+  - frontend 개발 의존성 npm audit high 16건(런타임 0건)
+  - 실행 중인 api·worker 컨테이너는 이전 이미지
+  - `backend/.env`에 SENTRY_DSN이 있음. 테스트에서는 비워서 실행하도록 막음
+- 제약: 통합 테스트와 verify.sh는 DB 컨테이너가 떠 있어야 한다
 
-## 이번 세션 변경
-- `8accac1`: 규칙·spec·ADR 0001~0006
-- (이번 커밋): backend/frontend/infra/knowledge 골격, ADR-0007, verify.sh·CI 실제 명령
+## 이번 세션 변경 (feat/t004-trades)
+- `e1718f7` 테이블·집계·재계산, `64bc19b` 실제 응답 샘플, (이번 커밋) 법정동 동기화·수집 클라이언트·한 달 교체·단독 거래가 중위값·로그 보안
 
 ## 검증 결과
 | 명령 또는 수동 확인 | 결과 | 근거 / 실패 요약 |
 |---|---|---|
-| `./scripts/verify.sh` | pass | 2026-11-18, backend 5단계 + frontend 4단계 실행 |
-| `docker compose -f infra/docker-compose.yml up -d --build` + `curl /health` | pass | 2026-11-18 |
+| `./scripts/verify.sh` | pass | 2026-11-18, backend 80, frontend 3 + build |
+| alembic 2개 리비전 up/down/up + check | pass | 2026-11-18 |
+| 실제 API 수집(유성구 3개월) | pass | 2026-11-18, 연립·다세대만 403 |
 | CI(GitHub Actions) | 미실행 | 원격 저장소 없음 |
 
 ## 다음 한 단계
-1. 사용자 코드 검토 → 피드백 반영 → main 병합
-2. T-004: 공공데이터포털 인증키 발급 → 응답 필드·호출 한도 확인 → DB 모델·Alembic·수집 구현
+1. 사용자 승인 후 `[test-change-approved]` 커밋으로 CI 통과 → PR #1, #2 병합
+2. 매일 최근 3개월 재수집 arq 정기 작업, 연립·다세대(End Point 확인 후)
+3. T-005 지도 색칠
 
 ## 막힌 점 / 결정 필요
-- 사용자: 공공데이터포털 활용신청(T-004에 필요)
-- 사용자: GitHub 원격 저장소 생성 여부(CI 실행에 필요)
+- 사용자: 연립·다세대 API 승인 상태 재확인
+- 사용자: PR CI의 테스트·CI 설정 변경 승인(`[test-change-approved]`)
+- 사용자: 연립·다세대 API End Point

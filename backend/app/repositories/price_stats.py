@@ -1,0 +1,96 @@
+"""시세 집계에 필요한 DB 읽기·쓰기."""
+
+from collections.abc import Sequence
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.price_stats import PERIOD_STEPS_MONTHS, RegionStat, TradeForStats, parse_base_ym
+from app.models import PriceStat, Trade
+
+
+def window_start(base_ym: str) -> date:
+    """집계에 필요한 가장 이른 날짜(가장 긴 기간 12개월의 첫날)."""
+    idx = parse_base_ym(base_ym) - PERIOD_STEPS_MONTHS[-1] + 1
+    return date(idx // 12, idx % 12 + 1, 1)
+
+
+def window_end_exclusive(base_ym: str) -> date:
+    idx = parse_base_ym(base_ym) + 1
+    return date(idx // 12, idx % 12 + 1, 1)
+
+
+async def list_sido_prefixes(session: AsyncSession, base_ym: str) -> list[str]:
+    """기간 안에 거래가 있는 시·도 코드 앞 2자리 목록. 시·도별로 나눠 처리하는 데 쓴다."""
+    # 식에 이름(label)을 붙여 그 이름으로 정렬한다. 같은 식을 두 번 쓰면 PostgreSQL이
+    # "SELECT DISTINCT의 ORDER BY는 선택 목록에 있어야 한다"는 오류를 낸다(파라미터가 따로 붙기 때문).
+    sido = func.left(Trade.region_code, 2).label("sido")
+    stmt = (
+        select(sido)
+        .where(
+            Trade.deal_date >= window_start(base_ym),
+            Trade.deal_date < window_end_exclusive(base_ym),
+        )
+        .distinct()
+        .order_by(sido)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def fetch_trades_for_stats(
+    session: AsyncSession, base_ym: str, sido_prefix: str
+) -> list[TradeForStats]:
+    """한 시·도의 최근 12개월 거래를 집계용 값 객체로 읽는다.
+
+    필요한 컬럼만 골라 읽는다. ORM 객체 전체를 만들면 메모리를 몇 배 더 쓴다.
+    """
+    stmt = select(
+        Trade.region_code,
+        Trade.housing_type,
+        Trade.deal_date,
+        Trade.price_krw,
+        Trade.area_m2,
+        Trade.canceled,
+    ).where(
+        Trade.region_code.startswith(sido_prefix),
+        Trade.deal_date >= window_start(base_ym),
+        Trade.deal_date < window_end_exclusive(base_ym),
+    )
+    rows = await session.execute(stmt)
+    return [TradeForStats(*row) for row in rows]
+
+
+async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat]) -> int:
+    """집계 결과를 저장한다. 같은 (지역, 유형, 기준 월)이 있으면 새 값으로 덮어쓴다."""
+    if not stats:
+        return 0
+    values = [
+        {
+            "region_code": s.region_code,
+            "housing_type": s.housing_type,
+            "base_ym": s.base_ym,
+            "level": s.level,
+            "period_months": s.period_months,
+            "n": s.n,
+            "median_price_krw": s.median_price_krw,
+            "median_per_m2": s.median_per_m2,
+            "cv": s.cv,
+            "min_price_krw": s.min_price_krw,
+            "max_price_krw": s.max_price_krw,
+        }
+        for s in stats
+    ]
+    stmt = insert(PriceStat).values(values)
+    updatable = {
+        k: stmt.excluded[k]
+        for k in values[0]
+        if k not in ("region_code", "housing_type", "base_ym")
+    }
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["region_code", "housing_type", "base_ym"],
+        set_={**updatable, "computed_at": func.now()},
+    )
+    await session.execute(stmt)
+    return len(values)

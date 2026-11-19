@@ -14,6 +14,7 @@ step "backend: format";    (cd backend && uv run ruff format --check .)
 step "backend: lint";      (cd backend && uv run ruff check .)
 step "backend: typecheck"; (cd backend && uv run mypy app tests)
 step "backend: 계층 규칙"; (cd backend && uv run lint-imports)
+# 통합 테스트는 DB가 필요하다: docker compose -f infra/docker-compose.yml up -d db
 step "backend: test";      (cd backend && uv run pytest -q)
 # frontend (Next.js) — node_modules가 없으면 먼저 설치한다.
 [[ -d frontend/node_modules ]] || (cd frontend && npm ci)

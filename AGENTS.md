@@ -19,14 +19,15 @@
 - `knowledge/`: 챗봇 지식 OKF v0.2 번들 (`knowledge/README.md`)
 - `infra/`: `docker-compose.yml`(로컬), `Caddyfile`(운영 HTTPS), `db/`(PostGIS+pgvector 이미지), `terraform/`
 - 문서: `docs/` · 설계 결정: `docs/adr/` · 스펙: `specs/`
-- 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
+- 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `backend/migrations/versions/` → 적용된 마이그레이션은 고치지 말고 새 마이그레이션을 추가, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
 
 ## 명령 (저장소 루트에서)
 ```sh
 docker compose -f infra/docker-compose.yml up -d --build   # 로컬 DB·Redis·API·worker → http://127.0.0.1:8000/health
 (cd backend && uv sync)                                     # backend 설치
 (cd backend && uv run ruff check . && uv run mypy app tests && uv run lint-imports)
-(cd backend && uv run pytest -q)                            # 단일 테스트: uv run pytest tests/unit/test_config.py::test_name
+(cd backend && uv run pytest -q)                            # DB 필요(위 compose). 단일 테스트: uv run pytest tests/unit/test_config.py::test_name
+(cd backend && uv run alembic upgrade head)                 # 마이그레이션 적용. 새 파일: uv run alembic revision --autogenerate -m "설명" → 반드시 읽고 고친 뒤 커밋
 (cd frontend && npm ci)                                     # frontend 설치
 (cd frontend && npm run lint && npm run typecheck && npm test)   # 단일 테스트: npx vitest run src/lib/config.test.ts
 (cd frontend && npm run dev)                                # http://localhost:3000
@@ -44,6 +45,11 @@ docker compose -f infra/docker-compose.yml up -d --build   # 로컬 DB·Redis·A
 - 시세·대출 수치는 DB 값이나 `loan_calc` 결과만 쓴다. LLM이 숫자를 만들지 않는다.
 - 사용자의 소득·자산 입력은 저장하지 않고, LLM 호출 전에 `pii_scrub`을 거친다.
 - 실거래 데이터는 공공데이터포털 API로만 받는다(스크래핑 금지).
+
+## 커밋 메시지·PR 제목
+- 형식 `type: 제목`. 제목은 짧은 한국어 명사형, 끝에 마침표 없음, "~했습니다/~입니다" 금지. 괄호 범위(`feat(backend):`) 쓰지 않음. 범위는 대시(F1–F11).
+- type: feat · fix · docs · style(포맷만) · design(화면·CSS) · test · refactor · build(빌드·의존성) · ci · perf · chore · rename · remove
+- 본문은 필요할 때만: 무엇을·왜. 관련 이슈는 끝에(`Fixes #1`).
 
 ## 문서 계약
 - 동작·API·설정·개발 절차가 바뀌면 같은 변경 안에서 문서를 고친다.

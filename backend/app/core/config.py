@@ -38,6 +38,9 @@ class Settings(BaseSettings):
 
     # SecretStr: print나 로그에 찍혀도 값이 '**********'로 가려진다.
     gemini_api_key: SecretStr | None = None
+    # 공공데이터포털 인증키(Decoding 키). 계정당 하나이고 실거래가 API 4개에 같이 쓴다.
+    # Encoding 키를 넣으면 httpx가 한 번 더 인코딩해서 인증 오류가 난다.
+    data_go_kr_service_key: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")
