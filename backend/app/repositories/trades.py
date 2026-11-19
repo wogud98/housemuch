@@ -8,9 +8,9 @@ from sqlalchemy import delete, exists, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.housing import HousingType
+from app.domain.housing import HousingType, code_range
 from app.domain.trade_mapping import TradeRecord
-from app.models import Complex, RawTrade, Trade
+from app.models import Complex, RawTrade, Region, Trade
 
 
 async def save_raw_page(
@@ -98,7 +98,7 @@ async def delete_month(
     result = await session.execute(
         delete(Trade).where(
             Trade.housing_type == housing_type,
-            Trade.region_code.startswith(sigungu_code),
+            Trade.region_code.between(*code_range(sigungu_code)),
             Trade.deal_date >= start,
             Trade.deal_date < end,
         )
@@ -158,3 +158,27 @@ async def upsert_trades(
     )
     await session.execute(stmt)
     return len(values)
+
+
+async def recent_trades(
+    session: AsyncSession, *, code_prefix: str, housing_type: HousingType, limit: int = 10
+) -> list[tuple[Trade, str | None, str]]:
+    """지역(하위 지역 포함)의 최근 거래. (거래, 단지명, 읍·면·동 이름) 목록, 최신순.
+
+    해제된 거래는 뺀다. 화면에 "이 가격에 팔렸다"고 보여 주면 안 되기 때문이다.
+    """
+    # 리 단위 거래도 읍·면·동 이름으로 보여 주려고 앞 8자리 + "00"으로 맞춰 지역 이름을 붙인다.
+    dong_code = func.rpad(func.left(Trade.region_code, 8), 10, "0")
+    stmt = (
+        select(Trade, Complex.name, Region.name)
+        .outerjoin(Complex, Complex.id == Trade.complex_id)
+        .join(Region, Region.code == dong_code)
+        .where(
+            Trade.region_code.between(*code_range(code_prefix)),
+            Trade.housing_type == housing_type,
+            Trade.canceled.is_(False),
+        )
+        .order_by(Trade.deal_date.desc(), Trade.id.desc())
+        .limit(limit)
+    )
+    return [(t, cname, dname) for t, cname, dname in (await session.execute(stmt)).all()]

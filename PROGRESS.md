@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-19, Claude Code
-- 브랜치: `feat/daily-refresh` (main ← PR #1–#3 squash 병합 완료)
-- 목표: 매일 재수집 정기 작업
-- 상태: ready-for-review — worker 컨테이너에서 실제 재수집 성공(3,072회, 실패 0)
+- 브랜치: `feat/t006-region-detail` (main ← PR #1–#4 squash 병합 완료)
+- 목표: T-006 ① 동네 상세 패널 (다음: ③ 검색, ② 단지 마커)
+- 상태: ready-for-review — `/regions/{code}` API와 상세 패널, 실제 데이터로 화면 확인
 
 ## 검증된 사실
 - 동작함:

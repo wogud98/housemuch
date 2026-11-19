@@ -66,3 +66,27 @@ def level_of(code: str) -> RegionLevel:
     if code[8:] == "00":
         return RegionLevel.DONG
     return RegionLevel.RI
+
+
+def code_prefix(code: str) -> str:
+    """지역 코드에서 의미 있는 앞자리만 남긴다. 하위 지역을 모두 찾을 때(startswith) 쓴다.
+
+    >>> code_prefix("3020000000")  # 유성구 → 유성구 아래 모든 동
+    '30200'
+    """
+    return code[: _PREFIX_LENGTH[level_of(code)]]
+
+
+def code_range(prefix: str) -> tuple[str, str]:
+    """앞자리 prefix로 시작하는 모든 10자리 코드의 [최소, 최대] 범위.
+
+    DB에서 "앞자리로 찾기"를 LIKE 'prefix%' 대신 BETWEEN lo AND hi로 쓰려고 둔다.
+    PostgreSQL 기본 정렬 규칙(C가 아닌 로케일)에서는 LIKE 앞자리 검색이 인덱스를 못 써서 표 전체를 읽는다.
+    실측: 봉명동 최근 거래 65ms(LIKE, 전체 읽기) → 2.5ms(BETWEEN, 인덱스).
+
+    >>> code_range("30200")
+    ('3020000000', '3020099999')
+    """
+    if not prefix.isdigit() or len(prefix) > REGION_CODE_LENGTH:
+        raise ValueError(f"코드 앞자리 형식이 아닙니다: {prefix!r}")
+    return prefix.ljust(REGION_CODE_LENGTH, "0"), prefix.ljust(REGION_CODE_LENGTH, "9")
