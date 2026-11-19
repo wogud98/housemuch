@@ -428,7 +428,10 @@ export default function KoreaMap() {
       const b = map.getBounds();
       fetchFacilityMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], kinds, { signal: controller.signal })
         .then((items) => source?.setData(facilitiesToGeoJSON(items)))
-        .catch(() => undefined); // 보조 정보라 실패해도 지도는 그대로 쓴다
+        .catch((e: unknown) => {
+          // 지도를 계속 움직여 취소한 요청은 무시. 진짜 실패면 옛 위치의 마커가 남지 않게 비운다
+          if (!(e instanceof DOMException && e.name === "AbortError")) source?.setData(EMPTY_FC);
+        });
     };
     refresh();
     map.on("moveend", refresh);

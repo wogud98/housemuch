@@ -5,13 +5,13 @@
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.datago import DatagoClient
+from app.clients.datago import DatagoClient, JsonPage
 from app.domain.facilities import (
     HOSPITAL_CATEGORIES,
     FacilityRecord,
@@ -55,6 +55,9 @@ SOURCES: dict[FacilitySource, SourceSpec] = {
 }
 
 
+MIN_COMPLETE_RATIO = 0.95
+
+
 @dataclass(frozen=True)
 class ImportResult:
     source: FacilitySource
@@ -65,24 +68,43 @@ class ImportResult:
     region_assigned: int
 
 
+class PageSource(Protocol):
+    """iter_json_pages만 쓰므로 테스트에서 가짜로 바꿀 수 있게 좁힌 형태."""
+
+    def iter_json_pages(
+        self,
+        url: str,
+        params: dict[str, str],
+        what: str,
+        *,
+        rows: int = ...,
+        request_timeout: float = ...,
+        retries: int = ...,
+    ) -> AsyncIterator[JsonPage]: ...
+
+
 async def import_source(
-    session: AsyncSession, client: DatagoClient, source: FacilitySource
+    session: AsyncSession, client: PageSource | DatagoClient, source: FacilitySource
 ) -> ImportResult:
     spec = SOURCES[source]
     fetched = saved = without_location = 0
     keep: set[str] = set()
-    # 같은 점포가 관리번호만 다르게 두 번 등록된 경우가 있다(같은 이름·같은 좌표) → 하나만 남긴다
-    seen_places: set[tuple[str, float | None, float | None]] = set()
+    expected = 0  # 출처가 밝힌 전체 건수(조건 묶음별 합)
+    # 같은 점포가 관리번호만 다르게 두 번 등록된 경우가 있다(같은 세부 종류·이름·좌표) → 하나만 남긴다.
+    # 세부 종류를 넣는 이유: 한 캠퍼스의 초·중·고는 이름·좌표가 같아도 다른 학교다(제주 국제학교 사례).
+    seen_places: set[tuple[str, str, float | None, float | None]] = set()
     for params in spec.param_sets:
         async for page in client.iter_json_pages(
             spec.url, params, source.value, request_timeout=spec.timeout
         ):
+            if page.page == 1:
+                expected += page.total_count
             fetched += len(page.items)
             unique: dict[str, FacilityRecord] = {}
             for r in map(spec.parse, page.items):
                 if r is None or r.source_id in keep:
                     continue
-                place = (r.name, r.lng, r.lat)
+                place = (r.category, r.name, r.lng, r.lat)
                 if r.lng is not None and place in seen_places:
                     continue
                 seen_places.add(place)
@@ -92,7 +114,11 @@ async def import_source(
             keep.update(unique)
             if page.page % 20 == 0:
                 logger.info("%s: %d/%d행", source.value, page.page * 100, page.total_count)
-    removed = await repo.delete_missing(session, source, keep) if keep else 0
+    # 전체의 95% 이상을 받았을 때만 "이번에 없던 시설"을 지운다(덜 받았으면 일부 실패로 보고 지우지 않음)
+    complete = bool(keep) and fetched >= expected * MIN_COMPLETE_RATIO
+    if not complete:
+        logger.warning("%s: %d/%d행만 받아 삭제를 건너뜀", source.value, fetched, expected)
+    removed = await repo.delete_missing(session, source, keep) if complete else 0
     assigned = await repo.assign_region_codes(session)
     await session.commit()
     return ImportResult(source, fetched, saved, without_location, removed, assigned)

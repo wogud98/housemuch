@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.datago import JsonPage
 from app.core.config import Settings
 from app.db.session import get_session
 from app.domain.facilities import FacilityKind, FacilityRecord, FacilitySource
@@ -14,6 +15,7 @@ from app.domain.housing import RegionLevel
 from app.main import create_app
 from app.models import Facility, Region
 from app.repositories import facilities as repo
+from app.services.facilities_import import import_source
 
 BBOX = "127.33,36.34,127.37,36.37"
 
@@ -174,3 +176,113 @@ async def test_long_hospital_id_fits(session: AsyncSession) -> None:
     )
     assert await repo.upsert(session, [record]) == 1
     await session.flush()
+
+
+class FakePages:
+    """import_source용 가짜 출처: 정해 둔 페이지를 돌려준다."""
+
+    def __init__(self, pages: list[JsonPage]) -> None:
+        self.pages = pages
+
+    async def iter_json_pages(
+        self,
+        url: str,
+        params: dict[str, str],
+        what: str,
+        *,
+        rows: int = 100,
+        request_timeout: float = 60,
+        retries: int = 2,
+    ) -> AsyncIterator[JsonPage]:
+        for p in self.pages:
+            yield p
+
+
+def school(sid: str, se: str, name: str = "같은학교", lng: str = "127.35") -> dict[str, str]:
+    return {
+        "schoolId": sid,
+        "schoolNm": name,
+        "schoolSe": se,
+        "operSttus": "운영",
+        "latitude": "36.35",
+        "longitude": lng,
+    }
+
+
+async def test_import_keeps_same_campus_schools(session: AsyncSession) -> None:
+    # 한 캠퍼스의 초·중·고(이름·좌표 같음)는 서로 다른 학교다. 같은 종류·이름·좌표만 중복으로 본다
+    items = [
+        school("1", "초등학교"),
+        school("2", "중학교"),
+        school("3", "고등학교"),
+        school("4", "고등학교"),
+    ]
+    result = await import_source(
+        session,
+        FakePages([JsonPage(items=items, total_count=4, page=1)]),
+        FacilitySource.SCHOOL_STD,
+    )
+    assert result.saved == 3  # 4번은 3번과 종류·이름·좌표가 같아 중복
+    ids = (await session.scalars(select(Facility.source_id).order_by(Facility.source_id))).all()
+    assert ids == ["1", "2", "3"]
+
+
+async def test_import_does_not_delete_when_fetch_is_incomplete(session: AsyncSession) -> None:
+    await seed(session)  # source_id a, b, c, d
+    partial = JsonPage(items=[school("a", "초등학교", "시설a")], total_count=100, page=1)
+    result = await import_source(session, FakePages([partial]), FacilitySource.SCHOOL_STD)
+    assert result.removed == 0  # 100건 중 1건만 받았으므로 나머지를 폐교로 보지 않는다
+    assert await session.scalar(select(func.count()).select_from(Facility)) == 4
+
+    full = JsonPage(items=[school("a", "초등학교", "시설a")], total_count=1, page=1)
+    result = await import_source(session, FakePages([full]), FacilitySource.SCHOOL_STD)
+    assert result.removed == 3  # 전체를 받았으면 없는 시설은 지운다
+
+
+async def test_region_code_is_reset_when_location_changes(session: AsyncSession) -> None:
+    await seed(session)
+    await session.execute(
+        text("UPDATE facilities SET region_code = 'OLD' WHERE source_id IN ('a', 'b')")
+    )
+    await repo.upsert(
+        session,
+        [
+            rec("a", FacilityKind.SCHOOL, "초등학교", 127.40, 36.40),  # 옮김
+            rec("b", FacilityKind.HOSPITAL, "종합병원", 127.36, 36.36),  # 그대로
+        ],
+    )
+    await session.flush()
+    rows = dict(
+        (
+            await session.execute(
+                select(Facility.source_id, Facility.region_code).where(
+                    Facility.source_id.in_(["a", "b"])
+                )
+            )
+        ).all()
+    )
+    assert rows == {"a": None, "b": "OLD"}
+
+
+async def test_truncation_mixes_kinds(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 상한을 넘으면 종류를 번갈아 고른다: 마트가 통째로 잘리지 않게
+    from app.services import facilities as service
+
+    monkeypatch.setattr(service, "MAX_MARKERS", 4)
+    records = [
+        rec(f"s{i}", FacilityKind.SCHOOL, "초등학교", 127.35, 36.35 + i / 1000) for i in range(6)
+    ]
+    records += [
+        rec(f"m{i}", FacilityKind.STORE, "대형마트", 127.36, 36.35 + i / 1000) for i in range(2)
+    ]
+    await repo.upsert(session, records)
+    await session.flush()
+    result = await service.get_markers(
+        session,
+        bbox=(127.33, 36.34, 127.37, 36.37),
+        kinds=[FacilityKind.SCHOOL, FacilityKind.STORE],
+    )
+    assert result.truncated
+    assert sorted(i.kind.value for i in result.items) == ["school", "school", "store", "store"]

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import case, delete, func, null, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,7 +43,17 @@ async def upsert(session: AsyncSession, records: Sequence[FacilityRecord]) -> in
             c: stmt.excluded[c]
             for c in ("kind", "category", "name", "address", "location", "source_date")
         }
-        | {"updated_at": func.now()},
+        | {
+            # 좌표가 바뀌면 법정동을 다시 판정하도록 비운다(assign_region_codes가 채움)
+            "region_code": case(
+                (
+                    Facility.location.is_distinct_from(stmt.excluded.location),
+                    null(),
+                ),
+                else_=Facility.region_code,
+            ),
+            "updated_at": func.now(),
+        },
     )
     await session.execute(stmt)
     return len(rows)
@@ -76,7 +86,7 @@ async def assign_region_codes(session: AsyncSession) -> int:
             """
         )
     )
-    return result.rowcount or 0  # type: ignore[attr-defined]
+    return int(getattr(result, "rowcount", 0) or 0)  # UPDATE 결과의 바뀐 행 수
 
 
 async def markers(
@@ -87,17 +97,24 @@ async def markers(
     limit: int,
 ) -> list[tuple[int, FacilityKind, str, str, float, float]]:
     envelope = func.ST_MakeEnvelope(*bbox, 4326)
-    stmt = (
+    # 종류별 순번을 매겨 번갈아 고른다: 상한을 넘을 때 한 종류(예: 마트)만 통째로 잘리지 않게
+    rank = func.row_number().over(partition_by=Facility.kind, order_by=Facility.id).label("rank")
+    inner = (
         select(
             Facility.id,
             Facility.kind,
             Facility.category,
             Facility.name,
-            func.ST_X(Facility.location),
-            func.ST_Y(Facility.location),
+            func.ST_X(Facility.location).label("lng"),
+            func.ST_Y(Facility.location).label("lat"),
+            rank,
         )
         .where(Facility.location.op("&&")(envelope), Facility.kind.in_(list(kinds)))
-        .order_by(Facility.kind, Facility.category, Facility.id)
+        .subquery()
+    )
+    stmt = (
+        select(inner.c.id, inner.c.kind, inner.c.category, inner.c.name, inner.c.lng, inner.c.lat)
+        .order_by(inner.c.rank, inner.c.kind)
         .limit(limit + 1)
     )
     return [(r[0], r[1], r[2], r[3], r[4], r[5]) for r in (await session.execute(stmt)).all()]

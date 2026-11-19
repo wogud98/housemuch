@@ -252,6 +252,12 @@ class DatagoClient:
                 break
             if result is None:
                 raise DatagoError(f"{what}: {last}")
+            if not result.items and (page - 1) * rows < result.total_count:
+                # 전체 건수보다 덜 받았는데 빈 페이지: 일시 오류로 본다. 조용히 끝내면 수집 쪽이
+                # "이번에 없던 시설"을 지울 수 있다(검증 에이전트 지적, 2026-11-19)
+                raise DatagoError(
+                    f"{what}: {page}쪽이 비어 있음(전체 {result.total_count}건 중 {(page - 1) * rows}건까지 받음)"
+                )
             yield result
             if not result.items or page * rows >= result.total_count:
                 return
