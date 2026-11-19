@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.housing import HousingType, RegionLevel
 from app.domain.price_stats import PERIOD_STEPS_MONTHS, RegionStat, TradeForStats, parse_base_ym
 from app.models import PriceStat, Trade
 
@@ -94,3 +95,39 @@ async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat])
     )
     await session.execute(stmt)
     return len(values)
+
+
+async def latest_base_ym(session: AsyncSession) -> str | None:
+    return await session.scalar(select(func.max(PriceStat.base_ym)))
+
+
+async def list_stats(
+    session: AsyncSession, *, level: RegionLevel, housing_type: HousingType, base_ym: str
+) -> list[RegionStat]:
+    rows = (
+        await session.scalars(
+            select(PriceStat)
+            .where(
+                PriceStat.level == level,
+                PriceStat.housing_type == housing_type,
+                PriceStat.base_ym == base_ym,
+            )
+            .order_by(PriceStat.region_code)
+        )
+    ).all()
+    return [
+        RegionStat(
+            region_code=r.region_code,
+            level=r.level,
+            housing_type=r.housing_type,
+            base_ym=r.base_ym,
+            period_months=r.period_months,
+            n=r.n,
+            median_price_krw=r.median_price_krw,
+            median_per_m2=r.median_per_m2,
+            cv=float(r.cv) if r.cv is not None else None,
+            min_price_krw=r.min_price_krw,
+            max_price_krw=r.max_price_krw,
+        )  # fmt: skip
+        for r in rows
+    ]

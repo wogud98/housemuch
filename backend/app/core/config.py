@@ -35,12 +35,16 @@ class Settings(BaseSettings):
     # 기본값은 로컬 docker compose 기준이다. 운영에서는 환경변수로 덮어쓴다.
     database_url: str = "postgresql+asyncpg://housemuch:housemuch@localhost:5432/housemuch"
     redis_url: str = "redis://localhost:6379/0"
+    # 브라우저에서 API를 부를 수 있는 프론트엔드 주소. 운영에서는 실제 도메인만 넣는다.
+    cors_origins: list[str] = ["http://localhost:3000"]
 
     # SecretStr: print나 로그에 찍혀도 값이 '**********'로 가려진다.
     gemini_api_key: SecretStr | None = None
     # 공공데이터포털 인증키(Decoding 키). 계정당 하나이고 실거래가 API 4개에 같이 쓴다.
     # Encoding 키를 넣으면 httpx가 한 번 더 인코딩해서 인증 오류가 난다.
     data_go_kr_service_key: SecretStr | None = None
+    # 브이월드 오픈API 인증키. 행정구역 경계(지도 색칠용)를 받는 데 쓴다(T-005).
+    vworld_api_key: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")

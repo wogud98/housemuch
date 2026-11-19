@@ -4,6 +4,7 @@
 """
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import router as v1_router
 from app.core.config import Environment, Settings, get_settings
@@ -28,6 +29,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 운영에서는 API 문서 페이지(/docs)를 숨겨 공격 표면을 줄인다.
         docs_url=None if settings.env is Environment.PRODUCTION else "/docs",
         redoc_url=None,
+    )
+    # CORS: 프론트엔드(다른 주소)의 브라우저 코드가 이 API를 부를 수 있게 허용한다.
+    # 허용 주소를 설정으로만 받는다. "*"(모든 사이트)는 쓰지 않는다.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET"],
+        allow_credentials=False,  # 로그인(T-008)을 붙일 때 다시 정한다
     )
     app.include_router(v1_router)
     return app
