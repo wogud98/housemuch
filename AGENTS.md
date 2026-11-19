@@ -18,7 +18,7 @@
   - `frontend/AGENTS.md`는 `next dev`가 자동으로 만드는 파일이다. frontend 작업 전에 읽는다(Next.js 16 문서: `frontend/node_modules/next/dist/docs/`)
 - `knowledge/`: 챗봇 지식 OKF v0.2 번들 (`knowledge/README.md`)
 - `infra/`: `docker-compose.yml`(로컬), `Caddyfile`(운영 HTTPS), `db/`(PostGIS+pgvector 이미지), `terraform/`
-- 문서: `docs/` · 설계 결정: `docs/adr/` · 스펙: `specs/`
+- 문서: `docs/` · 설계 결정: `docs/adr/` · 스펙: `specs/` · 나중 과제 보관함: `docs/backlog.md`
 - 생성 파일(직접 수정 금지): `backend/uv.lock` → `uv lock`, `backend/migrations/versions/` → 적용된 마이그레이션은 고치지 말고 새 마이그레이션을 추가, `frontend/package-lock.json` → `npm install`, `frontend/out/` → `npm run build`
 
 ## 명령 (저장소 루트에서)
