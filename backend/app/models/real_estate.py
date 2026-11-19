@@ -28,6 +28,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.domain.facilities import FacilityKind, FacilitySource
 from app.domain.housing import HousingType, RegionLevel
 from app.domain.trade_parsing import DealKind
 
@@ -166,5 +167,31 @@ class PriceStat(Base):
     min_price_krw: Mapped[int | None] = mapped_column(BigInteger)
     max_price_krw: Mapped[int | None] = mapped_column(BigInteger)
     computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Facility(Base):
+    """생활 시설: 학교·병원·마트 (T-010). 지도 칩과 단지 주변 시설 요약에 쓴다."""
+
+    __tablename__ = "facilities"
+    __table_args__ = (
+        UniqueConstraint("source", "source_id", name="uq_facilities_source_id"),
+        Index("ix_facilities_kind_category", "kind", "category"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[FacilityKind] = mapped_column(_enum(FacilityKind, "facility_kind"))
+    category: Mapped[str] = mapped_column(String(30))  # 예: 초등학교, 종합병원, 대형마트, 전통시장
+    name: Mapped[str] = mapped_column(String(150))
+    address: Mapped[str | None] = mapped_column(String(300))
+    region_code: Mapped[str | None] = mapped_column(String(10), index=True)  # 법정동(좌표로 판정)
+    location: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
+    source: Mapped[FacilitySource] = mapped_column(_enum(FacilitySource, "facility_source"))
+    source_id: Mapped[str] = mapped_column(
+        String(64)
+    )  # 출처의 고유번호(학교ID·요양기호·관리번호 등)
+    source_date: Mapped[date | None] = mapped_column(Date)  # 출처가 밝힌 기준일
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
