@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import health, regions, search, stats
+from app.api.v1 import complexes, health, regions, search, stats
 
 router = APIRouter()
 router.include_router(health.router)
 router.include_router(stats.router)
 router.include_router(regions.router)
 router.include_router(search.router)
+router.include_router(complexes.router)

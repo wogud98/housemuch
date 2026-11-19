@@ -1,0 +1,128 @@
+"""GET /complexes, /complexes/{id} 통합 테스트."""
+
+from collections.abc import AsyncIterator
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.session import get_session
+from app.domain.housing import HousingType, RegionLevel
+from app.domain.trade_parsing import DealKind
+from app.main import create_app
+from app.models import Complex, Region, Trade
+
+DONG = "3020011100"
+BBOX = "127.33,36.34,127.37,36.37"
+
+
+@pytest.fixture
+async def client(session: AsyncSession) -> AsyncIterator[AsyncClient]:
+    app = create_app(Settings())
+
+    async def override() -> AsyncIterator[AsyncSession]:
+        yield session
+
+    app.dependency_overrides[get_session] = override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+async def seed(session: AsyncSession) -> tuple[int, int]:
+    for code, level, name, full, parent in [
+        ("3000000000", RegionLevel.SIDO, "대전광역시", "대전광역시", None),
+        ("3020000000", RegionLevel.SIGUNGU, "유성구", "대전광역시 유성구", "3000000000"),
+        (DONG, RegionLevel.DONG, "봉명동", "대전광역시 유성구 봉명동", "3020000000"),
+    ]:
+        session.add(Region(code=code, level=level, name=name, full_name=full, parent_code=parent))
+        await session.flush()
+    inside = Complex(
+        housing_type=HousingType.APARTMENT,
+        region_code=DONG,
+        name="안쪽아파트",
+        jibun="1",
+        build_year=2010,
+    )
+    outside = Complex(
+        housing_type=HousingType.APARTMENT, region_code=DONG, name="바깥아파트", jibun="2"
+    )
+    session.add_all([inside, outside])
+    await session.flush()
+    await session.execute(
+        text(
+            "UPDATE complexes SET location = ST_SetSRID(ST_Point(127.35, 36.35), 4326) WHERE id = :i"
+        ),
+        {"i": inside.id},
+    )
+    await session.execute(
+        text(
+            "UPDATE complexes SET location = ST_SetSRID(ST_Point(127.50, 36.50), 4326) WHERE id = :i"
+        ),
+        {"i": outside.id},
+    )
+    recent = date.today() - timedelta(days=20)
+    for n, (price, canceled) in enumerate(
+        [(500_000_000, False), (600_000_000, False), (9_000_000_000, True)]
+    ):
+        session.add(
+            Trade(
+                dedup_key=f"c{n}",
+                housing_type=HousingType.APARTMENT,
+                region_code=DONG,
+                complex_id=inside.id,
+                deal_date=recent,
+                price_krw=price,
+                area_m2=Decimal("100.00"),
+                floor=5,
+                deal_kind=DealKind.BROKERED,
+                canceled=canceled,
+            )
+        )
+    session.add(
+        Trade(
+            dedup_key="o1",
+            housing_type=HousingType.APARTMENT,
+            region_code=DONG,
+            complex_id=outside.id,
+            deal_date=recent,
+            price_krw=1,
+            area_m2=Decimal("10.00"),
+            deal_kind=DealKind.BROKERED,
+            canceled=False,
+        )
+    )
+    await session.flush()  # fmt: skip
+    return inside.id, outside.id
+
+
+async def test_markers_in_bbox_exclude_canceled(client: AsyncClient, session: AsyncSession) -> None:
+    inside_id, _ = await seed(session)
+
+    body = (await client.get("/complexes", params={"bbox": BBOX, "type": "apartment"})).json()
+
+    assert [m["id"] for m in body["items"]] == [inside_id]  # 범위 밖 단지는 빠진다
+    marker = body["items"][0]
+    assert marker["n"] == 2  # 해제 거래(90억) 제외
+    assert marker["median_per_m2"] == 5_500_000  # (500만 + 600만)/2 원/㎡
+    assert body["truncated"] is False
+
+
+@pytest.mark.parametrize("bbox", ["126,35,128,37", "127.4,36.3,127.3,36.4", "a,b,c,d", "1,2,3"])
+async def test_bad_or_too_wide_bbox_is_rejected(client: AsyncClient, bbox: str) -> None:
+    assert (await client.get("/complexes", params={"bbox": bbox})).status_code == 422
+
+
+async def test_complex_detail(client: AsyncClient, session: AsyncSession) -> None:
+    inside_id, _ = await seed(session)
+
+    body = (await client.get(f"/complexes/{inside_id}")).json()
+
+    assert body["name"] == "안쪽아파트" and body["address"] == "대전광역시 유성구 봉명동 1"
+    assert body["region_code"] == DONG and body["build_year"] == 2010
+    # 같은 날 거래는 나중에 저장된 것(id가 큰 것)이 먼저. 해제 거래(90억)는 빠진다.
+    assert [t["price_krw"] for t in body["trades"]] == [600_000_000, 500_000_000]
+    assert (await client.get("/complexes/999999999")).status_code == 404
