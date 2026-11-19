@@ -194,3 +194,44 @@ async def test_backfill_resumes_and_stops_on_quota(session: AsyncSession) -> Non
     assert second.skipped == 2  # 이미 받은 2건은 건너뛰었다
     assert second.done == 2  # 나머지 2건만 새로 받았다
     assert first.done + second.done == 2 * 2  # 시군구 2 × 월 2
+
+
+async def test_refresh_refetches_recent_months_and_recomputes(session: AsyncSession) -> None:
+    from datetime import date
+
+    from app.services.refresh import refresh_recent
+
+    calls: list[tuple[str, str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("getStanReginCdList"):
+            return fake_datago(request)
+        api = request.url.path.split("/")[2]
+        calls.append((api, request.url.params["LAWD_CD"], request.url.params["DEAL_YMD"]))
+        empty = "<response><header><resultCode>000</resultCode></header><body><items></items><totalCount>0</totalCount></body></response>"
+        return httpx.Response(200, text=empty)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DatagoClient("test-key", http, rows=10_000)
+        await sync_regions(session, client)  # 대상 시군구 2곳
+
+        first = await refresh_recent(session, client, today=date(2026, 11, 19))
+        second = await refresh_recent(session, client, today=date(2026, 11, 20))
+
+    assert first.months == ["202609", "202610", "202611"]
+    # 시군구 2 × 유형 4 × 3개월 = 24회. 다음 날에도 이미 받은 달을 건너뛰지 않고 다시 받는다.
+    assert first.ingest.done == 24 and second.ingest.done == 24
+    assert len(calls) == 48
+    assert {ym for _, _, ym in calls} == {"202609", "202610", "202611"}
+    assert set(first.stats_rows) == {"202609", "202610", "202611"}
+
+
+def test_cron_schedule_is_4am_kst_with_long_timeout() -> None:
+    from datetime import timedelta
+
+    from app.workers.main import KST, WorkerSettings
+
+    assert KST.utcoffset(None) == timedelta(hours=9)
+    job = next(j for j in WorkerSettings.cron_jobs if j.name.endswith("daily_refresh"))
+    assert job.hour == 4 and job.minute == 0
+    assert job.timeout_s == 3600
