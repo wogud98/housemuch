@@ -6,6 +6,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli recompute --ym 202610
   uv run python -m app.workers.cli backfill --latest 202611 --months 6 --types apartment officetel detached
   uv run python -m app.workers.cli export-boundaries --out ../build/regions.geojsonl
+  uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
 """
@@ -13,6 +14,7 @@ backend 폴더에서:
 import argparse
 import asyncio
 import logging
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -27,6 +29,8 @@ from app.services.backfill import backfill, recent_months
 from app.services.boundaries import export_boundaries
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
+from app.services.refresh import refresh_recent
+from app.workers.main import KST
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +70,12 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "recompute":
             n = await recompute_price_stats(session, args.ym)
             print(f"price_stats {n}행 저장")
+        elif args.command == "refresh":
+            rr = await refresh_recent(session, make_client(http), today=datetime.now(KST).date())
+            print(
+                f"재수집 {rr.months}: 받음 {rr.ingest.done}, 실패 {len(rr.ingest.failed)}, "
+                f"한도로 멈춤 {rr.ingest.stopped_by_quota}, 시세 {rr.stats_rows}"
+            )
         elif args.command == "backfill":
             months = recent_months(args.latest, args.months)
             b = await backfill(
@@ -96,6 +106,7 @@ def main() -> None:
     r = sub.add_parser("recompute", help="기준 월의 시세 재계산")
     r.add_argument("--ym", required=True)
     b = sub.add_parser("backfill", help="전국 여러 달 일괄 수집(이어 받기 지원) 후 시세 재계산")
+    sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")
     e = sub.add_parser("export-boundaries", help="브이월드 행정구역 경계를 GeoJSON 줄 파일로 저장")
     e.add_argument("--out", required=True)
     b.add_argument("--latest", required=True, help="마지막 달 YYYYMM")
