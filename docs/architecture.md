@@ -47,6 +47,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 30건) — 구현됨 | 불필요 |
+| `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·병원·마트) 마커. kinds는 여러 번(school·hospital·store) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
 | `POST /chat` | 챗봇 질문 (호출 한도 있음) | 필요 |
 | `GET /auth/{provider}/login`, `/callback`, `POST /auth/logout` | 소셜 로그인 | — |
@@ -57,6 +58,7 @@ infra/      Terraform, docker-compose, Caddyfile
 |---|---|---|
 | `regions` | code(PK), level(sido/sigungu/dong/ri), name, full_name, parent_code?, geom(MultiPolygon)? | 행정안전부 법정동코드 API로 채움(20,560행). 경계는 브이월드(5,339개, ST_MakeValid 처리) |
 | `complexes` | id, housing_type, region_code, name, jibun, build_year?, location(Point)?, geocode_status?, geocoded_at? | 단지명이 공개되는 유형만. 좌표는 브이월드 지오코더 |
+| `facilities` | id, kind(school/hospital/store), category, name, address?, region_code?, location(Point)?, source, source_id, source_date?, updated_at | 생활 시설(T-010). (source, source_id) 유일. 출처: 학교 위치 표준데이터, 심평원 병원정보(병원급 이상), 행안부 대규모점포(영업 중, 대형마트·백화점·쇼핑센터·복합쇼핑몰; 좌표 EPSG:5174 → PostGIS가 WGS84로 변환). `import-facilities --source …`로 출처별 전체 갱신 |
 | `raw_trades` | id, source_api, sigungu_code, deal_ym, page, payload(jsonb), fetched_at | 원본 보관. 구현됨(T-004) |
 | `trades` | id, dedup_key(unique), housing_type, region_code(리까지 10자리), complex_id?, deal_date, price_krw(bigint), area_m2?(전용), plot_area_m2?·total_floor_area_m2?(단독·다가구), floor?, deal_kind, canceled, canceled_on?, raw_trade_id? | 금액은 원 단위 정수. 한 달치 통째 교체. 구현됨(T-004) |
 | `price_stats` | PK(region_code, housing_type, base_ym), level, period_months, n, median_price_krw?, median_per_m2?(단독·다가구는 NULL), cv?, min_price_krw?, max_price_krw?, computed_at | 미리 계산. 구현됨(T-004) |

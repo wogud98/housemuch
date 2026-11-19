@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-19, Claude Code
-- 브랜치: `feat/map-view` (main ← PR #1–#7 squash 병합 완료)
-- 목표: 지도 보기 개선(주변 건물·지형·교통이 보이게)
-- 상태: in-progress — 컬러 배경 지도(liberty) 고정, 호선별 색 지하철, 3D 건물 하이브리드(설정 없음: 13단계 이하 0°, 14단계 이상 50° 이상, 사이는 점진), 시세 색 진하기. 다음은 디자인 시안 정리
+- 브랜치: `feat/t010-facilities` (main ← PR #1–#8 squash 병합 완료)
+- 목표: T-010 생활 정보 레이어(학교·병원·마트 칩)
+- 상태: ready-for-review — 학교·병원·마트 수집, `/facilities` API, 지도 칩. 남은 것: 마트 좌표 107곳(브이월드 한도), 전통시장(키 반영 대기)
 
 ## 검증된 사실
 - 동작함:
@@ -14,7 +14,9 @@
   - 브이월드 경계 → PMTiles 17MB(시·도 16, 시·군·구 256, 읍·면·동 5,067). 2026 개편 코드(12) 반영 — 근거: `scripts/build-tiles.sh`, 타일 해독
   - 시세 지도: 시·도(z6) 46개, 읍·면·동(z11) 701개 도형이 그려지고 범례·오류 없음 — 근거: headless Chrome + DevTools Protocol 점검, 스크린샷
   - 지하철 노선: OpenStreetMap(Overpass) 노선 46개, `subway.pmtiles` 1.4MB. 서울 z11.5에서 호선별 공식 색으로 그려지고, z15로 확대하면 기울기 50°, 다시 z12로 축소하면 0° — 근거: headless Chrome 점검, 콘솔 오류 없음
-  - `./scripts/verify.sh` 통과
+  - 생활 시설: 학교 12,004(23초), 병원 1,817(심평원 API가 느려 약 15분), 마트 956. 서울 중구 z14.6에서 칩 3개 켜면 학교 46·병원 6·마트 11, 끄면 사라짐 — 근거: CLI 출력, headless Chrome
+  - 마트 좌표(EPSG:5174)는 PostGIS 변환이 OpenStreetMap 백화점 7곳과 중앙값 32m — 근거: 비교 스크립트
+  - `./scripts/verify.sh` 통과(backend 174, frontend 43)
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토
   - Overpass 공개 서버는 자주 혼잡(406·502·504 실측). 노선 타일은 가끔만 다시 만들면 되며, 실패 시 간격을 늘려 재시도한다

@@ -14,8 +14,11 @@ import RegionPanel from "@/components/RegionPanel";
 import SearchBox from "@/components/SearchBox";
 import TypeSwitch from "@/components/TypeSwitch";
 import {
+  facilitiesToGeoJSON,
   fetchComplexMarkers,
+  fetchFacilityMarkers,
   fetchMapStats,
+  type FacilityKind,
   type HousingType,
   type MapStats,
   markersToGeoJSON,
@@ -43,6 +46,7 @@ import {
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
 } from "@/lib/mapStyle";
+import { enabledKinds, kindExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
@@ -83,7 +87,9 @@ export default function KoreaMap() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
-  const [view, setView] = useState<MapView>({ priceStrength: 1 });
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {} });
+  // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
+  const facilityKinds = enabledKinds(view.facilities).join(",");
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -208,6 +214,49 @@ export default function KoreaMap() {
           "text-optional": true, // 겹치면 글자만 숨기고 점은 남긴다
         },
         paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+      });
+      // 생활 시설(학교·병원·마트): 색 동그라미 + 한 글자. 이름은 많이 확대했을 때만(아래 effect 7)
+      map.addSource("facilities", { type: "geojson", data: EMPTY_FC });
+      map.addLayer({
+        id: "hm-facility-circles",
+        type: "circle",
+        source: "facilities",
+        minzoom: MARKER_MIN_ZOOM,
+        paint: {
+          "circle-radius": 9,
+          "circle-color": kindExpression("color") as never,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
+        },
+      });
+      map.addLayer({
+        id: "hm-facility-glyphs",
+        type: "symbol",
+        source: "facilities",
+        minzoom: MARKER_MIN_ZOOM,
+        layout: {
+          "text-field": kindExpression("glyph") as never,
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 10,
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
+        },
+        paint: { "text-color": "#ffffff" },
+      });
+      map.addLayer({
+        id: "hm-facility-labels",
+        type: "symbol",
+        source: "facilities",
+        minzoom: 15,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Regular"],
+          "text-size": 11,
+          "text-offset": [0, 1.3],
+          "text-anchor": "top",
+          "text-optional": true,
+        },
+        paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
@@ -361,6 +410,36 @@ export default function KoreaMap() {
       map.off("moveend", refresh);
     };
   }, [mapReady, housingType]);
+
+  // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const kinds = facilityKinds ? (facilityKinds.split(",") as FacilityKind[]) : [];
+    let controller = new AbortController();
+    const refresh = () => {
+      controller.abort();
+      controller = new AbortController();
+      const source = map.getSource("facilities") as { setData: (d: unknown) => void } | undefined;
+      if (kinds.length === 0 || map.getZoom() < MARKER_MIN_ZOOM) {
+        source?.setData(EMPTY_FC);
+        return;
+      }
+      const b = map.getBounds();
+      fetchFacilityMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], kinds, { signal: controller.signal })
+        .then((items) => source?.setData(facilitiesToGeoJSON(items)))
+        .catch((e: unknown) => {
+          // 지도를 계속 움직여 취소한 요청은 무시. 진짜 실패면 옛 위치의 마커가 남지 않게 비운다
+          if (!(e instanceof DOMException && e.name === "AbortError")) source?.setData(EMPTY_FC);
+        });
+    };
+    refresh();
+    map.on("moveend", refresh);
+    return () => {
+      controller.abort();
+      map.off("moveend", refresh);
+    };
+  }, [mapReady, facilityKinds]);
 
   // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {

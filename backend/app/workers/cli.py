@@ -9,6 +9,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl
   uv run python -m app.workers.cli export-subway --out ../build/subway.geojsonl
   uv run python -m app.workers.cli geocode-complexes --limit 1000
+  uv run python -m app.workers.cli import-facilities --source school_std
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -27,9 +28,12 @@ from app.clients.vworld import VworldClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
+from app.domain.facilities import FacilitySource
 from app.domain.housing import HousingType
 from app.services.backfill import backfill, recent_months
 from app.services.boundaries import export_boundaries, export_subway, load_boundaries
+from app.services.facilities_import import SOURCES as FACILITY_SOURCES
+from app.services.facilities_import import import_source
 from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
@@ -89,6 +93,12 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
+        elif args.command == "import-facilities":
+            fr = await import_source(session, make_client(http), FacilitySource(args.source))
+            print(
+                f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
+                f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
+            )
         elif args.command == "geocode-complexes":
             geo = await geocode_complexes(session, _vworld_client(http), limit=args.limit)
             print("좌표 변환:", dict(geo))
@@ -132,6 +142,8 @@ def main() -> None:
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
     )
     lb.add_argument("--path", required=True)
+    fi = sub.add_parser("import-facilities", help="생활 시설(학교·병원·마트) 수집 → facilities")
+    fi.add_argument("--source", required=True, choices=[s.value for s in FACILITY_SOURCES])
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")

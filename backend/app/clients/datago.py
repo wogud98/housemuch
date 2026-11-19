@@ -1,4 +1,4 @@
-"""공공데이터포털(data.go.kr) 클라이언트: 국토교통부 실거래가 + 행정안전부 법정동코드.
+"""공공데이터포털(data.go.kr) 클라이언트: 국토교통부 실거래가 + 행정안전부 법정동코드 + 생활 시설(JSON 목록형 API).
 
 응답 형식은 실제 호출로 확인했다(2026-11-18, ADR-0002, tests/fixtures/datago/).
 
@@ -9,6 +9,7 @@
 - XML은 defusedxml로 파싱한다(외부 엔티티·엔티티 폭탄 같은 XML 공격 방지).
 """
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -96,6 +97,60 @@ def parse_region_response(text: str, *, page: int = 1) -> RegionPage:
     return RegionPage(rows=list(body.get("row", [])), total_count=int(total), page=page)
 
 
+@dataclass(frozen=True)
+class JsonPage:
+    items: list[dict[str, Any]]
+    total_count: int
+    page: int
+
+
+_OK_CODES = {"0", "00", "000", "INFO-000"}
+
+
+def _first(d: dict[str, Any], *keys: str) -> Any:
+    for k in keys:
+        if k in d:
+            return d[k]
+    return None
+
+
+def parse_json_items(text: str, *, page: int) -> JsonPage:
+    """JSON 목록형 API 응답 → 항목 목록.
+
+    기관마다 겉모양이 조금씩 다르다(실제 응답 2026-11-19):
+    - {"response": {"header": {...}, "body": {"items": {"item": [...]}, "totalCount": n}}}
+    - {"header": {...}, "body": {"items": [...], "totalCount": n}}
+    - 결과가 1건이면 item이 목록이 아니라 객체 하나로 온다.
+    오류는 header.resultCode가 정상 코드가 아니거나, 키 오류 형식(OpenAPI_ServiceResponse)이다.
+    """
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise DatagoError("JSON이 아닌 응답") from None
+    if not isinstance(data, dict):
+        raise DatagoError("예상하지 못한 응답 형식")
+    if "OpenAPI_ServiceResponse" in data:
+        header = data["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
+        raise DatagoError(str(header.get("errMsg") or "서비스 오류"))
+    root = data.get("response", data)
+    header = root.get("header") or {}
+    code = str(_first(header, "resultCode", "RESULT_CODE") or "00")
+    if code == "03":  # NODATA: 조건에 맞는 자료가 없음(body가 null로 온다)
+        return JsonPage(items=[], total_count=0, page=page)
+    if code not in _OK_CODES:
+        raise DatagoError(f"resultCode {code}: {header.get('resultMsg', '')}")
+    body = root.get("body") or {}
+    items: Any = body.get("items") or []
+    if isinstance(items, dict):
+        items = items.get("item") or []
+    if isinstance(items, dict):
+        items = [items]
+    total = _first(body, "totalCount", "total_count") or 0
+    return JsonPage(
+        items=[i for i in items if isinstance(i, dict)], total_count=int(total), page=page
+    )
+
+
 class DatagoClient:
     def __init__(self, service_key: str, http: httpx.AsyncClient, *, rows: int = DEFAULT_ROWS):
         # Encoding 키든 Decoding 키든 Decoding 형태로 맞춘다. httpx가 보낼 때 한 번만 인코딩한다.
@@ -154,5 +209,56 @@ class DatagoClient:
                 raise DatagoError(f"StanReginCd HTTP {response.status_code}: {e}") from None
             yield result
             if not result.rows or page * self._rows >= result.total_count:
+                return
+            page += 1
+
+    async def iter_json_pages(
+        self,
+        url: str,
+        params: dict[str, str],
+        what: str,
+        *,
+        rows: int = 100,
+        request_timeout: float = 60,
+        retries: int = 2,
+    ) -> AsyncIterator[JsonPage]:
+        """JSON 목록형 API(생활 시설 등)의 전체 페이지를 차례로 돌려준다. url은 전체 주소.
+
+        네트워크 오류·빈 응답은 잠깐 쉬고 다시 시도한다(병원정보서비스는 한 번에 최대 약 50초 걸리고,
+        가끔 본문 없이 실패한다 — 2026-11-19 실측).
+        """
+        page = 1
+        while True:
+            query = {"serviceKey": self._key, **params, "pageNo": str(page), "numOfRows": str(rows)}
+            result: JsonPage | None = None
+            last = ""
+            for attempt in range(retries + 1):
+                if attempt:
+                    await asyncio.sleep(5 * attempt)
+                try:
+                    response = await self._http.get(url, params=query, timeout=request_timeout)
+                except httpx.HTTPError as e:
+                    last = (
+                        f"네트워크 오류 {type(e).__name__}"  # e를 넣지 않는다: 키가 든 URL이 있다
+                    )
+                    continue
+                if not response.text.strip():
+                    last = f"HTTP {response.status_code} 빈 응답"
+                    continue
+                try:
+                    result = parse_json_items(response.text, page=page)
+                except DatagoError as e:
+                    raise DatagoError(f"{what} HTTP {response.status_code}: {e}") from None
+                break
+            if result is None:
+                raise DatagoError(f"{what}: {last}")
+            if not result.items and (page - 1) * rows < result.total_count:
+                # 전체 건수보다 덜 받았는데 빈 페이지: 일시 오류로 본다. 조용히 끝내면 수집 쪽이
+                # "이번에 없던 시설"을 지울 수 있다(검증 에이전트 지적, 2026-11-19)
+                raise DatagoError(
+                    f"{what}: {page}쪽이 비어 있음(전체 {result.total_count}건 중 {(page - 1) * rows}건까지 받음)"
+                )
+            yield result
+            if not result.items or page * rows >= result.total_count:
                 return
             page += 1
