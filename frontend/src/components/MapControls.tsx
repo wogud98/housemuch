@@ -1,10 +1,14 @@
 "use client";
 
+import type { FacilityKind } from "@/lib/api";
+import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
+
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
+  facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
 }
 
-/** 지도 보기 설정: 시세 색 진하기. 화면 오른쪽 아래. 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). */
+/** 지도 보기 설정: 생활 시설 칩, 시세 색 진하기. 화면 오른쪽 아래. 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). */
 export default function MapControls({ value, onChange }: { value: MapView; onChange: (v: MapView) => void }) {
   const set = (patch: Partial<MapView>) => onChange({ ...value, ...patch });
   return (
@@ -12,6 +16,40 @@ export default function MapControls({ value, onChange }: { value: MapView; onCha
       aria-label="지도 보기"
       className="flex w-56 flex-col gap-3 rounded-lg bg-white/95 p-3 text-xs text-neutral-900 shadow-md ring-1 ring-black/5"
     >
+      <div className="flex flex-col gap-1.5">
+        <span>생활 시설</span>
+        <div className="flex gap-1.5" role="group" aria-label="생활 시설">
+          {FACILITY_KINDS.map((k) => {
+            const on = !!value.facilities[k];
+            const st = FACILITY_STYLE[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                title={st.hint}
+                onClick={() => set({ facilities: { ...value.facilities, [k]: !on } })}
+                className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1 ring-1 transition-colors ${
+                  on ? "text-white ring-transparent" : "bg-white text-neutral-700 ring-neutral-300 hover:bg-neutral-50"
+                }`}
+                style={on ? { backgroundColor: st.color } : undefined}
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold text-white"
+                  style={{ backgroundColor: on ? "rgba(255,255,255,0.25)" : st.color }}
+                >
+                  {st.glyph}
+                </span>
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+        {Object.values(value.facilities).some(Boolean) && (
+          <p className="text-[11px] leading-snug text-neutral-500">지도를 더 확대하면 보입니다.</p>
+        )}
+      </div>
       <label className="flex flex-col gap-1">
         <span className="flex justify-between">
           <span>시세 색</span>

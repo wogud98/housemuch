@@ -172,3 +172,42 @@ export function markersToGeoJSON(markers: readonly ComplexMarker[], label: (m: C
     })),
   };
 }
+
+/** 생활 시설(T-010). 지도 칩 3개가 그대로 종류다. */
+export type FacilityKind = "school" | "hospital" | "store";
+
+export interface FacilityMarker {
+  id: number;
+  kind: FacilityKind;
+  category: string; // 초등학교, 종합병원, 대형마트, 전통시장 등
+  name: string;
+  lng: number;
+  lat: number;
+}
+
+export function facilitiesUrl(bbox: [number, number, number, number], kinds: readonly FacilityKind[], base = getApiBaseUrl()): string {
+  const params = new URLSearchParams({ bbox: bbox.map((v) => v.toFixed(4)).join(",") });
+  for (const k of kinds) params.append("kinds", k);
+  return `${base}/facilities?${params.toString()}`;
+}
+
+export async function fetchFacilityMarkers(
+  bbox: [number, number, number, number],
+  kinds: readonly FacilityKind[],
+  init?: RequestInit,
+): Promise<FacilityMarker[]> {
+  const res = await fetch(facilitiesUrl(bbox, kinds), init);
+  if (!res.ok) throw new ApiError(res.status, `생활 시설을 불러오지 못했습니다 (HTTP ${res.status})`);
+  return ((await res.json()) as { items: FacilityMarker[] }).items;
+}
+
+export function facilitiesToGeoJSON(items: readonly FacilityMarker[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: items.map((f) => ({
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [f.lng, f.lat] },
+      properties: { id: f.id, kind: f.kind, category: f.category, name: f.name },
+    })),
+  };
+}

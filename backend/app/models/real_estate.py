@@ -188,9 +188,8 @@ class Facility(Base):
     region_code: Mapped[str | None] = mapped_column(String(10), index=True)  # 법정동(좌표로 판정)
     location: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
     source: Mapped[FacilitySource] = mapped_column(_enum(FacilitySource, "facility_source"))
-    source_id: Mapped[str] = mapped_column(
-        String(64)
-    )  # 출처의 고유번호(학교ID·요양기호·관리번호 등)
+    # 출처의 고유번호(학교ID·요양기호·관리번호 등). 심평원 요양기호(ykiho)는 80자라 넉넉히 둔다
+    source_id: Mapped[str] = mapped_column(String(128))
     source_date: Mapped[date | None] = mapped_column(Date)  # 출처가 밝힌 기준일
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
