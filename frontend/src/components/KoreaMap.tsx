@@ -5,10 +5,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Legend from "@/components/Legend";
-import RegionCard, { type SelectedRegion } from "@/components/RegionCard";
+import RegionPanel from "@/components/RegionPanel";
 import TypeSwitch from "@/components/TypeSwitch";
 import { fetchMapStats, type HousingType, type MapStats, type RegionLevel } from "@/lib/api";
 import { buildFillColorExpression, NO_DATA_COLOR, NO_DATA_STRIPE, valuedCodes } from "@/lib/colors";
@@ -55,7 +55,7 @@ export default function KoreaMap() {
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<SelectedRegion | null>(null);
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
 
   // 1) 지도 만들기: 배경 지도 + 행정구역 타일 + 단계별 색칠 레이어
   useEffect(() => {
@@ -120,9 +120,20 @@ export default function KoreaMap() {
           },
           firstLabel,
         );
+        // 선택한 지역 테두리(처음에는 아무 지역도 고르지 않는 조건)
+        map.addLayer(
+          {
+            ...common,
+            id: `selected-${lv}`,
+            type: "line",
+            filter: ["==", ["get", "code"], ""] as unknown as never,
+            paint: { "line-color": "#171717", "line-width": 2.5 },
+          },
+          firstLabel,
+        );
         map.on("click", `fill-${lv}`, (e: MapLayerMouseEvent) => {
           const f = e.features?.[0];
-          if (f) setSelected({ code: String(f.properties.code), name: String(f.properties.name), stat: undefined, metric: "median_per_m2" });
+          if (f) setSelectedCode(String(f.properties.code));
         });
         map.on("mouseenter", `fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", `fill-${lv}`, () => (map.getCanvas().style.cursor = ""));
@@ -175,12 +186,12 @@ export default function KoreaMap() {
     return () => controller.abort();
   }, [mapReady, level, housingType]);
 
-  // 3) 선택한 지역의 값은 현재 시세에서 찾는다(유형을 바꾸면 카드 값도 함께 바뀐다).
-  const selectedWithStat = useCallback((): SelectedRegion | null => {
-    if (!selected || !stats) return selected;
-    return { ...selected, stat: stats.items.find((i) => i.code === selected.code), metric: stats.metric };
-  }, [selected, stats]);
-  const card = selectedWithStat();
+  // 4) 선택한 지역에 테두리를 그린다(세 단계 모두 같은 조건, 그 단계에 없는 코드는 그려지지 않음)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const lv of LEVELS) map.setFilter(`selected-${lv}`, ["==", ["get", "code"], selectedCode ?? ""] as never);
+  }, [mapReady, selectedCode]);
 
   return (
     <div className="relative h-full w-full">
@@ -196,9 +207,10 @@ export default function KoreaMap() {
       <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
         <Legend stats={stats} />
       </div>
-      {card && (
-        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:left-auto sm:right-4 sm:justify-end">
-          <RegionCard region={card} onClose={() => setSelected(null)} />
+      {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
+      {selectedCode && (
+        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+          <RegionPanel code={selectedCode} housingType={housingType} onClose={() => setSelectedCode(null)} />
         </div>
       )}
     </div>
