@@ -157,11 +157,14 @@ export function selectionWidth(k: number): unknown[] {
 }
 
 /**
- * 바다: 에메랄드빛(사용자 요청, 2026-11-23). 배경 지도의 물 색만 바꾸므로 추가 자원이 들지 않는다.
- * 물 이름 글자는 같은 계열의 진한 색으로(대비 확보).
+ * 바다: 깊은 청록 + 빛이 일렁이는 물결무늬(사용자 참고 이미지, 2026-11-23). 무늬는 seaTexture.ts가 한 번 계산하는
+ * 256px 타일 한 장이라 추가 자원이 거의 없다. 물 이름 글자는 밝게.
  */
-export const SEA_COLOR = "#7ad7cc";
-export const SEA_LABEL_COLOR = "#1f6f68";
+export const SEA_COLOR = "#0f8ea6"; // 깊은 청록(물결무늬 바탕과 같은 색, 무늬를 못 쓰는 경우의 대체)
+export const RIVER_COLOR = "#4cc3d6"; // 강·하천은 땅 안에서 무겁지 않게 한 단계 밝게
+export const SEA_LABEL_COLOR = "#e6fbff"; // 어두운 바다 위 밝은 글자
+export const SEA_LABEL_HALO = "rgba(4,60,72,0.7)";
+export const SEA_PATTERN_ID = "hm-sea";
 export const WATER_FILL_LAYERS = ["water"] as const;
 export const WATER_LINE_LAYERS = ["waterway_river", "waterway_other", "waterway_tunnel"] as const;
 export const WATER_LABEL_LAYERS = ["water_name_point_label", "water_name_line_label", "waterway_line_label"] as const;

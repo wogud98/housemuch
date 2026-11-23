@@ -53,6 +53,9 @@ import {
   selectionWidth,
   SEA_COLOR,
   SEA_LABEL_COLOR,
+  SEA_LABEL_HALO,
+  SEA_PATTERN_ID,
+  RIVER_COLOR,
   WATER_FILL_LAYERS,
   WATER_LINE_LAYERS,
   WATER_LABEL_LAYERS,
@@ -65,6 +68,7 @@ import {
 } from "@/lib/mapStyle";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
+import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
@@ -374,9 +378,18 @@ export default function KoreaMap() {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
       }
       // 에메랄드빛 바다(물 색만 바꿈)
-      for (const id of WATER_FILL_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "fill-color", SEA_COLOR);
-      for (const id of WATER_LINE_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "line-color", SEA_COLOR);
-      for (const id of WATER_LABEL_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
+      if (!map.hasImage(SEA_PATTERN_ID)) map.addImage(SEA_PATTERN_ID, seaPattern());
+      for (const id of WATER_FILL_LAYERS) {
+        if (!map.getLayer(id)) continue;
+        map.setPaintProperty(id, "fill-color", SEA_COLOR);
+        map.setPaintProperty(id, "fill-pattern", SEA_PATTERN_ID);
+      }
+      for (const id of WATER_LINE_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "line-color", RIVER_COLOR);
+      for (const id of WATER_LABEL_LAYERS) {
+        if (!map.getLayer(id)) continue;
+        map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
+        map.setPaintProperty(id, "text-halo-color", SEA_LABEL_HALO);
+      }
       // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
       for (const lv of LEVELS) {
         map.moveLayer(`hm-selected-glow-${lv}`, "hm-subway");
