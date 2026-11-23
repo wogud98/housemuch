@@ -1,0 +1,147 @@
+"""상담 대화 흐름(ai/chat_graph.py): 가짜 LLM·도구로 갈래마다 확인."""
+
+from app.ai.chat_graph import Category, ChatDeps, Classification, Evidence, WriteRequest, run_chat
+from app.domain.attest import Receipt, make_receipt
+from app.schemas.chat import LoanCalcArgs
+
+OUT = {
+    "max_price": 250_000_000, "loan": 100_000_000, "binding": "ltv", "area": "regulated", "area_name": "서울특별시 전역",
+    "ltv_rate": 0.4, "loan_cap": 600_000_000, "dsr_limit": 351_000_000, "dsr_ratio": 0.4, "stress_rate": 0.03,
+    "dsr_rate": 0.0788, "monthly_payment": 529_000, "rate": 0.0488, "product": "variable", "years": 30, "as_of": "2026-11-23",
+}  # fmt: skip
+
+
+def deps(
+    cls: Classification,
+    answers: list[str],
+    *,
+    attest_ok: bool = True,
+    evidence: list[Evidence] | None = None,
+    seen: list[WriteRequest] | None = None,
+) -> ChatDeps:
+    replies = iter(answers)
+
+    async def classify(q: str, h: list[dict[str, str]]) -> Classification:
+        return cls
+
+    async def calc(args: LoanCalcArgs) -> Receipt:
+        return make_receipt("loan_calc", args.model_dump(), OUT, "2026-11-23")
+
+    async def attest(r: Receipt) -> bool:
+        return attest_ok
+
+    async def retrieve(q: str) -> list[Evidence]:
+        return evidence or []
+
+    async def write(req: WriteRequest) -> str:
+        if seen is not None:
+            seen.append(req)
+        return next(replies)
+
+    return ChatDeps(classify, calc, attest, retrieve, write)
+
+
+LOAN = Category.LOAN
+
+
+async def test_asks_for_missing_then_calculates_with_previous_values() -> None:
+    first = await run_chat(
+        deps(Classification(category=LOAN, region_name="용산구"), []),
+        "용산구 집 살 수 있을까",
+        [],
+        {},
+    )
+    assert first.kind == "ask" and "모은 돈" in first.answer and "연소득" in first.answer
+    assert first.pending == {"region_name": "용산구"}
+
+    seen: list[WriteRequest] = []
+    second = await run_chat(
+        deps(
+            Classification(category=LOAN, savings=150_000_000, annual_income=70_000_000),
+            ["최대 2억 5,000만원, 최대 대출 1억원입니다."],
+            seen=seen,
+        ),
+        "모은 돈 1억 5천, 연봉 7천",
+        [],
+        first.pending,
+    )
+    assert second.kind == "answer" and second.receipt is not None
+    assert second.receipt.inputs["region_name"] == "용산구"  # 앞 턴의 지역을 이어받음
+    assert second.pending == {}  # 계산을 마치면 비움
+    assert seen[0].receipt is second.receipt
+
+
+async def test_invented_amount_is_retried_then_replaced_by_receipt_numbers() -> None:
+    out = await run_chat(
+        deps(
+            Classification(
+                category=LOAN, region_name="용산구", savings=150_000_000, annual_income=70_000_000
+            ),
+            ["대출은 3억원까지 됩니다.", "그래도 3억원입니다."],
+        ),
+        "용산구, 모은 돈 1억 5천, 연봉 7천",
+        [],
+        {},
+    )
+    assert "3억" not in out.answer
+    assert "2억 5,000만원" in out.answer and "1억원" in out.answer  # 영수증 숫자로 만든 기본 답변
+
+
+async def test_retry_succeeds_on_second_write() -> None:
+    seen: list[WriteRequest] = []
+    out = await run_chat(
+        deps(
+            Classification(
+                category=LOAN, region_name="용산구", savings=150_000_000, annual_income=70_000_000
+            ),
+            ["대출은 3억원까지 됩니다.", "최대 대출 1억원입니다."],
+            seen=seen,
+        ),
+        "용산구, 모은 돈 1억 5천, 연봉 7천",
+        [],
+        {},
+    )
+    assert out.answer == "최대 대출 1억원입니다."
+    assert seen[1].feedback and "3억원" in seen[1].feedback  # 다시 쓸 때 무엇이 틀렸는지 알려 줌
+
+
+async def test_attestation_failure_stops_answer() -> None:
+    out = await run_chat(
+        deps(
+            Classification(category=LOAN, region_name="용산구", savings=1, annual_income=1),
+            ["x"],
+            attest_ok=False,
+        ),
+        "q",
+        [],
+        {},
+    )
+    assert out.kind == "error" and out.receipt is None
+
+
+async def test_law_without_evidence_and_out_of_scope() -> None:
+    law = await run_chat(deps(Classification(category=Category.LAW), []), "계약갱신요구권?", [], {})
+    assert law.kind == "answer" and "근거 문서가 아직 없습니다" in law.answer
+    other = await run_chat(deps(Classification(category=Category.OTHER), []), "주식 추천", [], {})
+    assert other.kind == "refuse"
+
+
+async def test_law_with_evidence_writes_answer() -> None:
+    ev = [
+        Evidence(
+            "주택임대차보호법 제6조의3", "lease/lease-06-3-renewal-right.md", "갱신요구권은 1회"
+        )
+    ]
+    seen: list[WriteRequest] = []
+    out = await run_chat(
+        deps(
+            Classification(category=Category.LAW),
+            ["1회 쓸 수 있습니다[1]."],
+            evidence=ev,
+            seen=seen,
+        ),
+        "갱신요구권 몇 번?",
+        [],
+        {},
+    )
+    assert out.answer == "1회 쓸 수 있습니다[1]." and seen[0].evidence == ev
