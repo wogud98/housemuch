@@ -1,13 +1,15 @@
 """ECOS 클라이언트: 가장 최근 달 값, 실패 시 키가 예외에 남지 않음."""
 
+from collections.abc import Callable
+
 import httpx
 import pytest
 
 from app.clients.ecos import EcosError, latest_monthly
 
 
-def _client(handler: object) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
+def _client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
 async def test_latest_month_value() -> None:
