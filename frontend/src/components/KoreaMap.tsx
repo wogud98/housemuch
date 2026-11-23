@@ -152,7 +152,7 @@ export default function KoreaMap() {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true });
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true });
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
   const selColor = selectionColorFor(view.ramp);
@@ -779,6 +779,15 @@ export default function KoreaMap() {
       map.setLayoutProperty(id, "visibility", view.regulated ? "visible" : "none");
     }
   }, [mapReady, view.regulated]);
+
+  // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const id of ["hm-subway-casing", "hm-subway", "hm-station-dots", "hm-station-labels"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", view.subway ? "visible" : "none");
+    }
+  }, [mapReady, view.subway]);
 
   // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {
