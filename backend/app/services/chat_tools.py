@@ -37,6 +37,18 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
     """지역 이름 → 가장 잘 맞는 시도·시군구·읍면동(지도 검색과 같은 순위)."""
     res = await search(session, name, limit=3)
     region = next((i for i in res.items if i.kind == "region"), None)
+    tokens = name.split()
+    if region is None and len(tokens) > 1:
+        # "서울 용산구"처럼 줄여 말한 상위 지역: 마지막 단어로 찾고, 앞 단어가 상위 지역 이름에 들어 있는 후보를 고른다
+        res = await search(session, tokens[-1], limit=8)
+        region = next(
+            (
+                i
+                for i in res.items
+                if i.kind == "region" and all(t in f"{i.subtitle} {i.name}" for t in tokens[:-1])
+            ),
+            None,
+        )
     if region is None:
         raise RegionNotResolvedError(name)
     full = f"{region.subtitle} {region.name}".strip()

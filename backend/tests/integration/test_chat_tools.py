@@ -46,6 +46,15 @@ async def test_loan_calc_receipt_and_attestation(session: AsyncSession) -> None:
     assert not await attest_receipt(reforged)
 
 
+async def test_short_parent_name(session: AsyncSession) -> None:
+    await seed(session)
+    receipt = await loan_calc(
+        session,
+        LoanCalcArgs(region_name="서울 용산구", savings=150_000_000, annual_income=70_000_000),
+    )
+    assert receipt.inputs["region_code"] == "1117000000"  # "서울특별시 용산구"로 찾음
+
+
 async def test_unknown_region(session: AsyncSession) -> None:
     await seed(session)
     with pytest.raises(RegionNotResolvedError):
