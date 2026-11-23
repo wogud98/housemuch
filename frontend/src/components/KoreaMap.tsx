@@ -93,6 +93,7 @@ import {
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 import { type Affordability, buildAffordableExpression } from "@/lib/budgetMap";
+import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -103,6 +104,12 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+
+/** 지금 카메라(이전 화면 기록용) */
+function cameraOf(map: MapLibreMap): CameraState {
+  const c = map.getCenter();
+  return { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing() };
+}
 // 대출 규제지역 점선: 시세 색(갈색·회색·파랑)·선택 테두리(파랑)·노선과 겹치지 않는 보라
 const REGULATED_COLOR = "#5856d6";
 const REGULATED_WIDTH = 2;
@@ -135,6 +142,8 @@ export default function KoreaMap() {
 
   const [mapReady, setMapReady] = useState(false);
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
+  // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
+  const historyRef = useRef(new ViewHistory());
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -191,9 +200,30 @@ export default function KoreaMap() {
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
     // 더블클릭: 누른 곳을 중심으로 한 단계 확대(Shift면 축소), 가속 후 감속
+    // 더블클릭: 지역 위면 그 지역이 화면에 꽉 차게(이전 화면은 기록), 아니면 누른 곳 중심으로 한 단계 확대(Shift면 축소)
     map.on("dblclick", (e) => {
       e.preventDefault();
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const fills = LEVELS.map((lv) => `hm-fill-${lv}`).filter((id) => map.getLayer(id));
+      const code = e.originalEvent.shiftKey ? undefined : map.queryRenderedFeatures(e.point, { layers: fills })[0]?.properties.code;
+      if (code) {
+        fetchRegionOutline(String(code), "z0")
+          .then(([lod]) => {
+            const b = boundsOf(lod?.geometry ?? null);
+            if (!b) return;
+            historyRef.current.push(cameraOf(map));
+            // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
+            const wide = window.innerWidth >= 640;
+            map.fitBounds(b, {
+              padding: { top: 90, bottom: 60, left: 60, right: wide ? 440 : 60 },
+              maxZoom: 16,
+              duration: reduce ? 0 : MOTION.moveMs,
+              easing: easeInOutCubic,
+            });
+          })
+          .catch(() => undefined);
+        return;
+      }
       const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
       // 같은 순간에 지도의 마우스 처리기가 진행 중인 카메라 움직임을 멈추므로, 다음 화면 갱신에서 시작한다(측정으로 확인)
       requestAnimationFrame(() =>
@@ -579,8 +609,11 @@ export default function KoreaMap() {
     });
 
     const onZoom = () => setLevel(levelForZoom(map.getZoom()));
-    // 오른쪽 버튼을 제자리에서 눌렀다 떼면 선택 해제(끌면 3D 회전이므로 4px 넘게 움직였으면 무시)
+    // 오른쪽 버튼을 제자리에서 눌렀다 떼기(끌면 3D 회전이므로 4px 넘게 움직였으면 무시):
+    // 한 번 = 선택 해제, 두 번 = 이전 화면, 세 번 = 첫 화면. 몇 번인지 알려고 마지막 클릭 뒤 0.3초 기다렸다 처리한다
     let rightDown: { x: number; y: number } | null = null;
+    let rightCount = 0;
+    let rightTimer = 0;
     map.on("mousedown", (e) => {
       if (e.originalEvent.button === 2) rightDown = { x: e.point.x, y: e.point.y };
     });
@@ -588,10 +621,27 @@ export default function KoreaMap() {
       if (e.originalEvent.button !== 2 || !rightDown) return;
       const moved = Math.hypot(e.point.x - rightDown.x, e.point.y - rightDown.y);
       rightDown = null;
-      if (moved <= 4) {
-        setSelectedCode(null);
-        setSelectedComplexId(null);
-      }
+      if (moved > 4) return;
+      rightCount += 1;
+      window.clearTimeout(rightTimer);
+      rightTimer = window.setTimeout(() => {
+        const action = rightClickAction(rightCount);
+        rightCount = 0;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const duration = reduce ? 0 : MOTION.moveMs;
+        if (action === "deselect") {
+          setSelectedCode(null);
+          setSelectedComplexId(null);
+        } else if (action === "back") {
+          const prev = historyRef.current.pop();
+          if (prev) map.easeTo({ ...prev, duration, easing: easeInOutCubic });
+        } else {
+          historyRef.current.clear();
+          setSelectedCode(null);
+          setSelectedComplexId(null);
+          map.easeTo({ center: KOREA_INITIAL_VIEW.center, zoom: KOREA_INITIAL_VIEW.zoom, bearing: 0, duration, easing: easeInOutCubic });
+        }
+      }, RIGHT_CLICK_WINDOW_MS);
     });
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
@@ -939,6 +989,7 @@ export default function KoreaMap() {
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기
   const onSearchSelect = (item: SearchItem) => {
     const map = mapRef.current;
+    if (map) historyRef.current.push(cameraOf(map)); // 오른쪽 두 번 클릭으로 검색 전 화면으로 돌아갈 수 있게
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
