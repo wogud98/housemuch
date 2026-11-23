@@ -4,9 +4,9 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-23, Claude Code
-- 브랜치: `design/apple-hig` (main ← PR #1–#9 squash 병합 완료)
-- 목표: 애플 HIG 디자인 1차 적용(시안 https://claude.ai/artifact/X9owBqMBaxBxqULXEARf8P)
-- 상태: ready-for-review — 지도 색 4종 선택(앰버 기본), 보이는 지역 기준 범례, 시설 아이콘, 독도 이름표, 청록 바다, 파란 선택 테두리(그려짐→숨쉬기, 확대 단계별 바깥 경계), 지도 설정 접기, 오른쪽 클릭 선택 해제, Pretendard 글꼴(동적 부분 집합)
+- 브랜치: `feat/loan-calc-and-fixes` (main ← PR #1–#10 병합 완료)
+- 목표: 대출 계산기 + "살 수 있는 곳" 내 예산 패널
+- 상태: ready-for-review — `POST /loan/estimate`, 규칙 파일 `knowledge/loan/rules.json`, 내 예산 패널·용어 설명·(!) 안내. 지도에 예산 안/밖 색칠은 다음 단계
 
 ## 검증된 사실
 - 동작함:
@@ -18,7 +18,9 @@
   - 마트 좌표(EPSG:5174)는 PostGIS 변환이 OpenStreetMap 백화점 7곳과 중앙값 32m — 근거: 비교 스크립트
   - 선택 테두리: 전 지역 5,339곳 세 벌(z0·z9·orig) 미리 계산 약 5분. 신안군 응답 z0 5.5KB·z9 88KB·orig 584KB, 봉명동 orig 2KB. 화면은 지금 단계 벌만 받고 구간을 넘을 때만 다시 받음 — 근거: curl 측정, Sonnet 헤드리스 점검(콘솔 오류 0)
   - 글꼴: 맥 Chrome은 글꼴 0개 받음(Apple SD Gothic Neo), Pretendard로 그리는 기기는 첫 화면 8조각 204KB, 지역 패널을 열면 +5조각 121KB(92조각 중 13) — 근거: 헤드리스 Chrome 측정
-  - `./scripts/verify.sh` 통과(backend 180+, frontend 73)
+  - 실거래 18개월(2025-06~2026-11) 76만 건, 시세 18개월 재계산. 실패 0 — 근거: backfill 출력
+  - 대출 계산: 서울 모은 돈 1.5억 → LTV 40%에 걸려 2.5억, 부산 → LTV 70%에 걸려 5억. 화면·설명 상자·(!) 안내 확인 — 근거: 헤드리스 Chrome 캡처, 콘솔 오류 0
+  - `./scripts/verify.sh` 통과(backend 194, frontend 81)
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토
   - Overpass 공개 서버는 자주 혼잡(406·502·504 실측). 노선 타일은 가끔만 다시 만들면 되며, 실패 시 간격을 늘려 재시도한다
