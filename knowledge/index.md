@@ -14,6 +14,7 @@ okf_version: "0.2"
 - `lease/lease-07-2-conversion-rate.md`: 제7조의2·시행령 제9조 월세 전환율(연 10%와 기준금리+2% 중 낮은 것)
 
 # 대출 규정 (loan/)
+- `loan/loan-regulated-areas.md`·`loan-ltv.md`·`loan-cap.md`·`loan-dsr-stress.md`: 규제지역·LTV·총액 한도·스트레스 DSR 설명(금융위 원문 발췌, draft — 검토 중)
 - `loan/rules.json`: 주택 구입 목적 주담대 규제 수치(규제지역, LTV, 대출 총액 한도, DSR, 스트레스 금리·적용비율). 항목마다 시행 기간과 공식 출처. 기준 2026-11-23
 
 # 계산 (computations/)
