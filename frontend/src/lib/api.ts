@@ -162,14 +162,18 @@ export async function fetchComplexDetail(id: number, init?: RequestInit): Promis
 }
 
 /** 단지 마커 목록 → 지도 GeoJSON. 라벨(평당 가격)도 여기서 만들어 지도는 그리기만 한다. */
-export function markersToGeoJSON(markers: readonly ComplexMarker[], label: (m: ComplexMarker) => string) {
+/** 단지 마커 → GeoJSON. short = 평당가(없으면 이름), full = 이름 + 평당가 두 줄. */
+export function markersToGeoJSON(markers: readonly ComplexMarker[], price: (m: ComplexMarker) => string | null) {
   return {
     type: "FeatureCollection" as const,
-    features: markers.map((m) => ({
-      type: "Feature" as const,
-      geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
-      properties: { id: m.id, name: m.name, label: label(m) },
-    })),
+    features: markers.map((m) => {
+      const p = price(m);
+      return {
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
+        properties: { id: m.id, name: m.name, n: m.n, short: p ?? m.name, full: p ? `${m.name}\n${p}` : m.name },
+      };
+    }),
   };
 }
 
