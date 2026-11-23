@@ -155,3 +155,12 @@ export function saveRampKey(key: RampKey): void {
     // 개인정보 보호 모드 등으로 저장이 막혀 있으면 이번 화면에서만 쓴다
   }
 }
+
+/** 원 → "5억 2,300만" 처럼 억·만 단위로(대출 계산 결과처럼 정확히 보여야 할 때). 만 원 아래는 버린다. */
+export function formatKrwExact(won: number): string {
+  const man = Math.floor(won / 10_000);
+  const eok = Math.floor(man / 10_000);
+  const rest = man % 10_000;
+  if (eok === 0) return `${rest.toLocaleString("ko-KR")}만`;
+  return rest === 0 ? `${eok}억` : `${eok}억 ${rest.toLocaleString("ko-KR")}만`;
+}

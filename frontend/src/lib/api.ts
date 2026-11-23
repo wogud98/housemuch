@@ -233,3 +233,53 @@ export async function fetchRegionOutline(code: string, lod?: string, init?: Requ
   if (!res.ok) throw new ApiError(res.status, `경계를 불러오지 못했습니다 (HTTP ${res.status})`);
   return ((await res.json()) as { lods: OutlineLod[] }).lods;
 }
+
+/** 대출 한도 계산(POST /loan/estimate). 입력한 소득·자산은 서버가 저장하지 않는다. 금액은 원 단위. */
+export type LoanProduct = "variable" | "mixed_5y" | "periodic_5y";
+export type LoanBuyer = "no_home" | "first_home";
+
+export interface LoanEstimateRequest {
+  region_code: string;
+  savings: number;
+  annual_income: number;
+  other_monthly_payment: number;
+  buyer: LoanBuyer;
+  rate?: number; // 없으면 서버 기본값
+  product?: LoanProduct;
+  years?: 30 | 40;
+}
+
+export interface LoanEstimate {
+  max_price: number;
+  loan: number;
+  binding: "ltv" | "cap" | "dsr" | "none";
+  area: "regulated" | "capital" | "local";
+  area_name: string | null;
+  ltv_rate: number;
+  loan_cap: number | null;
+  dsr_limit: number;
+  dsr_ratio: number;
+  stress_rate: number;
+  dsr_rate: number;
+  monthly_payment: number;
+  rate: number;
+  product: LoanProduct;
+  years: number;
+  rate_note: string | null;
+  rules_version: string;
+  as_of: string;
+  notes: string[];
+  sources: { title: string; url: string }[];
+}
+
+export async function estimateLoan(req: LoanEstimateRequest, init?: RequestInit): Promise<LoanEstimate> {
+  const res = await fetch(`${getApiBaseUrl()}/loan/estimate`, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (res.status === 503) throw new ApiError(503, "대출 규정 확인이 필요해 지금은 계산할 수 없습니다");
+  if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as LoanEstimate;
+}

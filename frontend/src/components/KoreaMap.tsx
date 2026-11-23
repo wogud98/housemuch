@@ -7,6 +7,7 @@ import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl 
 import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 
+import BudgetPanel from "@/components/BudgetPanel";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
@@ -98,6 +99,8 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+// 지역을 고르기 전 대출 계산 기준(서울특별시)
+const SEOUL_CODE = "1100000000";
 // 누르면 단지를 고르는 레이어(알약 + 점 주변 넓은 범위)
 const COMPLEX_CLICK_LAYERS = ["hm-complex-labels", "hm-complex-hit"];
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
@@ -132,6 +135,10 @@ export default function KoreaMap() {
   const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  // 고른 지역 이름(대출 계산 패널에 "OO 기준"으로 보여 줌). 이름을 모르는 경로로 고르면 null
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
+  const [mode, setMode] = useState<"price" | "budget">("price");
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
@@ -288,6 +295,7 @@ export default function KoreaMap() {
           if (f) {
             setSelectedComplexId(null);
             setSelectedCode(String(f.properties.code));
+            setSelectedName(f.properties.name ? String(f.properties.name) : null);
           }
         });
         map.on("mouseenter", `hm-fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
@@ -860,6 +868,7 @@ export default function KoreaMap() {
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
     setSelectedComplexId(null);
     setSelectedCode(item.code);
+    setSelectedName(item.kind === "region" ? item.name : null);
   };
 
   return (
@@ -872,15 +881,21 @@ export default function KoreaMap() {
           <SearchBox onSelect={onSearchSelect} />
         </div>
         <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
-          <button type="button" role="radio" aria-checked="true" className="hm-seg-item px-4 py-2">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === "price"}
+            onClick={() => setMode("price")}
+            className="hm-seg-item px-4 py-2"
+          >
             시세
           </button>
           <button
             type="button"
             role="radio"
-            aria-checked="false"
-            aria-disabled="true"
-            title="내 예산으로 살 수 있는 곳 보기 — 곧 추가됩니다"
+            aria-checked={mode === "budget"}
+            onClick={() => setMode("budget")}
+            title="내 예산으로 살 수 있는 최대 집값 계산"
             className="hm-seg-item px-4 py-2"
           >
             살 수 있는 곳
@@ -893,7 +908,15 @@ export default function KoreaMap() {
           </p>
         )}
       </div>
-      <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
+      {mode === "budget" && (
+        <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+          <BudgetPanel
+            regionCode={selectedCode ?? SEOUL_CODE}
+            regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
+          />
+        </div>
+      )}
+      <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
         <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} />
       </div>
       <div
@@ -918,6 +941,7 @@ export default function KoreaMap() {
             onOpenRegion={(code) => {
               setSelectedComplexId(null);
               setSelectedCode(code);
+              setSelectedName(null);
             }}
           />
         </div>
