@@ -49,7 +49,7 @@ export default function ComplexPanel({
         <button
           type="button"
           onClick={onClose}
-          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
           aria-label="닫기"
         >
           ✕
@@ -92,7 +92,7 @@ export default function ComplexPanel({
             <button
               type="button"
               onClick={() => onOpenRegion(detail.region_code)}
-              className="self-start text-xs text-orange-700 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-orange-500"
+              className="self-start text-xs text-orange-700 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
             >
               이 동네 시세 보기
             </button>

@@ -21,7 +21,7 @@ export default function TypeSwitch({
       {HOUSING_TYPES.map((t) => (
         <label
           key={t.value}
-          className="cursor-pointer rounded-md px-2.5 py-1 has-[:checked]:bg-neutral-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-orange-500"
+          className="cursor-pointer rounded-md px-2.5 py-1 has-[:checked]:bg-neutral-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0a84ff]"
         >
           <input
             type="radio"

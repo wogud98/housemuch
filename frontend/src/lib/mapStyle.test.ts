@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { AUTO_3D_PITCH, fillOpacity, HIDDEN_BASEMAP_LAYERS, isOverlayLayer, pitchForZoom, STATION_FILTER } from "./mapStyle";
+import {
+  AUTO_3D_PITCH,
+  fillOpacity,
+  HIDDEN_BASEMAP_LAYERS,
+  isOverlayLayer,
+  pitchForZoom,
+  SELECTION_APPEAR_MS,
+  SELECTION_BREATH_MS,
+  SELECTION_WIDTH,
+  selectionFrame,
+  STATION_FILTER,
+} from "./mapStyle";
 
 describe("pitchForZoom (3D 하이브리드)", () => {
   it("13단계 이하는 언제나 내려다보는 시점(축소하면 2D로 돌아온다)", () => {
@@ -47,5 +58,28 @@ describe("HIDDEN_BASEMAP_LAYERS", () => {
   it("배경 지도의 시설 아이콘만 숨기고 우리 레이어는 건드리지 않는다", () => {
     expect(HIDDEN_BASEMAP_LAYERS).toContain("poi_r1");
     expect(HIDDEN_BASEMAP_LAYERS.some(isOverlayLayer)).toBe(false);
+  });
+});
+
+describe("selectionFrame (선택 테두리 움직임)", () => {
+  it("나타남: 0에서 시작해 0.5초 뒤 제 굵기", () => {
+    expect(selectionFrame(0)).toEqual({ width: 0, glow: 0, done: false });
+    const mid = selectionFrame(SELECTION_APPEAR_MS / 2);
+    expect(mid.width).toBeGreaterThan(SELECTION_WIDTH / 2); // 감속 곡선이라 절반 시간에 절반보다 굵다
+    expect(selectionFrame(SELECTION_APPEAR_MS).width).toBe(SELECTION_WIDTH);
+  });
+
+  it("숨쉬기: 숨 가운데서 빛이 가장 약하다", () => {
+    const peak = selectionFrame(SELECTION_APPEAR_MS).glow;
+    const low = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS / 2).glow;
+    expect(low).toBeLessThan(peak);
+  });
+
+  it("두 번 숨쉰 뒤 멈추고, 쉼 상태로 끝난다", () => {
+    const end = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS * 2);
+    expect(end).toEqual({ width: SELECTION_WIDTH, glow: 0.35, done: true });
+    // 마지막 숨의 끝은 쉼 상태와 이어진다(튀지 않음)
+    const almost = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS * 2 - 1);
+    expect(Math.abs(almost.glow - end.glow)).toBeLessThan(0.02);
   });
 });

@@ -45,6 +45,9 @@ import {
   ISLAND_LABELS,
   KOREAN_NAME,
   pitchForZoom,
+  SELECTION_COLOR,
+  SELECTION_WIDTH,
+  selectionFrame,
   STATION_FILTER,
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
@@ -174,14 +177,24 @@ export default function KoreaMap() {
           },
           firstLabel,
         );
-        // 선택한 지역 테두리(처음에는 아무 지역도 고르지 않는 조건)
+        // 선택한 지역 테두리: 바깥쪽 은은한 빛 + 파란 선(처음에는 아무 지역도 고르지 않는 조건). 움직임은 effect 4
+        map.addLayer(
+          {
+            ...common,
+            id: `hm-selected-glow-${lv}`,
+            type: "line",
+            filter: ["==", ["get", "code"], ""] as unknown as never,
+            paint: { "line-color": SELECTION_COLOR, "line-width": 10, "line-blur": 6, "line-opacity": 0 },
+          },
+          firstLabel,
+        );
         map.addLayer(
           {
             ...common,
             id: `hm-selected-${lv}`,
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
-            paint: { "line-color": "#171717", "line-width": 2.5 },
+            paint: { "line-color": SELECTION_COLOR, "line-width": SELECTION_WIDTH },
           },
           firstLabel,
         );
@@ -501,7 +514,32 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
-    for (const lv of LEVELS) map.setFilter(`hm-selected-${lv}`, ["==", ["get", "code"], selectedCode ?? ""] as never);
+    const filter = ["==", ["get", "code"], selectedCode ?? ""] as never;
+    for (const lv of LEVELS) {
+      map.setFilter(`hm-selected-${lv}`, filter);
+      map.setFilter(`hm-selected-glow-${lv}`, filter);
+    }
+    if (!selectedCode) return;
+    // 나타남 → 빛 두 번 숨쉬기 → 멈춤. '동작 줄이기' 설정이면 바로 마지막 모습
+    const paint = (f: { width: number; glow: number }) => {
+      for (const lv of LEVELS) {
+        map.setPaintProperty(`hm-selected-${lv}`, "line-width", f.width);
+        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", f.glow);
+      }
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      paint(selectionFrame(Number.POSITIVE_INFINITY));
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const f = selectionFrame(now - start);
+      paint(f);
+      if (!f.done) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
   }, [mapReady, selectedCode]);
 
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기

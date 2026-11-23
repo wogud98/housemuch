@@ -12,7 +12,7 @@ import { linePath, niceTicks, type Point, xPositions } from "@/lib/trend";
 const W = 300;
 const H = 110;
 const PAD = { top: 10, right: 12, bottom: 22, left: 52 };
-const LINE_COLOR = "#b53a24"; // 시세 색 단계의 진한 적갈색. 흰 배경 대비 3:1 이상(검증 스크립트 통과)
+const LINE_COLOR = "#0a84ff"; // 애플 시스템 블루(선택 테두리와 같은 강조색). 흰 배경 대비 3.6:1 — 그래프 선 기준 3:1 이상
 
 export default function TrendChart({
   title,

@@ -91,7 +91,7 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} // 목록 클릭이 먼저 처리되게 잠깐 기다린다
         onKeyDown={onKeyDown}
-        className="w-full rounded-lg bg-white/97 px-3 py-2 text-sm text-neutral-900 shadow-md ring-1 ring-black/5 placeholder:text-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+        className="w-full rounded-lg bg-white/97 px-3 py-2 text-sm text-neutral-900 shadow-md ring-1 ring-black/5 placeholder:text-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
       />
       {showList && (
         <ul

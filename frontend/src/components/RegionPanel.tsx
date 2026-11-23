@@ -55,7 +55,7 @@ export default function RegionPanel({
         <button
           type="button"
           onClick={onClose}
-          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
           aria-label="닫기"
         >
           ✕

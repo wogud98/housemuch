@@ -83,3 +83,36 @@ export const ISLAND_LABELS = {
     },
   ],
 };
+
+/** 선택한 지역 테두리: 애플 시스템 블루. 선 + 바깥쪽 은은한 빛 두 겹. */
+export const SELECTION_COLOR = "#0a84ff";
+export const SELECTION_WIDTH = 3;
+
+/**
+ * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 나타남 0.5초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
+ * t = 선택한 뒤 지난 시간(ms). 돌려주는 값: 선 굵기(px), 빛 세기(0~1), 끝났는지.
+ * "경계를 따라 그려지는" 효과는 경계선 모양 API가 생기면 나타남 단계에 더한다.
+ */
+export const SELECTION_APPEAR_MS = 500;
+export const SELECTION_BREATH_MS = 1400;
+export const SELECTION_BREATHS = 2;
+const GLOW_PEAK = 0.55;
+const GLOW_LOW = 0.2;
+const GLOW_REST = 0.35;
+
+export function selectionFrame(t: number): { width: number; glow: number; done: boolean } {
+  if (t <= 0) return { width: 0, glow: 0, done: false };
+  if (t < SELECTION_APPEAR_MS) {
+    const k = 1 - Math.pow(1 - t / SELECTION_APPEAR_MS, 3); // 끝에서 감속(ease-out)
+    return { width: round2(SELECTION_WIDTH * k), glow: round2(GLOW_PEAK * k), done: false };
+  }
+  const b = t - SELECTION_APPEAR_MS;
+  const total = SELECTION_BREATH_MS * SELECTION_BREATHS;
+  if (b >= total) return { width: SELECTION_WIDTH, glow: GLOW_REST, done: true };
+  // 한 번 숨쉬기 = 밝음 → 어두움 → 밝음 (코사인 곡선이라 양 끝이 부드럽다). 마지막 숨은 쉼 상태로 내려앉는다.
+  const phase = (b % SELECTION_BREATH_MS) / SELECTION_BREATH_MS;
+  const wave = (1 + Math.cos(phase * 2 * Math.PI)) / 2; // 1 → 0 → 1
+  const last = b >= total - SELECTION_BREATH_MS;
+  const top = last ? GLOW_PEAK + (GLOW_REST - GLOW_PEAK) * phase : GLOW_PEAK;
+  return { width: SELECTION_WIDTH, glow: round2(GLOW_LOW + (top - GLOW_LOW) * wave), done: false };
+}
