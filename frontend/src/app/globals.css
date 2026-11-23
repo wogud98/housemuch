@@ -21,10 +21,12 @@ body {
   color: var(--foreground);
   /* 애플 기기는 시스템 글꼴(SF·Apple SD Gothic Neo)을 그대로 써서 글꼴을 하나도 받지 않고,
      그 밖(윈도우·안드로이드)은 Pretendard(가변·동적 부분 집합, layout.tsx)에서 화면에 나온 글자 조각만 받는다.
-     브라우저는 실제로 쓰는 글꼴만 내려받으므로 순서가 곧 자원 절약이다 */
+     브라우저는 실제로 쓰는 글꼴만 내려받으므로 순서가 곧 자원 절약이다.
+     SF에는 한글이 없어 한글은 목록의 다음 글꼴로 넘어가므로 Apple SD Gothic Neo가 Pretendard보다 앞이어야 한다
+     (뒤에 두면 맥에서도 한글 조각을 받는 것을 측정으로 확인) */
   font-family:
-    -apple-system, BlinkMacSystemFont, "Pretendard Variable", Pretendard,
-    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard Variable",
+    Pretendard, "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
 

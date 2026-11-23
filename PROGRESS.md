@@ -17,6 +17,7 @@
   - 생활 시설: 학교 12,004(23초), 병원 1,817(심평원 API가 느려 약 15분), 마트 956. 서울 중구 z14.6에서 칩 3개 켜면 학교 46·병원 6·마트 11, 끄면 사라짐 — 근거: CLI 출력, headless Chrome
   - 마트 좌표(EPSG:5174)는 PostGIS 변환이 OpenStreetMap 백화점 7곳과 중앙값 32m — 근거: 비교 스크립트
   - 선택 테두리: 전 지역 5,339곳 세 벌(z0·z9·orig) 미리 계산 약 5분. 신안군 응답 z0 5.5KB·z9 88KB·orig 584KB, 봉명동 orig 2KB. 화면은 지금 단계 벌만 받고 구간을 넘을 때만 다시 받음 — 근거: curl 측정, Sonnet 헤드리스 점검(콘솔 오류 0)
+  - 글꼴: 맥 Chrome은 글꼴 0개 받음(Apple SD Gothic Neo), Pretendard로 그리는 기기는 첫 화면 8조각 204KB, 지역 패널을 열면 +5조각 121KB(92조각 중 13) — 근거: 헤드리스 Chrome 측정
   - `./scripts/verify.sh` 통과(backend 180+, frontend 73)
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토
