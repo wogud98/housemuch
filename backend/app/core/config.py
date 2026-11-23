@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     vworld_api_key: SecretStr | None = None
     # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
     ecos_api_key: SecretStr | None = None
+    # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 전 IP 기준, 테스트용 5회)
+    # 앞 모델이 몰리면(503) 다음 모델로 넘어간다(무료 등급은 자주 몰림, 2026-11-23 실측)
+    gemini_chat_models: list[str] = [
+        "gemini-flash-latest",
+        "gemini-3-flash-preview",
+        "gemini-flash-lite-latest",
+    ]
+    chat_daily_limit: int = 5
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")

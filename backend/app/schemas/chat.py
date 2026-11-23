@@ -27,3 +27,29 @@ class LoanCalcArgs(BaseModel):
         None, description="금리 유형. 모르면 비움"
     )
     years: Literal[30, 40] | None = Field(None, description="만기(년). 모르면 비움")
+
+
+class ChatRequest(BaseModel):
+    """POST /chat. 소득·자산은 저장하지 않는다(대화 상태는 개인정보를 지운 글로 Redis에 30분만)."""
+
+    conversation_id: str | None = Field(
+        None, pattern=r"^[0-9a-f]{32}$", description="이어지는 대화면 앞 응답의 값"
+    )
+    question: str = Field(min_length=1, max_length=500)
+
+
+class ChatSource(BaseModel):
+    title: str
+    doc_path: str
+
+
+class ChatResponse(BaseModel):
+    conversation_id: str
+    kind: Literal["answer", "ask", "refuse", "error"]
+    answer: str
+    calc: dict[str, object] | None = Field(
+        None, description="대출 계산 결과(확인을 통과한 영수증의 결과)"
+    )
+    sources: list[ChatSource] = Field(default_factory=list)
+    notices: list[str] = Field(default_factory=list)
+    remaining: int = Field(description="오늘 남은 질문 수")

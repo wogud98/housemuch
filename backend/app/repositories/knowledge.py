@@ -1,9 +1,10 @@
 """knowledge_chunks 저장·조회."""
 
 from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,3 +46,23 @@ async def delete_except(session: AsyncSession, keep: set[tuple[str, int]]) -> in
     if gone:
         await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.id.in_(gone)))
     return len(gone)
+
+
+async def search_evidence(
+    session: AsyncSession, embedding: list[float], on: date, k: int = 4, max_distance: float = 0.6
+) -> list[tuple[str, str, str]]:
+    """근거로 쓸 수 있는 조각(stable + 사람 확인 + 시행 기간 안)만, 코사인 거리 가까운 순. (제목, 경로, 내용)"""
+    dist = KnowledgeChunk.embedding.cosine_distance(embedding)
+    stmt = (
+        select(KnowledgeChunk.title, KnowledgeChunk.doc_path, KnowledgeChunk.content)
+        .where(
+            KnowledgeChunk.status == "stable",
+            KnowledgeChunk.human_verified.is_(True),
+            or_(KnowledgeChunk.effective_from.is_(None), KnowledgeChunk.effective_from <= on),
+            or_(KnowledgeChunk.effective_to.is_(None), KnowledgeChunk.effective_to >= on),
+            dist <= max_distance,
+        )
+        .order_by(dist)
+        .limit(k)
+    )
+    return [(t, p, c) for t, p, c in (await session.execute(stmt)).all()]
