@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
@@ -18,6 +18,7 @@ export interface MapView {
  * 평소에는 작은 버튼 하나로 접어 두고, 누르면 위로 펼친다(화면을 덜 차지하게, 사용자 요청 2026-11-23).
  * 접힌 버튼에도 켜 둔 생활 시설과 지금 지도 색을 작게 보여 준다.
  * 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19).
+ * 펼친 채로 지도를 누르거나 끌거나 휠로 확대·축소하면, 또는 Esc를 누르면 저절로 접힌다(사용자 요청 2026-11-23).
  */
 export default function MapControls({
   value,
@@ -28,11 +29,31 @@ export default function MapControls({
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // 펼쳐 있을 때만: 이 부품 바깥에서 누르기·휠·Esc → 접기
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (rootRef.current && e.target instanceof Node && !rootRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("wheel", outside, { capture: true, passive: true });
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("wheel", outside, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   const set = (patch: Partial<MapView>) => onChange({ ...value, ...patch });
   const activeKinds = FACILITY_KINDS.filter((k) => value.facilities[k]);
 
   return (
-    <div className="flex flex-col items-end gap-2">
+    <div ref={rootRef} className="flex flex-col items-end gap-2">
       {open && (
         <section
           id={panelId}

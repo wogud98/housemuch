@@ -44,15 +44,15 @@ export default function Compass({ map }: { map: MapLibreMap | null }) {
       onClick={() => map?.easeTo({ bearing: 0, duration: 500 })}
       className="hm-glass grid size-11 place-items-center rounded-full [perspective:120px]"
     >
-      <span ref={dialRef} className="block size-9 transition-transform duration-75 ease-out" aria-hidden="true">
+      <span ref={dialRef} className="block size-9 origin-center transition-transform duration-75 ease-out" aria-hidden="true">
         <svg viewBox="0 0 36 36" width="36" height="36">
-          {/* 북쪽 바늘(빨강) · 남쪽 바늘(회색) · 위에 N */}
-          <text x="18" y="8" textAnchor="middle" fontSize="7" fontWeight="700" fill="#1d1d1f">
+          {/* 회전 중심(18,18)에 바늘 한가운데가 오게: 북쪽(빨강)·남쪽(회색)이 위아래 같은 길이, N은 북쪽 끝 위 */}
+          <text x="18" y="7.6" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#1d1d1f">
             N
           </text>
-          <path d="M18 10 L21.5 19 L14.5 19 Z" fill="#ff3b30" />
-          <path d="M18 29 L21.5 19 L14.5 19 Z" fill="#8e8e93" />
-          <circle cx="18" cy="19" r="1.6" fill="#ffffff" />
+          <path d="M18 9.5 L21.2 18 L14.8 18 Z" fill="#ff3b30" />
+          <path d="M18 26.5 L21.2 18 L14.8 18 Z" fill="#8e8e93" />
+          <circle cx="18" cy="18" r="1.6" fill="#ffffff" />
         </svg>
       </span>
     </button>
