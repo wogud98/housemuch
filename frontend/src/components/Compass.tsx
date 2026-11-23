@@ -1,0 +1,60 @@
+"use client";
+
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { useEffect, useRef } from "react";
+
+/**
+ * 나침반(애플 지도 방식). 오른쪽 마우스로 끌어(또는 두 손가락으로) 지도를 돌리면 바늘이 함께 돌고,
+ * 지도가 기울면 나침반도 눕는다. 누르면 북쪽이 위로 오게 되돌린다(사용자 요청 2026-11-23).
+ *
+ * 지도가 움직이는 매 순간 React 화면 전체를 다시 그리지 않도록, 나침반 요소의 transform만 직접 바꾼다.
+ */
+export default function Compass({ map }: { map: MapLibreMap | null }) {
+  const dialRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!map) return;
+    const update = () => {
+      const bearing = map.getBearing();
+      const pitch = map.getPitch();
+      if (dialRef.current) {
+        dialRef.current.style.transform = `rotateX(${(pitch * 0.6).toFixed(1)}deg) rotate(${(-bearing).toFixed(1)}deg)`;
+      }
+      if (buttonRef.current) {
+        const deg = Math.round(((bearing % 360) + 360) % 360);
+        buttonRef.current.setAttribute("aria-label", deg === 0 ? "나침반: 북쪽이 위" : `북쪽으로 되돌리기 (지금 ${deg}° 돌아감)`);
+      }
+    };
+    update();
+    map.on("rotate", update);
+    map.on("pitch", update);
+    return () => {
+      map.off("rotate", update);
+      map.off("pitch", update);
+    };
+  }, [map]);
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      title="오른쪽 마우스로 끌면 지도가 돌아갑니다. 누르면 북쪽이 위로"
+      aria-label="나침반: 북쪽이 위"
+      onClick={() => map?.easeTo({ bearing: 0, duration: 500 })}
+      className="hm-glass grid size-11 place-items-center rounded-full [perspective:120px]"
+    >
+      <span ref={dialRef} className="block size-9 transition-transform duration-75 ease-out" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="36" height="36">
+          {/* 북쪽 바늘(빨강) · 남쪽 바늘(회색) · 위에 N */}
+          <text x="18" y="8" textAnchor="middle" fontSize="7" fontWeight="700" fill="#1d1d1f">
+            N
+          </text>
+          <path d="M18 10 L21.5 19 L14.5 19 Z" fill="#ff3b30" />
+          <path d="M18 29 L21.5 19 L14.5 19 Z" fill="#8e8e93" />
+          <circle cx="18" cy="19" r="1.6" fill="#ffffff" />
+        </svg>
+      </span>
+    </button>
+  );
+}

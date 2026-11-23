@@ -8,6 +8,7 @@ import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 
 import ComplexPanel from "@/components/ComplexPanel";
+import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -131,6 +132,8 @@ export default function KoreaMap() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
+  // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
   const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP });
@@ -510,6 +513,7 @@ export default function KoreaMap() {
       // 저장해 둔 지도 색(이 브라우저에만 기억)을 지도가 준비된 뒤 불러온다
       const savedRamp = loadRampKey();
       if (savedRamp !== DEFAULT_RAMP) setView((v) => ({ ...v, ramp: savedRamp }));
+      setMapInstance(map);
       setMapReady(true);
     });
 
@@ -878,8 +882,9 @@ export default function KoreaMap() {
         <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} />
       </div>
       <div
-        className={`pointer-events-none absolute bottom-8 right-4 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:block sm:right-[26rem]" : ""}`}
+        className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
       >
+        <Compass map={mapInstance} />
         <MapControls
           value={view}
           onChange={(next) => {
