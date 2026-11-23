@@ -59,6 +59,7 @@ export default function MapControls({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault(); // 이 Esc는 여기서 처리함(지도 선택 해제와 겹치지 않게)
         setClosing(true);
         setOpen(false);
       }

@@ -13,6 +13,7 @@ import SegIndicator from "@/components/SegIndicator";
 import SlidePresence from "@/components/SlidePresence";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
+import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -109,6 +110,12 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+
+/** 첫 화면(한반도 전체, 북쪽이 위)으로 부드럽게 */
+function resetCamera(map: MapLibreMap) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  map.easeTo({ center: KOREA_INITIAL_VIEW.center, zoom: KOREA_INITIAL_VIEW.zoom, bearing: 0, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+}
 
 /** 지금 카메라(이전 화면 기록용) */
 function cameraOf(map: MapLibreMap): CameraState {
@@ -678,7 +685,7 @@ export default function KoreaMap() {
           historyRef.current.clear();
           setSelectedCode(null);
           setSelectedComplexId(null);
-          map.easeTo({ center: KOREA_INITIAL_VIEW.center, zoom: KOREA_INITIAL_VIEW.zoom, bearing: 0, duration, easing: easeInOutCubic });
+          resetCamera(map);
         }
       }, RIGHT_CLICK_WINDOW_MS);
     });
@@ -917,6 +924,20 @@ export default function KoreaMap() {
     };
   }, [mapReady, redevZone]);
 
+  // 17) Esc: 선택 해제(설명 상자·지도 설정이 먼저 Esc를 썼으면 그쪽만)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; // 입력 중인 Esc는 그 칸 몫
+      setSelectedCode(null);
+      setSelectedComplexId(null);
+      setRedevZone(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
   useEffect(() => {
     const map = mapRef.current;
@@ -1054,6 +1075,16 @@ export default function KoreaMap() {
   }, [mapReady, selectedCode]);
 
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기
+  // "처음 화면" 버튼: 오른쪽 클릭 세 번과 같은 일
+  const resetView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    historyRef.current.clear();
+    setSelectedCode(null);
+    setSelectedComplexId(null);
+    resetCamera(map);
+  };
+
   const onSearchSelect = (item: SearchItem) => {
     const map = mapRef.current;
     if (map) historyRef.current.push(cameraOf(map)); // 오른쪽 두 번 클릭으로 검색 전 화면으로 돌아갈 수 있게
@@ -1131,6 +1162,18 @@ export default function KoreaMap() {
       <div
         className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
       >
+        <button
+          type="button"
+          onClick={resetView}
+          aria-label="처음 화면으로(한반도 전체)"
+          title="처음 화면으로 · 오른쪽 클릭 세 번과 같음"
+          className="hm-glass grid size-11 place-items-center rounded-full text-[#3a3a3c] hover:text-[#1d1d1f]"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 11l9-7 9 7" />
+            <path d="M5 10v10h14V10" />
+          </svg>
+        </button>
         <Compass map={mapInstance} />
         <MapControls
           value={view}
@@ -1140,6 +1183,9 @@ export default function KoreaMap() {
             setView(next);
           }}
         />
+      </div>
+      <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
+        <GestureHint />
       </div>
       {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
       <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
