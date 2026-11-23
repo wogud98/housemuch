@@ -39,6 +39,16 @@ tippecanoe -o frontend/public/tiles/subway.pmtiles --force -Z8 -z15 -P \
   build/subway.geojsonl
 ls -lh frontend/public/tiles/subway.pmtiles
 
+# 5) 서울 재개발·재건축 등 정비구역(서울시 도시계획사업 「서울플랜+」 UQ120, 열린데이터광장 OA-22712, 반기 갱신)
+#    SHP는 사람이 받아 REDEV_SHP에 경로를 준다(로그인 없이 파일 다운로드). 없으면 이 단계는 건너뛴다.
+if [[ -n "${REDEV_SHP:-}" ]]; then
+  (cd backend && uv run python -m app.workers.cli export-redevelopment --shp "$REDEV_SHP" --out ../build/redevelopment.geojsonl)
+  tippecanoe -o frontend/public/tiles/redevelopment.pmtiles --force -Z10 -z15 -P -l zones \
+    --name "housemuch redevelopment" --attribution '서울특별시 도시계획사업(서울플랜+)' \
+    build/redevelopment.geojsonl
+  ls -lh frontend/public/tiles/redevelopment.pmtiles
+fi
+
 # 3) 같은 경계를 DB(regions.geom)에도 넣는다: 검색 결과로 지도를 이동할 범위, 공간 질의에 쓴다
 (cd backend && uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl)
 # 선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 regions.outline에 저장(전 지역 약 5분)

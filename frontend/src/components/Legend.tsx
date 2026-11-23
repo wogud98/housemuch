@@ -1,4 +1,5 @@
 import type { MapStats } from "@/lib/api";
+import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import {
   type ColorScope,
@@ -7,6 +8,7 @@ import {
   perPyeong,
 } from "@/lib/colors";
 import { LEVEL_LABEL } from "@/lib/levels";
+import { REDEV_STAGES } from "@/lib/mapStyle";
 
 /** 단계 경계값을 사람이 읽는 단위로: ㎡당 가격은 평당(만 원), 단독·다가구는 거래가(억·만). */
 function label(value: number, metric: MapStats["metric"]): string {
@@ -35,6 +37,7 @@ export default function Legend({
   onScopeChange,
   ramp,
   regulated = false,
+  redevelopment = false,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
@@ -42,6 +45,7 @@ export default function Legend({
   onScopeChange: (s: ColorScope) => void;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
+  redevelopment?: boolean; // 재개발·재건축 구역을 그리고 있으면 단계별 색
 }) {
   if (!stats) return null;
   const { metric } = stats;
@@ -58,7 +62,8 @@ export default function Legend({
         <p className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
         </p>
-        <div role="radiogroup" aria-label="색 기준" className="hm-seg">
+        <div role="radiogroup" aria-label="색 기준" className="hm-seg hm-seg-slide">
+          <SegIndicator watch={requested} />
           {SCOPES.map((s) => (
             <button
               key={s.value}
@@ -97,6 +102,17 @@ export default function Legend({
         />
         거래가 적어 표시하지 않음
       </p>
+      {redevelopment && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#3a3a3c]">
+          <span>재개발·재건축</span>
+          {REDEV_STAGES.map((s) => (
+            <span key={s.key} className="flex items-center gap-1">
+              <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: s.color }} />
+              {s.label}
+            </span>
+          ))}
+        </p>
+      )}
       {regulated && (
         <p className="mt-1 flex items-center gap-1.5 text-[12px] text-[#3a3a3c]">
           <span aria-hidden="true" className="inline-block h-0 w-2.5 border-t-2 border-dashed border-[#5856d6]" />

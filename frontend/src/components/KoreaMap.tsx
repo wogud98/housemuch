@@ -8,8 +8,12 @@ import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import BudgetPanel from "@/components/BudgetPanel";
+import RedevCard, { type RedevZone } from "@/components/RedevCard";
+import SegIndicator from "@/components/SegIndicator";
+import SlidePresence from "@/components/SlidePresence";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
+import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -57,6 +61,8 @@ import {
   KOREAN_NAME,
   outlineLodFor,
   pitchForZoom,
+  REDEVELOPMENT_TILES_PATH,
+  redevColorExpression,
   SELECTION_COLOR,
   SELECTION_FROST,
   type SelectionFrame,
@@ -93,6 +99,7 @@ import {
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 import { type Affordability, buildAffordableExpression } from "@/lib/budgetMap";
+import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -103,6 +110,18 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+
+/** 첫 화면(한반도 전체, 북쪽이 위)으로 부드럽게 */
+function resetCamera(map: MapLibreMap) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  map.easeTo({ center: KOREA_INITIAL_VIEW.center, zoom: KOREA_INITIAL_VIEW.zoom, bearing: 0, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+}
+
+/** 지금 카메라(이전 화면 기록용) */
+function cameraOf(map: MapLibreMap): CameraState {
+  const c = map.getCenter();
+  return { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing() };
+}
 // 대출 규제지역 점선: 시세 색(갈색·회색·파랑)·선택 테두리(파랑)·노선과 겹치지 않는 보라
 const REGULATED_COLOR = "#5856d6";
 const REGULATED_WIDTH = 2;
@@ -135,6 +154,8 @@ export default function KoreaMap() {
 
   const [mapReady, setMapReady] = useState(false);
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
+  // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
+  const historyRef = useRef(new ViewHistory());
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -150,6 +171,8 @@ export default function KoreaMap() {
   const [regulated, setRegulated] = useState<RegulatedAreas | null>(null);
   // 살 수 있는 곳 지도 색칠: 내 예산 패널이 계산한 구분별 최대 집값(없으면 시세 색)
   const [affordability, setAffordability] = useState<Affordability | null>(null);
+  // 누른 정비구역(카드로 보여 줌)
+  const [redevZone, setRedevZone] = useState<RedevZone | null>(null);
   // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
   const budgetColoring = useMemo(
     () =>
@@ -163,7 +186,7 @@ export default function KoreaMap() {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true });
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false });
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
   const selColor = selectionColorFor(view.ramp);
@@ -191,9 +214,30 @@ export default function KoreaMap() {
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
     // 더블클릭: 누른 곳을 중심으로 한 단계 확대(Shift면 축소), 가속 후 감속
+    // 더블클릭: 지역 위면 그 지역이 화면에 꽉 차게(이전 화면은 기록), 아니면 누른 곳 중심으로 한 단계 확대(Shift면 축소)
     map.on("dblclick", (e) => {
       e.preventDefault();
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const fills = LEVELS.map((lv) => `hm-fill-${lv}`).filter((id) => map.getLayer(id));
+      const code = e.originalEvent.shiftKey ? undefined : map.queryRenderedFeatures(e.point, { layers: fills })[0]?.properties.code;
+      if (code) {
+        fetchRegionOutline(String(code), "z0")
+          .then(([lod]) => {
+            const b = boundsOf(lod?.geometry ?? null);
+            if (!b) return;
+            historyRef.current.push(cameraOf(map));
+            // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
+            const wide = window.innerWidth >= 640;
+            map.fitBounds(b, {
+              padding: { top: 90, bottom: 60, left: 60, right: wide ? 440 : 60 },
+              maxZoom: 16,
+              duration: reduce ? 0 : MOTION.moveMs,
+              easing: easeInOutCubic,
+            });
+          })
+          .catch(() => undefined);
+        return;
+      }
       const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
       // 같은 순간에 지도의 마우스 처리기가 진행 중인 카메라 움직임을 멈추므로, 다음 화면 갱신에서 시작한다(측정으로 확인)
       requestAnimationFrame(() =>
@@ -310,6 +354,8 @@ export default function KoreaMap() {
         map.on("click", `hm-fill-${lv}`, (e: MapLayerMouseEvent) => {
           // 단지 마커를 누른 경우에는 그 아래 동네 클릭을 무시한다(마커 클릭이 처리한다)
           if (map.queryRenderedFeatures(e.point, { layers: COMPLEX_CLICK_LAYERS }).length > 0) return;
+          // 정비구역을 누른 경우에는 구역 카드만(그 아래 동네 선택은 하지 않는다)
+          if (map.getLayer("hm-redev-fill") && map.queryRenderedFeatures(e.point, { layers: ["hm-redev-fill"] }).length > 0) return;
           const f = e.features?.[0];
           if (f) {
             setSelectedComplexId(null);
@@ -476,6 +522,36 @@ export default function KoreaMap() {
       });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
+      // 서울 재개발·재건축 등 정비구역(처음엔 숨김, 지도 설정에서 켬). 단계별 색 면 + 테두리
+      map.addSource("redevelopment", {
+        type: "vector",
+        url: `pmtiles://${window.location.origin}${REDEVELOPMENT_TILES_PATH}`,
+        attribution: "서울특별시 도시계획사업(서울플랜+)",
+      });
+      map.addLayer({
+        id: "hm-redev-fill",
+        type: "fill",
+        source: "redevelopment",
+        "source-layer": "zones",
+        minzoom: 10,
+        layout: { visibility: "none" },
+        paint: { "fill-color": redevColorExpression() as never, "fill-opacity": 0.32 },
+      });
+      map.addLayer({
+        id: "hm-redev-line",
+        type: "line",
+        source: "redevelopment",
+        "source-layer": "zones",
+        minzoom: 10,
+        layout: { visibility: "none", "line-join": "round" },
+        paint: { "line-color": redevColorExpression() as never, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] as never },
+      });
+      map.on("click", "hm-redev-fill", (e: MapLayerMouseEvent) => {
+        const p = e.features?.[0]?.properties;
+        if (p) setRedevZone({ ...(p as unknown as RedevZone), area_m2: Number(p.area_m2) });
+      });
+      map.on("mouseenter", "hm-redev-fill", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "hm-redev-fill", () => (map.getCanvas().style.cursor = ""));
       map.addSource("subway", {
         type: "vector",
         url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
@@ -579,8 +655,11 @@ export default function KoreaMap() {
     });
 
     const onZoom = () => setLevel(levelForZoom(map.getZoom()));
-    // 오른쪽 버튼을 제자리에서 눌렀다 떼면 선택 해제(끌면 3D 회전이므로 4px 넘게 움직였으면 무시)
+    // 오른쪽 버튼을 제자리에서 눌렀다 떼기(끌면 3D 회전이므로 4px 넘게 움직였으면 무시):
+    // 한 번 = 선택 해제, 두 번 = 이전 화면, 세 번 = 첫 화면. 몇 번인지 알려고 마지막 클릭 뒤 0.3초 기다렸다 처리한다
     let rightDown: { x: number; y: number } | null = null;
+    let rightCount = 0;
+    let rightTimer = 0;
     map.on("mousedown", (e) => {
       if (e.originalEvent.button === 2) rightDown = { x: e.point.x, y: e.point.y };
     });
@@ -588,10 +667,27 @@ export default function KoreaMap() {
       if (e.originalEvent.button !== 2 || !rightDown) return;
       const moved = Math.hypot(e.point.x - rightDown.x, e.point.y - rightDown.y);
       rightDown = null;
-      if (moved <= 4) {
-        setSelectedCode(null);
-        setSelectedComplexId(null);
-      }
+      if (moved > 4) return;
+      rightCount += 1;
+      window.clearTimeout(rightTimer);
+      rightTimer = window.setTimeout(() => {
+        const action = rightClickAction(rightCount);
+        rightCount = 0;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const duration = reduce ? 0 : MOTION.moveMs;
+        if (action === "deselect") {
+          setSelectedCode(null);
+          setSelectedComplexId(null);
+        } else if (action === "back") {
+          const prev = historyRef.current.pop();
+          if (prev) map.easeTo({ ...prev, duration, easing: easeInOutCubic });
+        } else {
+          historyRef.current.clear();
+          setSelectedCode(null);
+          setSelectedComplexId(null);
+          resetCamera(map);
+        }
+      }, RIGHT_CLICK_WINDOW_MS);
     });
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
@@ -800,6 +896,48 @@ export default function KoreaMap() {
     }
   }, [mapReady, view.regulated]);
 
+  // 15) 지도 설정의 "재개발·재건축 구역" 켜기·끄기. 끄면 열린 구역 카드도 닫는다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const id of ["hm-redev-fill", "hm-redev-line"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", view.redevelopment ? "visible" : "none");
+    }
+  }, [mapReady, view.redevelopment]);
+
+  // 16) 정비구역 카드가 열려 있을 때 지도를 직접 움직이거나(끌기·휠·더블클릭) 구역 밖을 누르면 닫는다(사용자 요청)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !redevZone) return;
+    const onMove = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) setRedevZone(null); // 사람이 움직인 경우만(코드가 옮긴 카메라는 제외)
+    };
+    const onClick = (e: MapLayerMouseEvent) => {
+      const onZone = map.getLayer("hm-redev-fill") && map.queryRenderedFeatures(e.point, { layers: ["hm-redev-fill"] }).length > 0;
+      if (!onZone) setRedevZone(null);
+    };
+    map.on("movestart", onMove);
+    map.on("click", onClick);
+    return () => {
+      map.off("movestart", onMove);
+      map.off("click", onClick);
+    };
+  }, [mapReady, redevZone]);
+
+  // 17) Esc: 선택 해제(설명 상자·지도 설정이 먼저 Esc를 썼으면 그쪽만)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; // 입력 중인 Esc는 그 칸 몫
+      setSelectedCode(null);
+      setSelectedComplexId(null);
+      setRedevZone(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
   useEffect(() => {
     const map = mapRef.current;
@@ -937,8 +1075,19 @@ export default function KoreaMap() {
   }, [mapReady, selectedCode]);
 
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기
+  // "처음 화면" 버튼: 오른쪽 클릭 세 번과 같은 일
+  const resetView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    historyRef.current.clear();
+    setSelectedCode(null);
+    setSelectedComplexId(null);
+    resetCamera(map);
+  };
+
   const onSearchSelect = (item: SearchItem) => {
     const map = mapRef.current;
+    if (map) historyRef.current.push(cameraOf(map)); // 오른쪽 두 번 클릭으로 검색 전 화면으로 돌아갈 수 있게
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
@@ -960,7 +1109,8 @@ export default function KoreaMap() {
           <h1 className="shrink-0 text-[17px] font-semibold tracking-[-0.02em]">하우스머치</h1>
           <SearchBox onSelect={onSearchSelect} />
         </div>
-        <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+          <SegIndicator watch={mode} />
           <button
             type="button"
             role="radio"
@@ -988,8 +1138,11 @@ export default function KoreaMap() {
           </p>
         )}
       </div>
-      {mode === "budget" && (
-        <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+      <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+        <SlidePresence
+          value={mode === "budget" ? "budget" : null}
+          side="left"
+          render={() => (
           <BudgetPanel
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
@@ -1000,14 +1153,27 @@ export default function KoreaMap() {
                 : null
             }
           />
-        </div>
-      )}
+          )}
+        />
+      </div>
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} />
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
       </div>
       <div
         className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
       >
+        <button
+          type="button"
+          onClick={resetView}
+          aria-label="처음 화면으로(한반도 전체)"
+          title="처음 화면으로 · 오른쪽 클릭 세 번과 같음"
+          className="hm-glass grid size-11 place-items-center rounded-full text-[#3a3a3c] hover:text-[#1d1d1f]"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 11l9-7 9 7" />
+            <path d="M5 10v10h14V10" />
+          </svg>
+        </button>
         <Compass map={mapInstance} />
         <MapControls
           value={view}
@@ -1018,32 +1184,51 @@ export default function KoreaMap() {
           }}
         />
       </div>
+      <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
+        <GestureHint />
+      </div>
+      {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
+      <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
+        <SlidePresence
+          value={view.redevelopment ? redevZone : null}
+          side="bottom"
+          render={(zone) => <RedevCard zone={zone} onClose={() => setRedevZone(null)} />}
+        />
+      </div>
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
-      {selectedComplexId != null && (
-        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
-          <ComplexPanel
-            complexId={selectedComplexId}
-            onClose={() => setSelectedComplexId(null)}
-            onOpenRegion={(code) => {
-              setSelectedComplexId(null);
-              setSelectedCode(code);
-              setSelectedName(null);
-            }}
-          />
-        </div>
-      )}
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+        <SlidePresence
+          value={selectedComplexId}
+          side="right"
+          render={(id) => (
+            <ComplexPanel
+              complexId={id}
+              onClose={() => setSelectedComplexId(null)}
+              onOpenRegion={(code) => {
+                setSelectedComplexId(null);
+                setSelectedCode(code);
+                setSelectedName(null);
+              }}
+            />
+          )}
+        />
+      </div>
       {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
-      {selectedCode && selectedComplexId == null && (
-        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
-          <RegionPanel
-            code={selectedCode}
-            housingType={housingType}
-            onClose={() => setSelectedCode(null)}
-            regulated={regulated ? regulatedAreaFor(regulated.items, selectedCode) : null}
-            regulatedNote={regulated?.ltv_note}
-          />
-        </div>
-      )}
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+        <SlidePresence
+          value={selectedComplexId == null ? selectedCode : null}
+          side="right"
+          render={(code) => (
+            <RegionPanel
+              code={code}
+              housingType={housingType}
+              onClose={() => setSelectedCode(null)}
+              regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
+              regulatedNote={regulated?.ltv_note}
+            />
+          )}
+        />
+      </div>
     </div>
   );
 }

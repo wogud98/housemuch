@@ -1,3 +1,4 @@
+import SegIndicator from "@/components/SegIndicator";
 import type { HousingType } from "@/lib/api";
 
 export const HOUSING_TYPES: { value: HousingType; label: string }[] = [
@@ -16,8 +17,9 @@ export default function TypeSwitch({
   onChange: (t: HousingType) => void;
 }) {
   return (
-    <fieldset className="hm-glass flex flex-wrap gap-0.5 rounded-xl p-[3px] text-[14px] text-[#1d1d1f]">
+    <fieldset className="hm-glass hm-seg-slide flex flex-wrap gap-0.5 rounded-xl p-[3px] text-[14px] text-[#1d1d1f]">
       <legend className="sr-only">주택 유형</legend>
+      <SegIndicator watch={value} />
       {HOUSING_TYPES.map((t) => (
         <label
           key={t.value}

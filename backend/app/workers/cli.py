@@ -11,6 +11,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli geocode-complexes --limit 1000
   uv run python -m app.workers.cli import-facilities --source school_std
   uv run python -m app.workers.cli build-outlines
+  uv run python -m app.workers.cli export-redevelopment --shp <UPIS_C_UQ120.shp> --out ../build/redevelopment.geojsonl
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -38,6 +39,7 @@ from app.services.facilities_import import import_source
 from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
+from app.services.redevelopment_export import export_redevelopment
 from app.services.refresh import refresh_recent
 from app.services.regions import build_all_outlines
 from app.workers.main import KST
@@ -95,6 +97,9 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
+        elif args.command == "export-redevelopment":
+            n = await export_redevelopment(session, Path(args.shp), Path(args.out))
+            print(f"정비구역 {n}곳 저장 → {args.out}")
         elif args.command == "build-outlines":
             n = await build_all_outlines(session, missing_only=args.missing_only)
             print(f"선택 테두리 {n}곳 저장")
@@ -147,6 +152,11 @@ def main() -> None:
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
     )
     lb.add_argument("--path", required=True)
+    rd = sub.add_parser(
+        "export-redevelopment", help="서울 정비구역 SHP(서울플랜+ UQ120) → GeoJSON 줄 파일"
+    )
+    rd.add_argument("--shp", required=True, help="UPIS_C_UQ120.shp 경로")
+    rd.add_argument("--out", required=True)
     bo = sub.add_parser(
         "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"
     )

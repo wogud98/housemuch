@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
+import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE } from "@/lib/budgetMap";
@@ -60,6 +61,8 @@ export default function BudgetPanel({
   const [product, setProduct] = useState<LoanProduct>("variable");
   const [years, setYears] = useState<30 | 40>(30);
   const [areaM2, setAreaM2] = useState<59 | 84 | 114>(84);
+  // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
+  const [collapsed, setCollapsed] = useState(false);
   const [result, setResult] = useState<LoanEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,13 +124,48 @@ export default function BudgetPanel({
   const isLocal = result?.area === "local";
 
   return (
-    <section
-      aria-label="내 예산"
-      className="hm-sheet hm-sheet-enter flex max-h-[calc(100dvh-6.5rem)] w-full flex-col overflow-y-auto sm:w-[22.5rem]"
-    >
-      <div className="px-5 pb-2 pt-5">
-        <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
-        <p className="mt-0.5 text-[13px] text-[#6e6e73]">입력한 소득·자산은 저장하지 않습니다</p>
+    <div className="relative w-full sm:w-[22.5rem]">
+      {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다 */}
+      <button
+        type="button"
+        onClick={() => setCollapsed(false)}
+        aria-label="내 예산 패널 꺼내기"
+        aria-hidden={!collapsed}
+        tabIndex={collapsed ? 0 : -1}
+        className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,transform] duration-300 ease-[var(--hm-ease-in-out)] ${
+          collapsed ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-4 opacity-0"
+        }`}
+      >
+        내 예산
+        {result && <span className="tabular-nums text-[#0058b0]">{formatKrwExact(result.max_price)}</span>}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6e6e73" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+      <section
+        aria-label="내 예산"
+        inert={collapsed}
+        style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
+        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] ${
+          collapsed ? "opacity-0" : "opacity-100"
+        }`}
+      >
+      <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
+        <div>
+          <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
+          <p className="mt-0.5 text-[13px] text-[#6e6e73]">입력한 소득·자산은 저장하지 않습니다</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          aria-label="내 예산 패널 밀어 넣기"
+          title="왼쪽으로 밀어 넣기(지도를 넓게)"
+          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </button>
       </div>
 
       <form className="flex flex-col gap-3.5 px-4 pb-4" onSubmit={(e) => e.preventDefault()}>
@@ -283,7 +321,8 @@ export default function BudgetPanel({
           동네를 누르면 그 지역 규정으로 다시 계산합니다.
         </p>
       </form>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -329,7 +368,8 @@ function Segment<T extends string | number>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="hm-seg flex text-[13px]">
+    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[13px]">
+      <SegIndicator watch={value} />
       {options.map((o) => (
         <button
           key={o.key}

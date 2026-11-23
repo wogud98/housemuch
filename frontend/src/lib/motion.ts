@@ -8,6 +8,8 @@ export const MOTION = {
   enterMs: 450,
   exitMs: 220,
   moveMs: 800,
+  slideMs: 450, // 패널 여닫기(SlidePresence, 내 예산 밀어 넣기)
+  segMs: 300, // 선택 버튼 하이라이트 이동(SegIndicator)
 } as const;
 
 /** 감속(3차): 빠르게 출발해 부드럽게 멈춤. 손을 뗀 뒤 지도가 미끄러지다 멈출 때. */
