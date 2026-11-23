@@ -17,7 +17,7 @@ export interface RedevZone {
 export default function RedevCard({ zone, onClose }: { zone: RedevZone; onClose: () => void }) {
   const color = REDEV_STAGES.find((s) => s.key === zone.stage_group)?.color ?? "#8e8e93";
   return (
-    <section aria-label="정비구역" className="hm-glass hm-sheet-enter w-[20rem] rounded-2xl p-4 text-[13px] text-[#1d1d1f]">
+    <section aria-label="정비구역" className="hm-glass w-[20rem] rounded-2xl p-4 text-[13px] text-[#1d1d1f]">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[12px] text-[#6e6e73]">

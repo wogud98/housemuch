@@ -146,3 +146,46 @@ body {
     opacity: 0;
   }
 }
+
+/* 패널 여닫기 공통 움직임(components/SlidePresence.tsx, 0.45초 가속 후 감속). 휴대폰에서는 옆 패널도 아래에서 올라온다 */
+.hm-slide-in-left { animation: hm-from-left 0.45s var(--hm-ease-in-out) both; }
+.hm-slide-out-left { animation: hm-to-left 0.45s var(--hm-ease-in-out) both; }
+.hm-slide-in-right { animation: hm-from-right 0.45s var(--hm-ease-in-out) both; }
+.hm-slide-out-right { animation: hm-to-right 0.45s var(--hm-ease-in-out) both; }
+.hm-slide-in-bottom { animation: hm-from-bottom 0.45s var(--hm-ease-in-out) both; }
+.hm-slide-out-bottom { animation: hm-to-bottom 0.45s var(--hm-ease-in-out) both; }
+@keyframes hm-from-left { from { opacity: 0; transform: translateX(calc(-100% - 2rem)); } }
+@keyframes hm-to-left { to { opacity: 0; transform: translateX(calc(-100% - 2rem)); } }
+@keyframes hm-from-right { from { opacity: 0; transform: translateX(calc(100% + 2rem)); } }
+@keyframes hm-to-right { to { opacity: 0; transform: translateX(calc(100% + 2rem)); } }
+@keyframes hm-from-bottom { from { opacity: 0; transform: translateY(calc(100% + 2rem)); } }
+@keyframes hm-to-bottom { to { opacity: 0; transform: translateY(calc(100% + 2rem)); } }
+@media (max-width: 639px) {
+  .hm-slide-in-left, .hm-slide-in-right { animation-name: hm-from-bottom; }
+  .hm-slide-out-left, .hm-slide-out-right { animation-name: hm-to-bottom; }
+}
+
+/* 선택 버튼 하이라이트가 고른 칸으로 미끄러짐(components/SegIndicator.tsx, 0.3초) */
+.hm-seg-slide { position: relative; }
+.hm-seg-slide > .hm-seg-item { position: relative; z-index: 1; }
+.hm-seg-slide > .hm-seg-item[aria-checked="true"],
+.hm-seg-slide > .hm-seg-item:has(:checked) { background: transparent; box-shadow: none; }
+.hm-seg-indicator {
+  position: absolute;
+  z-index: 0;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  transition:
+    left 0.3s var(--hm-ease-in-out),
+    top 0.3s var(--hm-ease-in-out),
+    width 0.3s var(--hm-ease-in-out),
+    height 0.3s var(--hm-ease-in-out);
+}
+.hm-seg-indicator-still { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="hm-slide-in-"] { animation: hm-fade-in 0.15s ease-out both; }
+  [class*="hm-slide-out-"] { animation: hm-fade-out 0.12s ease-in both; }
+  .hm-seg-indicator { transition: none; }
+}

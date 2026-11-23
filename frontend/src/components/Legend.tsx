@@ -1,4 +1,5 @@
 import type { MapStats } from "@/lib/api";
+import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import {
   type ColorScope,
@@ -61,7 +62,8 @@ export default function Legend({
         <p className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
         </p>
-        <div role="radiogroup" aria-label="색 기준" className="hm-seg">
+        <div role="radiogroup" aria-label="색 기준" className="hm-seg hm-seg-slide">
+          <SegIndicator watch={requested} />
           {SCOPES.map((s) => (
             <button
               key={s.value}

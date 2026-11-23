@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
+import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE } from "@/lib/budgetMap";
@@ -123,7 +124,7 @@ export default function BudgetPanel({
   const isLocal = result?.area === "local";
 
   return (
-    <div className="hm-sheet-enter relative w-full sm:w-[22.5rem]">
+    <div className="relative w-full sm:w-[22.5rem]">
       {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다 */}
       <button
         type="button"
@@ -367,7 +368,8 @@ function Segment<T extends string | number>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="hm-seg flex text-[13px]">
+    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[13px]">
+      <SegIndicator watch={value} />
       {options.map((o) => (
         <button
           key={o.key}

@@ -9,6 +9,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import BudgetPanel from "@/components/BudgetPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
+import SegIndicator from "@/components/SegIndicator";
+import SlidePresence from "@/components/SlidePresence";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
@@ -896,6 +898,25 @@ export default function KoreaMap() {
     }
   }, [mapReady, view.redevelopment]);
 
+  // 16) 정비구역 카드가 열려 있을 때 지도를 직접 움직이거나(끌기·휠·더블클릭) 구역 밖을 누르면 닫는다(사용자 요청)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !redevZone) return;
+    const onMove = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) setRedevZone(null); // 사람이 움직인 경우만(코드가 옮긴 카메라는 제외)
+    };
+    const onClick = (e: MapLayerMouseEvent) => {
+      const onZone = map.getLayer("hm-redev-fill") && map.queryRenderedFeatures(e.point, { layers: ["hm-redev-fill"] }).length > 0;
+      if (!onZone) setRedevZone(null);
+    };
+    map.on("movestart", onMove);
+    map.on("click", onClick);
+    return () => {
+      map.off("movestart", onMove);
+      map.off("click", onClick);
+    };
+  }, [mapReady, redevZone]);
+
   // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
   useEffect(() => {
     const map = mapRef.current;
@@ -1057,7 +1078,8 @@ export default function KoreaMap() {
           <h1 className="shrink-0 text-[17px] font-semibold tracking-[-0.02em]">하우스머치</h1>
           <SearchBox onSelect={onSearchSelect} />
         </div>
-        <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+          <SegIndicator watch={mode} />
           <button
             type="button"
             role="radio"
@@ -1085,8 +1107,11 @@ export default function KoreaMap() {
           </p>
         )}
       </div>
-      {mode === "budget" && (
-        <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+      <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+        <SlidePresence
+          value={mode === "budget" ? "budget" : null}
+          side="left"
+          render={() => (
           <BudgetPanel
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
@@ -1097,8 +1122,9 @@ export default function KoreaMap() {
                 : null
             }
           />
-        </div>
-      )}
+          )}
+        />
+      </div>
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
         <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
       </div>
@@ -1115,37 +1141,48 @@ export default function KoreaMap() {
           }}
         />
       </div>
-      {redevZone && view.redevelopment && (
-        <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
-          <RedevCard zone={redevZone} onClose={() => setRedevZone(null)} />
-        </div>
-      )}
+      {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
+      <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
+        <SlidePresence
+          value={view.redevelopment ? redevZone : null}
+          side="bottom"
+          render={(zone) => <RedevCard zone={zone} onClose={() => setRedevZone(null)} />}
+        />
+      </div>
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
-      {selectedComplexId != null && (
-        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
-          <ComplexPanel
-            complexId={selectedComplexId}
-            onClose={() => setSelectedComplexId(null)}
-            onOpenRegion={(code) => {
-              setSelectedComplexId(null);
-              setSelectedCode(code);
-              setSelectedName(null);
-            }}
-          />
-        </div>
-      )}
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+        <SlidePresence
+          value={selectedComplexId}
+          side="right"
+          render={(id) => (
+            <ComplexPanel
+              complexId={id}
+              onClose={() => setSelectedComplexId(null)}
+              onOpenRegion={(code) => {
+                setSelectedComplexId(null);
+                setSelectedCode(code);
+                setSelectedName(null);
+              }}
+            />
+          )}
+        />
+      </div>
       {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
-      {selectedCode && selectedComplexId == null && (
-        <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
-          <RegionPanel
-            code={selectedCode}
-            housingType={housingType}
-            onClose={() => setSelectedCode(null)}
-            regulated={regulated ? regulatedAreaFor(regulated.items, selectedCode) : null}
-            regulatedNote={regulated?.ltv_note}
-          />
-        </div>
-      )}
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+        <SlidePresence
+          value={selectedComplexId == null ? selectedCode : null}
+          side="right"
+          render={(code) => (
+            <RegionPanel
+              code={code}
+              housingType={housingType}
+              onClose={() => setSelectedCode(null)}
+              regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
+              regulatedNote={regulated?.ltv_note}
+            />
+          )}
+        />
+      </div>
     </div>
   );
 }
