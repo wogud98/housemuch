@@ -118,6 +118,12 @@ OUTLINE_TOLERANCE_DEG = 0.00005
 
 async def region_outline_geojson(session: AsyncSession, code: str) -> str | None:
     """지역 경계선(테두리만)을 GeoJSON 문자열로. 경계가 없는 지역(리 등)은 None."""
-    geom = func.ST_Boundary(func.ST_SimplifyPreserveTopology(Region.geom, OUTLINE_TOLERANCE_DEG))
+    # 고리 방향을 경위도 기준 반시계(= 화면 기준 시계)로 맞춘다: 화면이 선택 테두리를 "진행 방향 오른쪽 = 안쪽"으로
+    # 밀어 그리기 때문(지도 타일의 바깥 고리 방향과 같게)
+    geom = func.ST_Boundary(
+        func.ST_ForcePolygonCCW(
+            func.ST_SimplifyPreserveTopology(Region.geom, OUTLINE_TOLERANCE_DEG)
+        )
+    )
     stmt = select(func.ST_AsGeoJSON(geom, 6)).where(Region.code == code, Region.geom.is_not(None))
     return await session.scalar(stmt)

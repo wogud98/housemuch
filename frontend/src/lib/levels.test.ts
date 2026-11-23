@@ -27,6 +27,6 @@ describe("clampZoomToLevel", () => {
     expect(levelForZoom(clampZoomToLevel("dong", 9.2))).toBe("dong");
     expect(levelForZoom(clampZoomToLevel("sido", 8.5))).toBe("sido");
     expect(levelForZoom(clampZoomToLevel("sigungu", 11))).toBe("sigungu");
-    expect(clampZoomToLevel("dong", 18)).toBe(15);
+    expect(clampZoomToLevel("dong", 18)).toBe(13.4); // 시세 색이 가장 진하고 3D 전인 단계에서 멈춘다
   });
 });

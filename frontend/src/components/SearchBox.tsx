@@ -68,7 +68,7 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
   const showList = open && compact.length >= MIN_LENGTH;
 
   return (
-    <div className="relative w-full max-w-sm">
+    <div className="relative min-w-0 flex-1">
       <label htmlFor={`${listId}-input`} className="sr-only">
         동네 또는 단지 검색
       </label>
@@ -91,17 +91,17 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} // 목록 클릭이 먼저 처리되게 잠깐 기다린다
         onKeyDown={onKeyDown}
-        className="w-full rounded-lg bg-white/97 px-3 py-2 text-sm text-neutral-900 shadow-md ring-1 ring-black/5 placeholder:text-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+        className="h-[34px] w-full rounded-[10px] bg-[rgba(118,118,128,0.12)] px-3 text-[15px] text-[#1d1d1f] placeholder:text-[#8e8e93] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
       />
       {showList && (
         <ul
           id={listId}
           role="listbox"
           aria-label="검색 결과"
-          className="absolute inset-x-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-lg bg-white py-1 text-sm text-neutral-900 shadow-lg ring-1 ring-black/5"
+          className="hm-sheet absolute inset-x-0 top-full z-10 mt-2 max-h-80 overflow-y-auto py-1 text-sm text-[#1d1d1f]"
         >
-          {searching && <li className="px-3 py-2 text-neutral-500">찾는 중…</li>}
-          {!searching && items.length === 0 && <li className="px-3 py-2 text-neutral-500">결과가 없습니다</li>}
+          {searching && <li className="px-3 py-2 text-[#6e6e73]">찾는 중…</li>}
+          {!searching && items.length === 0 && <li className="px-3 py-2 text-[#6e6e73]">결과가 없습니다</li>}
           {items.map((item, i) => (
             <li
               key={`${item.kind}-${item.code}-${item.name}-${i}`}
@@ -111,13 +111,13 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
               onMouseDown={(e) => e.preventDefault()} // 입력창 blur보다 먼저 선택되게
               onClick={() => choose(item)}
               onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer px-3 py-1.5 ${i === active ? "bg-neutral-100" : ""}`}
+              className={`cursor-pointer px-3 py-1.5 ${i === active ? "bg-[rgba(10,132,255,0.10)]" : ""}`}
             >
               <span className="block truncate">
                 {item.name}
-                {item.kind === "complex" && <span className="ml-1.5 text-xs text-orange-700">단지</span>}
+                {item.kind === "complex" && <span className="ml-1.5 text-xs text-[#0066cc]">단지</span>}
               </span>
-              <span className="block truncate text-xs text-neutral-500">{item.subtitle}</span>
+              <span className="block truncate text-xs text-[#6e6e73]">{item.subtitle}</span>
             </li>
           ))}
         </ul>

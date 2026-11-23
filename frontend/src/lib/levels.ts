@@ -32,6 +32,7 @@ export const LEVEL_LABEL: Record<RegionLevel, string> = {
  */
 export function clampZoomToLevel(level: RegionLevel, zoom: number): number {
   const { min, max } = LEVEL_ZOOM[level];
-  const upper = level === "dong" ? 15 : max - 0.01; // 동은 너무 가까이 가지 않게 15에서 멈춘다
+  // 동은 13.4에서 멈춘다: 시세 색이 가장 진하고 3D(14~) 전이라, 검색으로 이동한 뒤 색이 옅어 "안 보이던" 문제를 막는다(2026-11-23)
+  const upper = level === "dong" ? 13.4 : max - 0.01;
   return Math.min(Math.max(zoom, min + 0.01), upper);
 }

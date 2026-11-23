@@ -11,7 +11,11 @@ import {
   SELECTION_TRACE_MS,
   SELECTION_WIDTH,
   selectionFrame,
+  selectionOffset,
   selectionWidth,
+  SUBWAY_WIDTH_STOPS,
+  subwayCasingWidth,
+  subwayWidth,
   STATION_FILTER,
   traceGradient,
 } from "./mapStyle";
@@ -39,9 +43,10 @@ describe("pitchForZoom (3D 하이브리드)", () => {
 
 describe("fillOpacity / isOverlayLayer", () => {
   it("슬라이더 값을 확대 단계별 기본 투명도에 곱한다", () => {
-    expect(fillOpacity(1)).toEqual(["interpolate", ["linear"], ["zoom"], 13, 0.72, 15, 0.35]);
-    expect(fillOpacity(0.5)).toEqual(["interpolate", ["linear"], ["zoom"], 13, 0.36, 15, 0.18]);
-    expect(fillOpacity(0)).toEqual(["interpolate", ["linear"], ["zoom"], 13, 0, 15, 0]);
+    // 동네 단위는 거의 불투명(배경 무늬가 얼룩처럼 비치지 않게), 15단계부터 옅게
+    expect(fillOpacity(1)).toEqual(["interpolate", ["linear"], ["zoom"], 13.5, 0.88, 15.5, 0.55]);
+    expect(fillOpacity(0.5)).toEqual(["interpolate", ["linear"], ["zoom"], 13.5, 0.44, 15.5, 0.28]);
+    expect(fillOpacity(0)).toEqual(["interpolate", ["linear"], ["zoom"], 13.5, 0, 15.5, 0]);
     expect(fillOpacity(7)).toEqual(fillOpacity(1)); // 범위를 넘으면 잘라 낸다
   });
 
@@ -107,21 +112,30 @@ describe("selectionFrame trace 모드 (경계를 따라 그려짐)", () => {
   });
 
   it("그라데이션: 그려진 비율까지만 파랗다", () => {
-    expect(traceGradient(0.4)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 0.4, "#0a84ff", 0.401, "rgba(10,132,255,0)"]);
+    expect(traceGradient(0.4)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 0.4, "#0a84ff", 0.401, "rgba(255,255,255,0)"]);
+    expect(traceGradient(1, "#ff9500")).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#ff9500", 1, "#ff9500"]);
     expect(traceGradient(1)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 1, "#0a84ff"]);
   });
 });
 
-describe("selectionWidth (노선과 겹쳐도 파란 선이 보이게)", () => {
-  it("확대 단계마다 지하철 노선보다 굵다", () => {
-    const subway: Record<number, number> = { 8: 1.2, 12: 2.5, 16: 5 }; // KoreaMap의 노선 굵기
-    const expr = selectionWidth(1) as [string, unknown, unknown, ...number[]];
-    const stops = expr.slice(3) as number[];
-    for (let i = 0; i < stops.length; i += 2) expect(stops[i + 1]).toBeGreaterThan(subway[stops[i]] + 1);
+describe("선택 테두리 위치 (노선과 겹쳐도 두 색이 다 보이게)", () => {
+  it("테두리를 노선 흰 테두리 바깥까지 안쪽으로 민다: 노선과 겹치지 않는다", () => {
+    const off = (selectionOffset() as unknown[]).slice(3) as number[];
+    const width = (selectionWidth(1) as unknown[]).slice(3) as number[];
+    SUBWAY_WIDTH_STOPS.forEach(([z, subway], i) => {
+      expect(off[i * 2]).toBe(z);
+      // 테두리 안쪽 끝(offset - 굵기/2)이 노선 흰 테두리 바깥(노선/2 + 1)보다 바깥에 있으면 겹친다
+      expect(off[i * 2 + 1] - width[i * 2 + 1] / 2).toBeGreaterThanOrEqual(subway / 2 + 1);
+    });
   });
 
   it("나타나는 중에는 비율만큼 가늘다", () => {
     expect(selectionWidth(0)).toEqual(["interpolate", ["linear"], ["zoom"], 8, 0, 12, 0, 16, 0]);
-    expect(selectionWidth(0.5)).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.6, 12, 2.25, 16, 3.5]);
+    expect(selectionWidth(0.5)).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.25, 12, 1.5, 16, 2]);
+  });
+
+  it("노선 굵기 식은 기준값 그대로, 흰 테두리는 2px 더 굵다", () => {
+    expect(subwayWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5]);
+    expect(subwayCasingWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7]);
   });
 });

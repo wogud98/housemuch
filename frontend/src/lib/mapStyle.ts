@@ -32,7 +32,9 @@ export const isOverlayLayer = (id: string) => id.startsWith(OVERLAY_PREFIX);
  */
 export function fillOpacity(strength: number): unknown[] {
   const k = Math.min(Math.max(strength, 0), 1);
-  return ["interpolate", ["linear"], ["zoom"], 13, round2(0.72 * k), 15, round2(0.35 * k)];
+  // 동네 단위(13.5단계 이하)는 거의 불투명하게: 반투명이면 배경 지도의 공원·건물 무늬가 얼룩처럼 비쳐
+  // "곰팡이처럼" 보였다(사용자 지적, 2026-11-23). 3D 단계에서도 색이 사라지지 않게 15.5단계에서 55%까지만 옅게.
+  return ["interpolate", ["linear"], ["zoom"], 13.5, round2(0.88 * k), 15.5, round2(0.55 * k)];
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -87,9 +89,14 @@ export const ISLAND_LABELS = {
 
 /** 선택한 지역 테두리: 애플 시스템 블루. 선 + 바깥쪽 은은한 빛 두 겹. */
 export const SELECTION_COLOR = "#0a84ff";
+/** 지도 색이 파랑 계열(코발트)이면 파란 테두리가 묻혀서 애플 오렌지로 바꾼다. */
+export const SELECTION_COLOR_ON_BLUE = "#ff9500";
+export function selectionColorFor(rampKey: string): string {
+  return rampKey === "cobalt" ? SELECTION_COLOR_ON_BLUE : SELECTION_COLOR;
+}
 export const SELECTION_WIDTH = 3;
 /** 글래스 효과: 선택한 지역 안쪽을 반투명 흰 막으로 살짝 밝힌다(서리 낀 유리처럼). 빛 세기에 비례해 나타난다. */
-export const SELECTION_FROST = "rgba(255,255,255,0.22)";
+export const SELECTION_FROST = "rgba(255,255,255,0.1)"; // 얇게: 진하면 선택한 동의 시세 색을 덮었다
 
 /**
  * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 경계를 따라 그려짐 0.8초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
@@ -139,21 +146,53 @@ export function selectionFrame(t: number, mode: "trace" | "appear" = "appear"): 
 }
 
 /** 그려진 비율 p만큼만 파랗게 칠하는 선 그라데이션(line-progress 기준). */
-export function traceGradient(p: number): unknown[] {
-  const on = SELECTION_COLOR;
-  const off = "rgba(10,132,255,0)";
+export function traceGradient(p: number, color: string = SELECTION_COLOR): unknown[] {
+  const on = color;
+  const off = "rgba(255,255,255,0)";
   if (p >= 1) return ["interpolate", ["linear"], ["line-progress"], 0, on, 1, on];
   if (p <= 0) return ["interpolate", ["linear"], ["line-progress"], 0, off, 1, off];
   return ["interpolate", ["linear"], ["line-progress"], 0, on, p, on, Math.min(p + 0.001, 1), off];
 }
 
-/**
- * 선택 테두리 굵기(확대 단계별). 지하철 노선(8단계 1.2 → 12단계 2.5 → 16단계 5px)보다 늘 조금 굵게 해서,
- * 노선과 겹치는 곳에서도 노선 바깥으로 파란 선이 보이게 한다(사용자 요청, 2026-11-23). k = 0~1(나타나는 중 비율).
- */
+/** 지하철 노선 굵기(확대 단계 → px). 흰 테두리는 양쪽 1px씩 더 굵다. KoreaMap 노선 레이어와 선택 테두리 위치 계산이 같이 쓴다. */
+export const SUBWAY_WIDTH_STOPS = [
+  [8, 1.2],
+  [12, 2.5],
+  [16, 5],
+] as const;
+const zoomStops = (f: (w: number) => number): unknown[] => [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  ...SUBWAY_WIDTH_STOPS.flatMap(([z, w]) => [z, round2(f(w))]),
+];
+export const subwayWidth = () => zoomStops((w) => w);
+export const subwayCasingWidth = () => zoomStops((w) => w + 2);
+
+/** 선택 테두리 굵기(확대 단계 → px). k = 0~1(나타나는 중 비율). */
+const SELECTION_WIDTH_STOPS = [
+  [8, 2.5],
+  [12, 3],
+  [16, 4],
+] as const;
 export function selectionWidth(k: number): unknown[] {
   const c = Math.min(Math.max(k, 0), 1);
-  return ["interpolate", ["linear"], ["zoom"], 8, round2(3.2 * c), 12, round2(4.5 * c), 16, round2(7 * c)];
+  return ["interpolate", ["linear"], ["zoom"], ...SELECTION_WIDTH_STOPS.flatMap(([z, w]) => [z, round2(w * c)])];
+}
+
+/**
+ * 선택 테두리를 경계선 안쪽으로 미는 거리(px): 노선 흰 테두리 절반 + 테두리 절반.
+ * 노선이 경계 위를 지나도 파란 선이 그 바로 안쪽에 나란히 붙어 노선 색과 테두리 색이 둘 다 보인다(사용자 요청, 2026-11-23).
+ * 안쪽 = 선 진행 방향의 오른쪽(양수 offset): 타일의 바깥 고리는 화면 기준 시계 방향이고,
+ * 경계선 API도 같은 방향으로 맞춰 보낸다(backend ST_ForcePolygonCCW: 경위도 기준 반시계 = 화면 기준 시계).
+ */
+export function selectionOffset(): unknown[] {
+  return [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    ...SELECTION_WIDTH_STOPS.flatMap(([z, w], i) => [z, round2((SUBWAY_WIDTH_STOPS[i][1] + 2) / 2 + w / 2)]),
+  ];
 }
 
 /**
@@ -170,4 +209,4 @@ export const WATER_LINE_LAYERS = ["waterway_river", "waterway_other", "waterway_
 export const WATER_LABEL_LAYERS = ["water_name_point_label", "water_name_line_label", "waterway_line_label"] as const;
 
 /** 지역 경계선: 불투명 흰색으로 또렷하게(전에는 0.4px·80%라 흐릿하다는 지적, 2026-11-23). */
-export const BOUNDARY_WIDTH = { sido: 1.5, sigungu: 1.5, dong: 1 } as const;
+export const BOUNDARY_WIDTH = { sido: 1.6, sigungu: 1.6, dong: 1.2 } as const;

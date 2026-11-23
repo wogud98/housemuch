@@ -64,6 +64,10 @@ import {
   WATER_LINE_LAYERS,
   WATER_LABEL_LAYERS,
   BOUNDARY_WIDTH,
+  selectionColorFor,
+  selectionOffset,
+  subwayCasingWidth as subwayCasingWidthExpr,
+  subwayWidth as subwayWidthExpr,
   selectionFrame,
   traceGradient,
   STATION_FILTER,
@@ -119,10 +123,11 @@ export default function KoreaMap() {
   const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP });
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
+  const selColor = selectionColorFor(view.ramp);
+  const selColorRef = useRef(selColor);
   useEffect(() => {
     rampRef.current = ramp;
   }, [ramp]);
-  useEffect(() => saveRampKey(view.ramp), [view.ramp]);
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
 
@@ -221,7 +226,13 @@ export default function KoreaMap() {
             id: `hm-selected-glow-${lv}`,
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
-            paint: { "line-color": SELECTION_COLOR, "line-width": 10, "line-blur": 6, "line-opacity": 0 },
+            paint: {
+              "line-color": SELECTION_COLOR,
+              "line-width": 10,
+              "line-blur": 6,
+              "line-opacity": 0,
+              "line-offset": selectionOffset() as never,
+            },
           },
           firstLabel,
         );
@@ -231,7 +242,11 @@ export default function KoreaMap() {
             id: `hm-selected-${lv}`,
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
-            paint: { "line-color": SELECTION_COLOR, "line-width": selectionWidth(1) as never },
+            paint: {
+              "line-color": SELECTION_COLOR,
+              "line-width": selectionWidth(1) as never,
+              "line-offset": selectionOffset() as never,
+            },
           },
           firstLabel,
         );
@@ -310,7 +325,11 @@ export default function KoreaMap() {
         type: "line",
         source: "selection-outline",
         layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
-        paint: { "line-width": selectionWidth(1) as never, "line-gradient": traceGradient(0) as never },
+        paint: {
+          "line-width": selectionWidth(1) as never,
+          "line-gradient": traceGradient(0) as never,
+          "line-offset": selectionOffset() as never,
+        },
       });
       // 섬 이름(독도): 배경 지도에는 축소 화면에서 이름이 없어 직접 붙인다
       map.addSource("islands", { type: "geojson", data: ISLAND_LABELS });
@@ -333,9 +352,9 @@ export default function KoreaMap() {
         url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
         attribution: "© OpenStreetMap 노선",
       });
-      const subwayWidth = ["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5];
+      const subwayWidth = subwayWidthExpr();
       // 테두리는 노선보다 양쪽 1px씩 굵게(zoom 식은 interpolate 맨 바깥에만 쓸 수 있어 따로 정의)
-      const subwayCasingWidth = ["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7];
+      const subwayCasingWidth = subwayCasingWidthExpr();
       map.addLayer(
         {
           id: "hm-subway-casing",
@@ -402,11 +421,12 @@ export default function KoreaMap() {
         map.setPaintProperty(id, "text-halo-color", SEA_LABEL_HALO);
       }
       // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
+      // 선택 테두리는 지하철 노선 위에(노선에 가려진다는 지적, 2026-11-23). 역 점·이름만 그 위에 둔다
       for (const lv of LEVELS) {
-        map.moveLayer(`hm-selected-glow-${lv}`, "hm-subway");
-        map.moveLayer(`hm-selected-${lv}`, "hm-subway");
+        map.moveLayer(`hm-selected-glow-${lv}`, "hm-station-dots");
+        map.moveLayer(`hm-selected-${lv}`, "hm-station-dots");
       }
-      map.moveLayer("hm-selection-trace", "hm-subway");
+      map.moveLayer("hm-selection-trace", "hm-station-dots");
       map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id;
         if (id != null) setSelectedComplexId(Number(id));
@@ -420,6 +440,20 @@ export default function KoreaMap() {
     });
 
     const onZoom = () => setLevel(levelForZoom(map.getZoom()));
+    // 오른쪽 버튼을 제자리에서 눌렀다 떼면 선택 해제(끌면 3D 회전이므로 4px 넘게 움직였으면 무시)
+    let rightDown: { x: number; y: number } | null = null;
+    map.on("mousedown", (e) => {
+      if (e.originalEvent.button === 2) rightDown = { x: e.point.x, y: e.point.y };
+    });
+    map.on("mouseup", (e) => {
+      if (e.originalEvent.button !== 2 || !rightDown) return;
+      const moved = Math.hypot(e.point.x - rightDown.x, e.point.y - rightDown.y);
+      rightDown = null;
+      if (moved <= 4) {
+        setSelectedCode(null);
+        setSelectedComplexId(null);
+      }
+    });
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
       if (e.id === "no-data-stripe" && !map.hasImage("no-data-stripe")) {
@@ -568,6 +602,17 @@ export default function KoreaMap() {
     };
   }, [mapReady, facilityKinds]);
 
+  // 9) 선택 테두리 색: 지도 색이 파랑 계열이면 오렌지로(묻히지 않게)
+  useEffect(() => {
+    selColorRef.current = selColor;
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const lv of LEVELS) {
+      map.setPaintProperty(`hm-selected-${lv}`, "line-color", selColor);
+      map.setPaintProperty(`hm-selected-glow-${lv}`, "line-color", selColor);
+    }
+  }, [mapReady, selColor]);
+
   // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {
     const map = mapRef.current;
@@ -598,7 +643,7 @@ export default function KoreaMap() {
         map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
       }
       map.setLayoutProperty("hm-selection-trace", "visibility", f.trace === null ? "none" : "visible");
-      if (f.trace !== null) map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace) as never);
+      if (f.trace !== null) map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace, selColorRef.current) as never);
     };
     if (!selectedCode) {
       paint(selectionFrame(Number.POSITIVE_INFINITY));
@@ -668,8 +713,27 @@ export default function KoreaMap() {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-4 pt-16 [&>*]:pointer-events-auto">
-        <SearchBox onSelect={onSearchSelect} />
+      {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
+        <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
+          <h1 className="shrink-0 text-[17px] font-semibold tracking-[-0.02em]">하우스머치</h1>
+          <SearchBox onSelect={onSearchSelect} />
+        </div>
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+          <button type="button" role="radio" aria-checked="true" className="hm-seg-item px-4 py-2">
+            시세
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked="false"
+            aria-disabled="true"
+            title="내 예산으로 살 수 있는 곳 보기 — 곧 추가됩니다"
+            className="hm-seg-item px-4 py-2"
+          >
+            살 수 있는 곳
+          </button>
+        </div>
         <TypeSwitch value={housingType} onChange={setHousingType} />
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
@@ -683,7 +747,14 @@ export default function KoreaMap() {
       <div
         className={`pointer-events-none absolute bottom-8 right-4 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:block sm:right-[26rem]" : ""}`}
       >
-        <MapControls value={view} onChange={setView} />
+        <MapControls
+          value={view}
+          onChange={(next) => {
+            // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
+            if (next.ramp !== view.ramp) saveRampKey(next.ramp);
+            setView(next);
+          }}
+        />
       </div>
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
       {selectedComplexId != null && (

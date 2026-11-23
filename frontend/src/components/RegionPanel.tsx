@@ -45,74 +45,78 @@ export default function RegionPanel({
   return (
     <section
       aria-label="지역 상세"
-      className="flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-xl bg-white/97 text-neutral-900 shadow-lg ring-1 ring-black/5 sm:max-h-[calc(100dvh-6rem)] sm:w-96"
+      className="hm-sheet hm-sheet-enter flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-6.5rem)] sm:w-[23.75rem]"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-neutral-100 px-4 pb-3 pt-4">
+      <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">{detail?.name ?? "불러오는 중"}</h2>
-          {detail && <p className="truncate text-xs text-neutral-500">{detail.full_name}</p>}
+          <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
+          {detail && <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">{detail.full_name}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
           aria-label="닫기"
         >
-          ✕
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </header>
 
-      <div className="flex flex-col gap-4 overflow-y-auto px-4 py-3">
+      <div className="flex flex-col gap-3.5 overflow-y-auto px-4 pb-4">
         {error && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-[#c4251b]">
             {error}
           </p>
         )}
-        {!detail && !error && <p className="text-sm text-neutral-500">시세를 불러오는 중입니다…</p>}
+        {!detail && !error && <p className="text-sm text-[#6e6e73]">시세를 불러오는 중입니다…</p>}
 
         {detail && (
           <>
             {detail.latest?.value != null ? (
-              <div>
-                <p className="text-xs text-neutral-500">
+              <div className="hm-group px-4 py-3.5">
+                <p className="text-[13px] text-[#6e6e73]">
                   {perM2 ? "평당 중위가" : "거래가 중위값"} · {monthLabel(detail.latest.base_ym, true)} 기준 최근{" "}
                   {detail.latest.period_months}개월 {detail.latest.n.toLocaleString("ko-KR")}건
                 </p>
-                <p className="text-2xl font-semibold tabular-nums">{show(detail.latest.value)}</p>
+                <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{show(detail.latest.value)}</p>
                 {detail.min_price_krw != null && detail.max_price_krw != null && (
-                  <p className="text-xs tabular-nums text-neutral-600">
+                  <p className="text-xs tabular-nums text-[#3a3a3c]">
                     거래가 {formatKrw(detail.min_price_krw)} ~ {formatKrw(detail.max_price_krw)}
                   </p>
                 )}
                 {detail.high_dispersion && (
-                  <p className="mt-1 text-xs text-orange-700">
+                  <p className="mt-1 text-xs text-[#8a4b00]">
                     이 지역은 거래 가격 차이가 큽니다. 대표값만으로 판단하지 마세요.
                   </p>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-neutral-600">거래가 적어 대표 시세를 계산하지 않았습니다.</p>
+              <p className="text-sm text-[#3a3a3c]">거래가 적어 대표 시세를 계산하지 않았습니다.</p>
             )}
 
             {detail.trend.length > 1 && (
-              <TrendChart
-                title={`월별 ${perM2 ? "평당 중위가" : "거래가 중위값"}`}
-                points={detail.trend.map((p, i) => ({ label: monthLabel(p.base_ym, i === 0), value: p.value }))}
-                format={show}
-              />
+              <div className="hm-group px-4 py-3">
+                <TrendChart
+                  title={`월별 ${perM2 ? "평당 중위가" : "거래가 중위값"}`}
+                  points={detail.trend.map((p, i) => ({ label: monthLabel(p.base_ym, i === 0), value: p.value }))}
+                  format={show}
+                />
+              </div>
             )}
 
-            <div>
-              <h3 className="text-xs font-medium text-neutral-700">최근 거래</h3>
+            <div className="hm-group overflow-hidden">
+              <h3 className="px-4 pb-1 pt-3 text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
               {detail.recent_trades.length === 0 ? (
-                <p className="mt-1 text-xs text-neutral-500">최근 거래가 없습니다.</p>
+                <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">최근 거래가 없습니다.</p>
               ) : (
-                <ul className="mt-1 divide-y divide-neutral-100 text-xs">
+                <ul className="divide-y divide-[#e5e5ea] text-[14px]">
                   {detail.recent_trades.map((t, i) => (
-                    <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 py-1.5">
+                    <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
                       <span className="min-w-0">
                         <span className="block truncate">{t.complex_name ?? t.dong_name}</span>
-                        <span className="text-neutral-500 tabular-nums">
+                        <span className="text-[12px] text-[#6e6e73] tabular-nums">
                           {t.deal_date.slice(5).replace("-", ".")}
                           {t.area_m2 != null && ` · ${Math.round(t.area_m2)}㎡`}
                           {t.floor != null && ` · ${t.floor}층`}
@@ -125,7 +129,7 @@ export default function RegionPanel({
                 </ul>
               )}
             </div>
-            <p className="text-[11px] text-neutral-500">해제된 거래는 뺐습니다 · {detail.source}</p>
+            <p className="text-[11px] text-[#6e6e73]">해제된 거래는 뺐습니다 · {detail.source}</p>
           </>
         )}
       </div>
