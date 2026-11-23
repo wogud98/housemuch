@@ -164,3 +164,19 @@ async def region_outline(session: AsyncSession, code: str) -> dict[str, Any] | N
         return dict(row[0])
     live = await session.scalar(select(_outline_object()).where(Region.code == code))
     return dict(live) if live else None
+
+
+async def union_outline_geojson(
+    session: AsyncSession, codes: Sequence[str], tolerance_m: float
+) -> str | None:
+    """여러 지역을 합친 바깥 경계(GeoJSON 선). 서로 맞닿은 지역 사이 선은 없어진다(대출 규제지역 표기용)."""
+    if not codes:
+        return None
+    # 맞닿은 시군구 사이 미세한 틈이 구멍·조각선(739개, 126KB)으로 남아, 선택 테두리와 같은 정리 함수(hm_outline)로
+    # 틈을 메우고 바깥 고리만 남긴다(먼저 단순화 20m → 닫기 100m → 다시 단순화). 결과: 선 하나, 약 25KB
+    line = func.hm_outline(func.ST_Union(Region.geom), 20, 100, tolerance_m)
+    stmt = select(func.ST_AsGeoJSON(line, 5)).where(
+        Region.code.in_(list(codes)), Region.geom.is_not(None)
+    )
+    result = await session.scalar(stmt)
+    return str(result) if result else None

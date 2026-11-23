@@ -11,7 +11,8 @@ import { MOTION } from "@/lib/motion";
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
-  ramp: RampKey; // 시세 색 체계(앰버·코발트·그라파이트·색각 친화)
+  ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
+  regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
 }
 
 /**
@@ -165,6 +166,20 @@ export default function MapControls({
               })}
             </div>
           </div>
+
+          <label className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-[12px] font-semibold">
+              <span aria-hidden="true" className="inline-block h-0 w-5 border-t-2 border-dashed border-[#5856d6]" />
+              대출 규제지역
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={value.regulated}
+              onChange={(e) => set({ regulated: e.target.checked })}
+              className="h-[22px] w-[38px] cursor-pointer appearance-none rounded-full bg-[#e9e9eb] transition-colors before:block before:size-[18px] before:translate-x-[2px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-[#34c759] checked:before:translate-x-[18px]"
+            />
+          </label>
 
           <label className="flex flex-col gap-1">
             <span className="flex justify-between">

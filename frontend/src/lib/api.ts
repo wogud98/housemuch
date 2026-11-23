@@ -283,3 +283,31 @@ export async function estimateLoan(req: LoanEstimateRequest, init?: RequestInit)
   if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
   return (await res.json()) as LoanEstimate;
 }
+
+/** 대출 규제지역(조정대상·투기과열 등) 목록과 합친 바깥 경계. 계산기와 같은 규칙 파일에서 온다. */
+export interface RegulatedArea {
+  prefix: string; // 법정동 코드 앞자리(2 = 시도 전역, 5 = 시군구)
+  name: string;
+  since: string;
+  designations: string[];
+  source: { title: string; url: string };
+}
+
+export interface RegulatedAreas {
+  as_of: string;
+  rules_version: string;
+  items: RegulatedArea[];
+  ltv_note: string;
+  outline: { type: string; coordinates: unknown } | null;
+}
+
+export async function fetchRegulatedAreas(init?: RequestInit): Promise<RegulatedAreas> {
+  const res = await fetch(`${getApiBaseUrl()}/loan/regulated-areas`, init);
+  if (!res.ok) throw new ApiError(res.status, `규제지역을 불러오지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as RegulatedAreas;
+}
+
+/** 이 지역(법정동 코드)이 속한 규제지역. 없으면 null */
+export function regulatedAreaFor(areas: readonly RegulatedArea[], code: string): RegulatedArea | null {
+  return areas.find((a) => code.startsWith(a.prefix)) ?? null;
+}

@@ -1,17 +1,31 @@
 """대출 한도 계산: 규칙 파일(knowledge/loan/rules.json)을 읽어 domain/loan_calc에 넘긴다."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.domain.loan_calc import LoanInput, RuleError, calculate
-from app.schemas.loan import LoanEstimateRequest, LoanEstimateResponse, SourceItem
+from app.repositories import regions as region_repo
+from app.schemas.loan import (
+    LoanEstimateRequest,
+    LoanEstimateResponse,
+    RegulatedArea,
+    RegulatedAreasResponse,
+    SourceItem,
+)
 
 KST = timezone(timedelta(hours=9), name="KST")
 
-__all__ = ["RuleError", "estimate", "load_rules"]
+__all__ = ["RuleError", "estimate", "load_rules", "regulated_areas"]
+
+# 바깥선 단순화(m). 시군구를 합친 바깥선이라 20m면 충분히 정확하다
+_OUTLINE_TOL_M = 20.0
+# (규칙 버전, 날짜) → 응답. 규칙이나 날짜가 바뀔 때만 다시 계산한다(합치는 계산이 1초 안팎)
+_regulated_cache: dict[tuple[str, str], RegulatedAreasResponse] = {}
 
 
 @cache
@@ -69,3 +83,51 @@ def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
         notes=r.notes,
         sources=[SourceItem(title=s.title, url=s.url) for s in r.sources],
     )
+
+
+def _region_code(prefix: str) -> str:
+    """코드 앞자리 → 그 지역 행 코드(시도 2자리, 시군구 5자리)."""
+    return prefix.ljust(10, "0")
+
+
+async def regulated_areas(session: AsyncSession) -> RegulatedAreasResponse:
+    rules = load_rules()
+    on = datetime.now(KST).date()
+    key = (str(rules["version"]), on.isoformat())
+    if key in _regulated_cache:
+        return _regulated_cache[key]
+    sources = rules["sources"]
+    active = [
+        r
+        for r in rules["areas"]["regulated"]
+        if date_from(r["from"]) <= on and (r.get("to") is None or on <= date_from(r["to"]))
+    ]
+    ltv = next(x for x in rules["ltv"] if x["area"] == "regulated" and x["buyer"] == "no_home")
+    caps = next(c for c in rules["loan_caps"] if "regulated" in c["areas"])["brackets"]
+    cap_text = "·".join(f"{b['cap'] // 100_000_000}억" for b in caps)
+    geo = await region_repo.union_outline_geojson(
+        session, [_region_code(r["prefix"]) for r in active], _OUTLINE_TOL_M
+    )
+    resp = RegulatedAreasResponse(
+        as_of=on.isoformat(),
+        rules_version=str(rules["version"]),
+        items=[
+            RegulatedArea(
+                prefix=r["prefix"],
+                name=r["name"],
+                since=r["from"],
+                designations=list(r.get("designations", [])),
+                source=SourceItem(**sources[r["source"]]),
+            )
+            for r in active
+        ],
+        ltv_note=f"무주택 LTV {round(ltv['rate'] * 100)}%, 대출 총액 한도 {cap_text}(집값 구간별)",
+        outline=json.loads(geo) if geo else None,
+    )
+    _regulated_cache.clear()
+    _regulated_cache[key] = resp
+    return resp
+
+
+def date_from(s: str) -> date:
+    return date.fromisoformat(s)

@@ -46,6 +46,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
 | `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
 | `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
+| `GET /loan/regulated-areas` | 대출 규제지역 목록(지정 종류·지정일·출처)과 합친 바깥 경계(GeoJSON 선, 약 31KB). 계산기와 같은 규칙 파일, 하루 단위로 서버 메모리에 저장. 캐시 1시간 — 구현됨 | 불필요 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 30건) — 구현됨 | 불필요 |

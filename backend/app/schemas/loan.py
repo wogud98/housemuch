@@ -1,6 +1,6 @@
 """대출 한도 계산 요청·응답 형식. 입력한 소득·자산은 저장하지 않는다(AGENTS.md)."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -52,3 +52,25 @@ class LoanEstimateResponse(BaseModel):
     as_of: str = Field(description="규정 기준일(계산한 날, 한국 시간)")
     notes: list[str]
     sources: list[SourceItem]
+
+
+class RegulatedArea(BaseModel):
+    prefix: str = Field(description="법정동 코드 앞자리(2자리 = 시도 전역, 5자리 = 시군구)")
+    name: str
+    since: str = Field(description="지정일(YYYY-MM-DD)")
+    designations: list[str] = Field(
+        description="예: 조정대상지역, 투기과열지구, 토지거래허가구역(~2026-12-31)"
+    )
+    source: SourceItem
+
+
+class RegulatedAreasResponse(BaseModel):
+    """GET /loan/regulated-areas: 오늘 기준 대출 규제지역 목록과 합친 바깥 경계."""
+
+    as_of: str
+    rules_version: str
+    items: list[RegulatedArea]
+    ltv_note: str = Field(description="규제지역 대출 규제 요약(무주택 기준)")
+    outline: dict[str, Any] | None = Field(
+        description="모든 규제지역을 합친 바깥 경계(GeoJSON 선, WGS84)"
+    )
