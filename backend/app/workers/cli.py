@@ -11,6 +11,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli geocode-complexes --limit 1000
   uv run python -m app.workers.cli import-facilities --source school_std
   uv run python -m app.workers.cli build-outlines
+  uv run python -m app.workers.cli index-knowledge
   uv run python -m app.workers.cli export-redevelopment --shp <UPIS_C_UQ120.shp> --out ../build/redevelopment.geojsonl
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
@@ -25,6 +26,7 @@ from pathlib import Path
 
 import httpx
 
+from app.ai.provider import embed_documents
 from app.clients.datago import DatagoClient
 from app.clients.vworld import VworldClient
 from app.core.config import get_settings
@@ -38,6 +40,7 @@ from app.services.facilities_import import SOURCES as FACILITY_SOURCES
 from app.services.facilities_import import import_source
 from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
+from app.services.knowledge_index import index_knowledge, knowledge_root
 from app.services.price_stats import recompute_price_stats
 from app.services.redevelopment_export import export_redevelopment
 from app.services.refresh import refresh_recent
@@ -97,6 +100,11 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
+        elif args.command == "index-knowledge":
+            ki = await index_knowledge(session, knowledge_root(), embed_documents)
+            print(
+                f"지식 색인: 문서 {ki.docs}, 조각 {ki.chunks}, 새로 임베딩 {ki.embedded}, 지움 {ki.deleted}"
+            )
         elif args.command == "export-redevelopment":
             n = await export_redevelopment(session, Path(args.shp), Path(args.out))
             print(f"정비구역 {n}곳 저장 → {args.out}")
@@ -152,6 +160,10 @@ def main() -> None:
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
     )
     lb.add_argument("--path", required=True)
+    sub.add_parser(
+        "index-knowledge",
+        help="knowledge/ 지식 번들을 조각내 임베딩해 knowledge_chunks에 저장(바뀐 것만)",
+    )
     rd = sub.add_parser(
         "export-redevelopment", help="서울 정비구역 SHP(서울플랜+ UQ120) → GeoJSON 줄 파일"
     )
