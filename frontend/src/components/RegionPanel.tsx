@@ -129,7 +129,7 @@ export default function RegionPanel({
                 </ul>
               )}
             </div>
-            <p className="text-[11px] text-[#6e6e73]">해제된 거래는 뺐습니다 · {detail.source}</p>
+            <p className="text-[11px] text-[#6e6e73]">계약이 취소된 거래는 시세에서 뺐습니다 · 출처: {detail.source}</p>
           </>
         )}
       </div>
