@@ -6,6 +6,7 @@ import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
 import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
+import { MOTION } from "@/lib/motion";
 
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
@@ -28,8 +29,14 @@ export default function MapControls({
   onChange: (v: MapView) => void;
 }) {
   const [open, setOpen] = useState(false);
-  // 접을 때 바로 지우지 않고 가속 퇴장 애니메이션(0.22초)이 끝난 뒤 지운다
+  // 접을 때 바로 지우지 않고 가속 퇴장 애니메이션(0.22초) 뒤에 지운다.
+  // 애니메이션 끝 신호(animationend)는 오지 않을 때가 있어(측정: 투명한 패널이 남아 클릭을 막음) 시간으로 지운다
   const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!closing) return;
+    const t = window.setTimeout(() => setClosing(false), MOTION.exitMs + 30);
+    return () => window.clearTimeout(t);
+  }, [closing]);
   const close = () => {
     if (open) setClosing(true);
     setOpen(false);
@@ -71,10 +78,7 @@ export default function MapControls({
           id={panelId}
           aria-label="지도 보기"
           inert={!open}
-          onAnimationEnd={() => {
-            if (!open) setClosing(false);
-          }}
-          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit"} flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]`}
+          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit pointer-events-none"} flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]`}
         >
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold">생활 시설</span>
