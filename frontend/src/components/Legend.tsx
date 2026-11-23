@@ -71,6 +71,7 @@ export default function Legend({
               role="radio"
               aria-checked={requested === s.value}
               onClick={() => onScopeChange(s.value)}
+              data-label={s.label}
               className="hm-seg-item px-2.5 py-1 text-[12px]"
             >
               {s.label}

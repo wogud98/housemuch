@@ -1116,6 +1116,7 @@ export default function KoreaMap() {
             role="radio"
             aria-checked={mode === "price"}
             onClick={() => setMode("price")}
+            data-label="시세"
             className="hm-seg-item px-4 py-2"
           >
             시세
@@ -1126,6 +1127,7 @@ export default function KoreaMap() {
             aria-checked={mode === "budget"}
             onClick={() => setMode("budget")}
             title="내 예산으로 살 수 있는 최대 집값 계산"
+            data-label="살 수 있는 곳"
             className="hm-seg-item px-4 py-2"
           >
             살 수 있는 곳
