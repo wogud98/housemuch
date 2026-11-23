@@ -6,6 +6,8 @@ import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
+import type { TermKey } from "@/lib/glossary";
+import { explainLoan, type LimitBar } from "@/lib/loanExplain";
 
 const PRODUCTS: { key: LoanProduct; label: string }[] = [
   { key: "variable", label: "변동" },
@@ -172,27 +174,12 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
           {result && (
             <>
               <p className="text-[13px] font-semibold text-[#0058b0]">{BINDING_LABEL[result.binding]}</p>
+              <WhyThisAmount result={result} savings={manToWon(savings)} />
               <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 text-[14px]">
                 <dt className="text-[#3a3a3c]">모은 돈</dt>
                 <dd className="text-right tabular-nums">{formatKrwExact(manToWon(savings))}</dd>
                 <dt className="text-[#3a3a3c]">필요한 대출</dt>
                 <dd className="text-right font-semibold tabular-nums">{formatKrwExact(result.loan)}</dd>
-                <dt className="text-[#3a3a3c]">
-                  <Term k="ltv">LTV</Term> {pct(result.ltv_rate, 0)}
-                </dt>
-                <dd className="text-right text-[#6e6e73]">집값의 {pct(result.ltv_rate, 0)}까지</dd>
-                {result.loan_cap !== null && (
-                  <>
-                    <dt className="text-[#3a3a3c]">
-                      <Term k="cap">총액 한도</Term>
-                    </dt>
-                    <dd className="text-right tabular-nums">{formatKrwExact(result.loan_cap)}</dd>
-                  </>
-                )}
-                <dt className="text-[#3a3a3c]">
-                  <Term k="dsr">DSR</Term> {pct(result.dsr_ratio, 0)} 한도
-                </dt>
-                <dd className="text-right tabular-nums">{formatKrwExact(result.dsr_limit)}</dd>
                 {/* 설명이 길어 한 줄에 두면 오른쪽 숫자 칸이 (!) 버튼을 덮는다 → 두 줄로 */}
                 <dt className="col-span-2 text-[#3a3a3c]">
                   DSR 계산 금리 ={" "}
@@ -298,6 +285,51 @@ function Segment<T extends string | number>({
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+const BAR_TERM: Record<LimitBar["key"], TermKey> = { ltv: "ltv", cap: "cap", dsr: "dsr" };
+
+/** "왜 이 금액인가요?": 걸린 한도의 이유 한 문장 + 계산식 + 세 한도 비교 막대 + 늘리는 방법 */
+function WhyThisAmount({ result, savings }: { result: LoanEstimate; savings: number }) {
+  const e = explainLoan(result, savings);
+  const top = Math.max(...e.bars.map((b) => b.amount), 1);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-[#f2f2f7] px-3 py-3">
+      <p className="text-[12px] font-semibold text-[#3a3a3c]">왜 이 금액인가요?</p>
+      <p className="text-[13px] leading-relaxed text-[#1d1d1f]">{e.headline}</p>
+      {e.formula && (
+        <p className="rounded-lg bg-white px-2.5 py-1.5 text-[12px] tabular-nums text-[#3a3a3c]">{e.formula}</p>
+      )}
+      <div className="flex flex-col gap-1.5" role="list" aria-label="세 한도 비교: 가장 작은 한도로 대출액이 정해집니다">
+        {e.bars.map((b) => (
+          <div key={b.key} role="listitem" className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 text-[12px]">
+            <span className={b.binding ? "font-semibold text-[#0058b0]" : "text-[#3a3a3c]"}>
+              <Term k={BAR_TERM[b.key]}>{b.label}</Term>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/[0.06]">
+                <span
+                  className={`block h-full rounded-full ${b.binding ? "bg-[#0a84ff]" : "bg-[#aeaeb2]"}`}
+                  style={{ width: `${Math.max(2, (b.amount / top) * 100)}%` }}
+                />
+              </span>
+              <span className={`w-[5.5rem] shrink-0 text-right tabular-nums ${b.binding ? "font-semibold text-[#0058b0]" : "text-[#6e6e73]"}`}>
+                {formatKrwExact(b.amount)}
+              </span>
+            </span>
+          </div>
+        ))}
+        <p className="text-[11px] text-[#6e6e73]">세 한도 중 가장 작은 금액(파란 막대)까지 빌릴 수 있습니다.</p>
+      </div>
+      {e.levers.length > 0 && (
+        <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[12px] text-[#3a3a3c]">
+          {e.levers.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
