@@ -8,14 +8,6 @@ const nextConfig: NextConfig = {
   // (같은 폴더를 쓰면 개발 서버가 낡은 CSS를 내보내 유리 효과가 통째로 빠진 적이 있다)
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // cacheComponents·partialPrefetching(PPR)은 서버가 필요해 정적 내보내기와 함께 쓸 수 없어 뺐다.
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;
