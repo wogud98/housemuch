@@ -1,48 +1,106 @@
 /**
- * 생활 시설 칩·마커 모양 (T-010). 지도에서는 색 동그라미 안에 한 글자(학·병·마)로 구분한다.
- * 색만으로 구분하지 않도록 글자를 함께 쓴다(색각 이상 사용자 배려).
- * 시세 색(주황~빨강)과 겹치지 않는 파랑·초록·보라를 골랐다.
+ * 생활 시설 칩·마커 모양 (T-010, 애플 HIG 방향으로 개편 2026-11-19).
+ *
+ * 누구나 알아보는 아이콘으로 구분한다: 학교 = 학사모, 병원 = 십자, 마트 = 쇼핑카트.
+ * 아이콘 모양이 다르므로 색만으로 구분하지 않는다(색각 이상 사용자 배려).
+ * 색은 시세 색(인디고)과 겹치지 않고, 흰 아이콘과 대비 3:1 이상인 청록·빨강·주황(애플 시스템 색의 진한 변형).
+ *
+ * 아이콘 모양: Lucide(ISC 라이선스, https://lucide.dev) graduation-cap · plus · shopping-cart를 24×24 기준으로 옮김.
+ * 애플 SF Symbols는 애플 기기 밖(웹)에서 쓸 수 없는 라이선스라 비슷한 선 아이콘을 쓴다.
  */
 import type { FacilityKind } from "@/lib/api";
 
-export const FACILITY_KINDS: readonly FacilityKind[] = [
-  "school",
-  "hospital",
-  "store",
-];
+export const FACILITY_KINDS: readonly FacilityKind[] = ["school", "hospital", "store"];
 
-export const FACILITY_STYLE: Record<
-  FacilityKind,
-  { label: string; glyph: string; color: string; hint: string }
-> = {
-  school: { label: "학교", glyph: "학", color: "#2563eb", hint: "초·중·고" },
+/** 24×24 선 아이콘: path 목록 + 원(cx, cy, r) 목록. 칩(SVG)과 지도 이미지(Canvas)가 같은 모양을 쓴다. */
+export interface IconShape {
+  paths: readonly string[];
+  circles?: readonly (readonly [number, number, number])[];
+  strokeWidth: number;
+}
+
+export const FACILITY_STYLE: Record<FacilityKind, { label: string; color: string; hint: string; icon: IconShape }> = {
+  school: {
+    label: "학교",
+    color: "#0B7A75",
+    hint: "초·중·고",
+    icon: {
+      paths: [
+        "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z",
+        "M22 10v6",
+        "M6 12.5V16a6 3 0 0 0 12 0v-3.5",
+      ],
+      strokeWidth: 2,
+    },
+  },
   hospital: {
     label: "병원",
-    glyph: "병",
-    color: "#059669",
+    color: "#E5281E",
     hint: "병원급 이상",
+    icon: { paths: ["M12 5v14", "M5 12h14"], strokeWidth: 3.2 },
   },
   store: {
     label: "마트",
-    glyph: "마",
-    color: "#7c3aed",
+    color: "#C96A00",
     hint: "대형마트·백화점·시장",
+    icon: {
+      paths: ["M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"],
+      circles: [
+        [8, 21, 1],
+        [19, 21, 1],
+      ],
+      strokeWidth: 2,
+    },
   },
 };
 
 /** 켜진 칩 → API에 보낼 종류 목록(순서 고정: 같은 조합이면 같은 주소가 되어 캐시가 맞는다). */
-export function enabledKinds(
-  on: Partial<Record<FacilityKind, boolean>>,
-): FacilityKind[] {
+export function enabledKinds(on: Partial<Record<FacilityKind, boolean>>): FacilityKind[] {
   return FACILITY_KINDS.filter((k) => on[k]);
 }
 
-/** MapLibre 식: 종류별 색. */
-export function kindExpression(field: "color" | "glyph"): unknown[] {
-  return [
-    "match",
-    ["get", "kind"],
-    ...FACILITY_KINDS.flatMap((k) => [k, FACILITY_STYLE[k][field]]),
-    field === "color" ? "#525252" : "?",
-  ];
+/** 지도 아이콘 이미지 이름. map.addImage 할 때와 레이어에서 고를 때 같은 이름을 쓴다. */
+export const facilityImageId = (kind: FacilityKind) => `hm-facility-${kind}`;
+
+/** MapLibre 식: 시설 종류 → 아이콘 이미지 이름. */
+export function iconImageExpression(): unknown[] {
+  return ["concat", "hm-facility-", ["get", "kind"]];
+}
+
+/**
+ * 지도용 아이콘 이미지: 색 동그라미 + 흰 테두리 + 흰 선 아이콘. size는 CSS px, ratio는 화면 배율.
+ * Canvas가 필요해 브라우저에서만 부른다.
+ */
+export function drawFacilityIcon(kind: FacilityKind, size = 26, ratio = 2): ImageData {
+  const px = size * ratio;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = px;
+  const ctx = canvas.getContext("2d")!;
+  const { color, icon } = FACILITY_STYLE[kind];
+  ctx.beginPath();
+  ctx.arc(px / 2, px / 2, px / 2 - ratio, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2 * ratio;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  // 아이콘은 지름의 약 58% 크기로 가운데에
+  const scale = (px * 0.58) / 24;
+  ctx.save();
+  ctx.translate((px - 24 * scale) / 2, (px - 24 * scale) / 2);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = icon.strokeWidth;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const d of icon.paths) ctx.stroke(new Path2D(d));
+  for (const [cx, cy, r] of icon.circles ?? []) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+  return ctx.getImageData(0, 0, px, px);
 }

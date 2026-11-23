@@ -68,3 +68,18 @@ export const SUBWAY_COLOR = ["get", "colour"];
 export const STATION_FILTER = ["==", ["get", "class"], "railway"];
 /** 한글 이름이 있으면 그것을, 없으면 기본 이름을 쓴다. */
 export const KOREAN_NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]];
+
+/**
+ * 우리가 직접 붙이는 섬 이름. 배경 지도에는 독도가 12단계부터 "독도리"(마을 이름)로만 나와서,
+ * 전국을 볼 때도 제주도처럼 한글 이름이 보이게 한다(사용자 요청, 2026-11-19). 좌표: 동도·서도 사이.
+ */
+export const ISLAND_LABELS = {
+  type: "FeatureCollection" as const,
+  features: [
+    {
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [131.8682, 37.2412] },
+      properties: { name: "독도" },
+    },
+  ],
+};

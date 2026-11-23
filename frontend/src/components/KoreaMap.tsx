@@ -27,11 +27,13 @@ import {
 } from "@/lib/api";
 import {
   buildFillColorExpression,
+  type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
   NO_DATA_STRIPE,
   perPyeong,
   valuedCodes,
+  viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
@@ -40,13 +42,14 @@ import {
   BASEMAP_VECTOR_SOURCE,
   fillOpacity,
   HIDDEN_BASEMAP_LAYERS,
+  ISLAND_LABELS,
   KOREAN_NAME,
   pitchForZoom,
   STATION_FILTER,
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
 } from "@/lib/mapStyle";
-import { enabledKinds, kindExpression } from "@/lib/facilities";
+import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
@@ -83,6 +86,9 @@ export default function KoreaMap() {
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
+  // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
+  const [colorScope, setColorScope] = useState<ColorScope>("view");
+  const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
@@ -217,31 +223,20 @@ export default function KoreaMap() {
       });
       // 생활 시설(학교·병원·마트): 색 동그라미 + 한 글자. 이름은 많이 확대했을 때만(아래 effect 7)
       map.addSource("facilities", { type: "geojson", data: EMPTY_FC });
+      // 아이콘 이미지(학사모·십자·쇼핑카트)를 등록하고, 종류에 맞는 이미지를 고른다
+      for (const kind of FACILITY_KINDS) {
+        if (!map.hasImage(facilityImageId(kind))) map.addImage(facilityImageId(kind), drawFacilityIcon(kind), { pixelRatio: 2 });
+      }
       map.addLayer({
-        id: "hm-facility-circles",
-        type: "circle",
-        source: "facilities",
-        minzoom: MARKER_MIN_ZOOM,
-        paint: {
-          "circle-radius": 9,
-          "circle-color": kindExpression("color") as never,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 1.5,
-        },
-      });
-      map.addLayer({
-        id: "hm-facility-glyphs",
+        id: "hm-facility-icons",
         type: "symbol",
         source: "facilities",
         minzoom: MARKER_MIN_ZOOM,
         layout: {
-          "text-field": kindExpression("glyph") as never,
-          "text-font": ["Noto Sans Bold"],
-          "text-size": 10,
-          "text-allow-overlap": true,
-          "text-ignore-placement": true,
+          "icon-image": iconImageExpression() as never,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
-        paint: { "text-color": "#ffffff" },
       });
       map.addLayer({
         id: "hm-facility-labels",
@@ -257,6 +252,20 @@ export default function KoreaMap() {
           "text-optional": true,
         },
         paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+      });
+      // 섬 이름(독도): 배경 지도에는 축소 화면에서 이름이 없어 직접 붙인다
+      map.addSource("islands", { type: "geojson", data: ISLAND_LABELS });
+      map.addLayer({
+        id: "hm-island-labels",
+        type: "symbol",
+        source: "islands",
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 15] as never,
+          "text-allow-overlap": true,
+        },
+        paint: { "text-color": "#1f2937", "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
       });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
@@ -411,6 +420,43 @@ export default function KoreaMap() {
     };
   }, [mapReady, housingType]);
 
+  // 8) 색 기준: 지도가 멈출 때마다(idle) 보이는 지역의 값으로 경계를 다시 나눠 칠한다(사용자 요청, 2026-11-19).
+  //    경계값이 그대로면 다시 칠하지 않는다(다시 칠하면 또 idle이 와서 무한 반복되는 것도 막는다).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !stats) return;
+    let last = "";
+    const recolor = () => {
+      const layer = `hm-fill-${stats.level}`;
+      if (!map.getLayer(layer)) return;
+      let next: { breaks: number[]; scope: ColorScope };
+      if (colorScope === "nation") {
+        next = { breaks: stats.breaks, scope: "nation" };
+      } else {
+        const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
+        next = viewBreaks(stats.items, visible, stats.breaks);
+      }
+      const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}`;
+      if (key === last) return;
+      last = key;
+      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks) as never);
+      setScale(next);
+    };
+    // 시세가 도착한 순간 타일이 덜 그려져 있으면 보이는 지역이 적게 잡혀 전국 기준으로 떨어진다(실제로 겪음).
+    // 행정구역 타일이 다 들어올 때와, 한 번 더 그린 뒤의 idle에서 다시 계산해 바로잡는다.
+    const onSource = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
+      if (e.sourceId === "regions" && e.isSourceLoaded) recolor();
+    };
+    recolor();
+    map.on("idle", recolor);
+    map.on("sourcedata", onSource);
+    map.triggerRepaint();
+    return () => {
+      map.off("idle", recolor);
+      map.off("sourcedata", onSource);
+    };
+  }, [mapReady, stats, colorScope]);
+
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
     const map = mapRef.current;
@@ -485,7 +531,7 @@ export default function KoreaMap() {
         )}
       </div>
       <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
-        <Legend stats={stats} />
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} />
       </div>
       <div
         className={`pointer-events-none absolute bottom-8 right-4 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:block sm:right-[26rem]" : ""}`}

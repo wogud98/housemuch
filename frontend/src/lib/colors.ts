@@ -5,15 +5,20 @@
  * 규칙: 값 v의 단계 = breaks 중 v보다 작거나 같은 경계의 개수 (backend app/domain/color_scale.py와 같다)
  */
 
-/** 옅은 노랑 → 진한 적갈색. 값이 높을수록 진하다. 밝은·어두운 배경 모두에서 구분되도록 고른 7단계. */
+/**
+ * 옅은 라벤더 → 진한 남보라(인디고). 값이 높을수록 진하다(한 색상, 밝기 순서 = 가격 순서; OKLCH 밝기 0.92 → 0.32).
+ * 애플 HIG 방향으로 바꾸며 붉은 계열을 뺐다(사용자 결정, 2026-11-19).
+ * 파랑은 배경 지도의 바다색(색상 약 250°)과 겹쳐 땅이 물처럼 보여서 인디고(약 285°)로 정했다(실제 화면 확인).
+ * 시설 아이콘(청록·빨강·주황)과도 겹치지 않는다.
+ */
 export const PRICE_RAMP = [
-  "#fff3c4",
-  "#fddc8a",
-  "#fbb45c",
-  "#f1873f",
-  "#dc5b2e",
-  "#b53a24",
-  "#7f2419",
+  "#e3e0fb",
+  "#c4bdf4",
+  "#a197ea",
+  "#7d71dc",
+  "#5d4fc6",
+  "#43379d",
+  "#2b2470",
 ] as const;
 
 /**
@@ -70,4 +75,45 @@ export function formatKrw(won: number): string {
 /** ㎡당 가격 → 평당 가격. 1평 = 3.3058㎡ (사람들이 익숙한 단위로 함께 보여 준다) */
 export function perPyeong(perM2: number): number {
   return perM2 * 3.3058;
+}
+
+/** 파이썬 round와 같은 반올림(.5는 짝수 쪽). 서버(color_scale.py)와 경계값을 똑같이 만들려고 쓴다. */
+function roundHalfEven(x: number): number {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+
+/**
+ * 분위수 경계값: backend app/domain/color_scale.quantile_breaks와 같은 규칙
+ * (statistics.quantiles(method="inclusive") → 반올림 → 중복 제거·정렬).
+ * 값이 단계 수보다 적거나 모두 같으면 빈 목록(나눌 수 없음).
+ */
+export function quantileBreaks(values: readonly number[], classes = PRICE_RAMP.length): number[] {
+  const data = [...values].sort((a, b) => a - b);
+  if (data.length < classes || data[0] === data[data.length - 1]) return [];
+  const m = data.length - 1;
+  const cuts = new Set<number>();
+  for (let i = 1; i < classes; i++) {
+    const j = Math.floor((i * m) / classes);
+    const delta = (i * m) % classes;
+    cuts.add(roundHalfEven((data[j] * (classes - delta) + data[j + 1] * delta) / classes));
+  }
+  return [...cuts].sort((a, b) => a - b);
+}
+
+/** 범례·색 기준: 지금 보이는 지역들끼리 비교(기본) 또는 전국 기준(서버 경계값). */
+export type ColorScope = "view" | "nation";
+
+/**
+ * 보이는 지역 기준 경계값. 화면 안 지역의 값만으로 다시 나눈다(사용자 요청, 2026-11-19).
+ * 나눌 수 없으면(지역이 너무 적음) 전국 경계값을 그대로 쓴다.
+ */
+export function viewBreaks(
+  items: readonly { code: string; value: number | null }[],
+  visibleCodes: ReadonlySet<string>,
+  nationBreaks: readonly number[],
+): { breaks: number[]; scope: ColorScope } {
+  const values = items.filter((i) => i.value !== null && visibleCodes.has(i.code)).map((i) => i.value as number);
+  const breaks = quantileBreaks(values);
+  return breaks.length > 0 ? { breaks, scope: "view" } : { breaks: [...nationBreaks], scope: "nation" };
 }

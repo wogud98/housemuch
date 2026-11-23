@@ -1,5 +1,6 @@
 "use client";
 
+import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 
@@ -36,10 +37,10 @@ export default function MapControls({ value, onChange }: { value: MapView; onCha
               >
                 <span
                   aria-hidden="true"
-                  className="grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold text-white"
-                  style={{ backgroundColor: on ? "rgba(255,255,255,0.25)" : st.color }}
+                  className="grid h-5 w-5 place-items-center rounded-full"
+                  style={{ backgroundColor: on ? "rgba(255,255,255,0.22)" : st.color }}
                 >
-                  {st.glyph}
+                  <FacilityIcon kind={k} size={12} color="#ffffff" />
                 </span>
                 {st.label}
               </button>
