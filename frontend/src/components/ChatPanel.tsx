@@ -1,0 +1,218 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { ApiError, type ChatReply, postChat } from "@/lib/api";
+import { formatKrwExact } from "@/lib/colors";
+
+type Msg = { role: "user"; text: string } | { role: "assistant"; reply: ChatReply } | { role: "system"; text: string };
+
+const SUGGESTIONS = ["서울 용산구, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
+const BINDING: Record<string, string> = { ltv: "LTV 한도", cap: "대출 총액 한도", dsr: "DSR 한도", none: "대출 없이" };
+
+/**
+ * 부동산 상담 패널(T-007, 시안 Chat). 반투명 패널을 오른쪽(기본)이나 왼쪽에 붙이고, 접을 수 있다.
+ * 숫자는 서버 계산 결과만 보여 준다. 소득·자산은 저장하지 않으며 대화는 30분 뒤 지워진다.
+ */
+export default function ChatPanel({
+  side,
+  onDock,
+  onClose,
+}: {
+  side: "left" | "right";
+  onDock: (side: "left" | "right") => void;
+  onClose: () => void;
+}) {
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, busy]);
+
+  const send = async (text: string) => {
+    const q = text.trim();
+    if (!q || busy) return;
+    setInput("");
+    setMessages((m) => [...m, { role: "user", text: q }]);
+    setBusy(true);
+    try {
+      const reply = await postChat(q, conversationId);
+      setConversationId(reply.conversation_id);
+      setRemaining(reply.remaining);
+      setMessages((m) => [...m, { role: "assistant", reply }]);
+    } catch (e) {
+      const text = e instanceof ApiError || e instanceof Error ? e.message : "상담 응답을 받지 못했습니다.";
+      if (e instanceof ApiError && e.status === 429) setRemaining(0);
+      setMessages((m) => [...m, { role: "system", text }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="부동산 상담"
+      className="flex h-[min(72dvh,42rem)] w-full flex-col overflow-hidden rounded-[18px] bg-[rgba(250,250,252,0.82)] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08),0_24px_64px_rgba(0,0,0,0.2)] backdrop-blur-[32px] backdrop-saturate-[180%] sm:h-[calc(100dvh-6.5rem)] sm:w-[27.5rem]"
+    >
+      <header className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
+        <div>
+          <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
+          <p className="text-[12px] text-[#6e6e73]">
+            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / 5
+          </p>
+        </div>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => onDock(side === "right" ? "left" : "right")}
+            aria-label={side === "right" ? "왼쪽에 붙이기" : "오른쪽에 붙이기"}
+            title={side === "right" ? "왼쪽에 붙이기" : "오른쪽에 붙이기"}
+            className="grid size-9 place-items-center rounded-[10px] bg-[rgba(118,118,128,0.12)] text-[#3a3a3c] hover:text-[#1d1d1f]"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d={side === "right" ? "M9 4v16" : "M15 4v16"} />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="상담 닫기"
+            className="grid size-9 place-items-center rounded-[10px] bg-[rgba(118,118,128,0.12)] text-[#3a3a3c] hover:text-[#1d1d1f]"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
+        {messages.length === 0 && (
+          <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
+            <p>주택 구입 대출 한도와 임대차·대출 규정을 물어보세요. 숫자는 계산기가 만들고, 법령은 확인된 문서만 근거로 씁니다.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => void send(s)}
+                  className="rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-left text-[13px] text-[#1d1d1f] hover:bg-[rgba(118,118,128,0.2)]"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) =>
+          m.role === "user" ? (
+            <p key={i} className="max-w-[85%] self-end whitespace-pre-wrap rounded-[18px_18px_6px_18px] bg-[#0071e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-white">
+              {m.text}
+            </p>
+          ) : m.role === "system" ? (
+            <p key={i} role="alert" className="self-center rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-[12px] text-[#3a3a3c]">
+              {m.text}
+            </p>
+          ) : (
+            <Answer key={i} reply={m.reply} />
+          ),
+        )}
+        {busy && (
+          <p className="self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" aria-label="답변을 만드는 중">
+            <span className="inline-flex gap-1">
+              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93]" />
+            </span>
+          </p>
+        )}
+      </div>
+
+      <form
+        className="border-t border-[rgba(60,60,67,0.18)] px-3 pb-3 pt-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(input);
+        }}
+      >
+        <label className="flex min-h-11 items-center gap-2 rounded-[22px] bg-white py-1 pl-3.5 pr-1 shadow-[0_0_0_0.5px_rgba(0,0,0,0.1)]">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={500}
+            placeholder="대출, 전세, 임대차법 등을 물어보세요"
+            aria-label="질문 입력"
+            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+          />
+          <button
+            type="submit"
+            disabled={busy || !input.trim() || remaining === 0}
+            aria-label="보내기"
+            className="grid size-9 flex-none place-items-center rounded-full bg-[#0071e3] text-white disabled:bg-[#c7c7cc]"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 19V5" />
+              <path d="M6 11l6-6 6 6" />
+            </svg>
+          </button>
+        </label>
+        <p className="mt-1.5 px-1 text-[11px] text-[#6e6e73]">소득·자산은 저장하지 않으며, 대화는 30분 뒤 지워집니다.</p>
+      </form>
+    </section>
+  );
+}
+
+function Answer({ reply }: { reply: ChatReply }) {
+  const c = reply.calc;
+  return (
+    <div className="flex max-w-[92%] flex-col gap-2.5 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
+      <p className="whitespace-pre-wrap">{reply.answer}</p>
+      {c && c.max_price != null && c.loan != null && (
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
+          {c.region && (
+            <>
+              <dt className="text-[#3a3a3c]">지역</dt>
+              <dd className="text-right">{c.region}</dd>
+            </>
+          )}
+          <dt className="text-[#3a3a3c]">살 수 있는 최대 집값</dt>
+          <dd className="text-right font-semibold tabular-nums">{formatKrwExact(c.max_price)}원</dd>
+          <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
+          <dd className="text-right tabular-nums">{formatKrwExact(c.loan)}원</dd>
+          <dt className="text-[#3a3a3c]">걸린 한도</dt>
+          <dd className="text-right">{BINDING[String(c.binding)] ?? c.binding}</dd>
+          {c.rate != null && (
+            <>
+              <dt className="text-[#3a3a3c]">금리 · 기준일</dt>
+              <dd className="text-right tabular-nums">
+                {(c.rate * 100).toFixed(2)}% · {c.as_of}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+      {reply.notices.map((n) => (
+        <p key={n} className="text-[12px] text-[#8a4b00]">
+          {n}
+        </p>
+      ))}
+      {reply.sources.length > 0 && (
+        <details className="text-[13px] text-[#3a3a3c]">
+          <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 보기 · {reply.sources.length}건</summary>
+          <ol className="mt-1 list-decimal pl-5">
+            {reply.sources.map((s) => (
+              <li key={s.doc_path}>{s.title}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {c && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
+    </div>
+  );
+}

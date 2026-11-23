@@ -377,6 +377,7 @@ function Segment<T extends string | number>({
           role="radio"
           aria-checked={value === o.key}
           onClick={() => onChange(o.key)}
+          data-label={o.label}
           className="hm-seg-item px-2.5 py-1"
         >
           {o.label}

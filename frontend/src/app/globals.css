@@ -189,3 +189,16 @@ body {
   [class*="hm-slide-out-"] { animation: hm-fade-out 0.12s ease-in both; }
   .hm-seg-indicator { transition: none; }
 }
+
+/* 선택 칸의 굵은 글씨 때문에 칸 폭·메뉴 전체 폭이 바뀌지 않게, 모든 칸이 굵은 글씨 폭을 미리 잡는다(보이지 않는 굵은 글자).
+   칸마다 data-label에 같은 글자를 넣는다 */
+.hm-seg-item[data-label] { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; }
+.hm-seg-item[data-label]::after {
+  content: attr(data-label);
+  font-weight: 600;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}

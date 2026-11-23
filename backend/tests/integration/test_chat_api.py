@@ -1,0 +1,150 @@
+"""POST /chat: 되묻기 → 계산, 하루 질문 수 제한, 저장되는 대화에 개인정보 없음(Redis·LLM은 가짜)."""
+
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import llm_steps
+from app.ai.chat_graph import Category, Classification, WriteRequest
+from app.core.config import Settings
+from app.db.redis import redis_dep
+from app.db.session import get_session
+from app.domain.housing import RegionLevel
+from app.main import create_app
+from app.models import Region
+
+
+class FakeKV:
+    def __init__(self) -> None:
+        self.data: dict[str, Any] = {}
+
+    async def get(self, key: str) -> Any:
+        return self.data.get(key)
+
+    async def set(self, key: str, value: str, ex: int | None = None) -> None:
+        self.data[key] = value
+
+    async def incr(self, key: str) -> int:
+        self.data[key] = int(self.data.get(key, 0)) + 1
+        return int(self.data[key])
+
+    async def expire(self, key: str, seconds: int) -> None:
+        return None
+
+    async def decr(self, key: str) -> int:
+        self.data[key] = int(self.data.get(key, 0)) - 1
+        return int(self.data[key])
+
+
+@pytest.fixture
+def kv() -> FakeKV:
+    return FakeKV()
+
+
+@pytest.fixture
+async def client(
+    session: AsyncSession, kv: FakeKV, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncClient]:
+    async def classify(q: str, h: list[dict[str, str]]) -> Classification:
+        if "주식" in q:
+            return Classification(category=Category.OTHER)
+        c = Classification(category=Category.LOAN)
+        if "용산" in q:
+            c.region_name = "용산구"
+        if "1억 5천" in q:
+            c.savings, c.annual_income = 150_000_000, 70_000_000
+        return c
+
+    async def write(req: WriteRequest) -> str:
+        assert req.receipt is not None
+        return "최대 2억 5,000만원, 최대 대출 1억원입니다. 실제 대출 한도는 금융기관 심사로 정해집니다."
+
+    monkeypatch.setattr(llm_steps, "classify", classify)
+    monkeypatch.setattr(llm_steps, "write", write)
+    monkeypatch.setattr("app.services.chat.embed_query", lambda q: [0.0] * 768)
+
+    session.add(
+        Region(code="1100000000", level=RegionLevel.SIDO, name="서울특별시", full_name="서울특별시")
+    )
+    await session.flush()
+    session.add(
+        Region(
+            code="1117000000",
+            level=RegionLevel.SIGUNGU,
+            name="용산구",
+            full_name="서울특별시 용산구",
+            parent_code="1100000000",
+        )
+    )
+    await session.flush()
+
+    app = create_app(Settings())
+
+    async def s_override() -> AsyncIterator[AsyncSession]:
+        yield session
+
+    async def kv_override() -> FakeKV:
+        return kv
+
+    app.dependency_overrides[get_session] = s_override
+    app.dependency_overrides[redis_dep] = kv_override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> None:
+    r1 = await client.post(
+        "/chat", json={"question": "용산에 집 살 수 있을까요? 연락처 010-1234-5678"}
+    )
+    assert r1.status_code == 200 and r1.headers["cache-control"] == "no-store"
+    b1 = r1.json()
+    assert b1["kind"] == "ask" and b1["remaining"] == 4
+    stored = kv.data[f"chat:conv:{b1['conversation_id']}"]
+    assert "5678" not in stored and "[전화번호]" in stored  # 개인정보는 지운 뒤 저장
+    assert json.loads(stored)["pending"]["region_name"] == "용산구"
+
+    r2 = await client.post(
+        "/chat",
+        json={"conversation_id": b1["conversation_id"], "question": "모은 돈 1억 5천, 연봉 7천"},
+    )
+    b2 = r2.json()
+    assert (
+        b2["kind"] == "answer"
+        and b2["calc"]["max_price"] == 250_000_000
+        and b2["calc"]["region"].endswith("용산구")
+    )
+    assert "2억 5,000만원" in b2["answer"]
+    assert json.loads(kv.data[f"chat:conv:{b1['conversation_id']}"])["pending"] == {}
+
+
+async def test_daily_limit_and_scope(client: AsyncClient) -> None:
+    for i in range(5):
+        r = await client.post("/chat", json={"question": "주식 추천"})
+        assert (
+            r.status_code == 200 and r.json()["kind"] == "refuse" and r.json()["remaining"] == 4 - i
+        )
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 429
+
+
+async def test_validation(client: AsyncClient) -> None:
+    assert (await client.post("/chat", json={"question": ""})).status_code == 422
+    assert (
+        await client.post("/chat", json={"question": "x", "conversation_id": "bad"})
+    ).status_code == 422
+
+
+async def test_llm_outage_returns_503_and_refunds_quota(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(q: str, h: list[dict[str, str]]) -> Classification:
+        raise RuntimeError("503 UNAVAILABLE")
+
+    monkeypatch.setattr(llm_steps, "classify", broken)
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 503 and "차감되지 않았습니다" in r.json()["detail"]
+    monkeypatch.undo()

@@ -23,6 +23,7 @@ export default function TypeSwitch({
       {HOUSING_TYPES.map((t) => (
         <label
           key={t.value}
+          data-label={t.label}
           className="hm-seg-item cursor-pointer px-3.5 py-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0a84ff]"
         >
           <input

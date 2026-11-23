@@ -8,6 +8,7 @@ import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import BudgetPanel from "@/components/BudgetPanel";
+import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
 import SegIndicator from "@/components/SegIndicator";
 import SlidePresence from "@/components/SlidePresence";
@@ -173,6 +174,10 @@ export default function KoreaMap() {
   const [affordability, setAffordability] = useState<Affordability | null>(null);
   // 누른 정비구역(카드로 보여 줌)
   const [redevZone, setRedevZone] = useState<RedevZone | null>(null);
+  // 상담 패널: 한 번 열면 계속 두고(대화 유지) 숨길 때만 미끄러져 빠진다. 오른쪽(기본)·왼쪽에 붙일 수 있다
+  const [chatMounted, setChatMounted] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSide, setChatSide] = useState<"left" | "right">("right");
   // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
   const budgetColoring = useMemo(
     () =>
@@ -1116,6 +1121,7 @@ export default function KoreaMap() {
             role="radio"
             aria-checked={mode === "price"}
             onClick={() => setMode("price")}
+            data-label="시세"
             className="hm-seg-item px-4 py-2"
           >
             시세
@@ -1126,12 +1132,27 @@ export default function KoreaMap() {
             aria-checked={mode === "budget"}
             onClick={() => setMode("budget")}
             title="내 예산으로 살 수 있는 최대 집값 계산"
+            data-label="살 수 있는 곳"
             className="hm-seg-item px-4 py-2"
           >
             살 수 있는 곳
           </button>
         </div>
         <TypeSwitch value={housingType} onChange={setHousingType} />
+        <button
+          type="button"
+          onClick={() => {
+            setChatMounted(true);
+            setChatOpen((o) => !o);
+          }}
+          aria-expanded={chatOpen}
+          className={`hm-glass flex h-[46px] items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium ${chatOpen ? "text-[#0058b0]" : "text-[#1d1d1f]"}`}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+          </svg>
+          상담
+        </button>
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
             {error}. 잠시 뒤 다시 시도해 주세요.
@@ -1187,6 +1208,20 @@ export default function KoreaMap() {
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
       </div>
+      {chatMounted && (
+        <div
+          inert={!chatOpen}
+          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] sm:inset-x-auto sm:bottom-auto sm:top-[5.25rem] ${
+            chatSide === "right" ? "sm:right-4" : "sm:left-4"
+          } ${
+            chatOpen
+              ? "translate-x-0 translate-y-0 opacity-100"
+              : `pointer-events-none opacity-0 max-sm:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:translate-x-[calc(100%+2rem)]" : "sm:-translate-x-[calc(100%+2rem)]"}`
+          }`}
+        >
+          <ChatPanel side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} />
+        </div>
+      )}
       {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
       <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
         <SlidePresence
