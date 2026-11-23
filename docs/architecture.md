@@ -17,7 +17,7 @@ CloudFront → S3                    서버 1대 (Docker Compose)
 비밀값: SSM Parameter Store · 인프라: Terraform · CI/CD: GitHub Actions · 오류: Sentry · 로그: CloudWatch
 ```
 
-지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계)
+지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계; 인디고 7단계, 기본은 보이는 지역 기준 분위수 — ADR-0003 보완)
 → 지하철 노선(subway PMTiles, OpenStreetMap 노선 정보로 호선별 공식 색) → 역·단지 마커·이름.
 두 PMTiles는 `scripts/build-tiles.sh`로 만든다(생성물, git 미추적). 3D는 하이브리드(설정 없음): 13단계 이하 내려다봄 0°, 13~14 점점 기울어짐, 14 이상 비스듬히(50°~60°). 매 카메라 갱신마다 계산(`pitchForZoom`).
 
@@ -44,6 +44,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | 메서드·경로 | 설명 | 로그인 |
 |---|---|---|
 | `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
+| `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 30건) — 구현됨 | 불필요 |
@@ -56,7 +57,7 @@ infra/      Terraform, docker-compose, Caddyfile
 ## 데이터 모델 (초안)
 | 테이블 | 주요 컬럼 | 비고 |
 |---|---|---|
-| `regions` | code(PK), level(sido/sigungu/dong/ri), name, full_name, parent_code?, geom(MultiPolygon)? | 행정안전부 법정동코드 API로 채움(20,560행). 경계는 브이월드(5,339개, ST_MakeValid 처리) |
+| `regions` | code(PK), level(sido/sigungu/dong/ri), name, full_name, parent_code?, geom(MultiPolygon)?, outline(JSONB: 선택 테두리 네 벌)? | 행정안전부 법정동코드 API로 채움(20,560행). 경계는 브이월드(5,339개, ST_MakeValid 처리) |
 | `complexes` | id, housing_type, region_code, name, jibun, build_year?, location(Point)?, geocode_status?, geocoded_at? | 단지명이 공개되는 유형만. 좌표는 브이월드 지오코더 |
 | `facilities` | id, kind(school/hospital/store), category, name, address?, region_code?, location(Point)?, source, source_id, source_date?, updated_at | 생활 시설(T-010). (source, source_id) 유일. 출처: 학교 위치 표준데이터, 심평원 병원정보(병원급 이상), 행안부 대규모점포(영업 중, 대형마트·백화점·쇼핑센터·복합쇼핑몰; 좌표 EPSG:5174 → PostGIS가 WGS84로 변환). `import-facilities --source …`로 출처별 전체 갱신 |
 | `raw_trades` | id, source_api, sigungu_code, deal_ym, page, payload(jsonb), fetched_at | 원본 보관. 구현됨(T-004) |

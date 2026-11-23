@@ -16,12 +16,12 @@ export default function TypeSwitch({
   onChange: (t: HousingType) => void;
 }) {
   return (
-    <fieldset className="flex flex-wrap gap-1 rounded-lg bg-white/95 text-neutral-900 p-1 text-sm shadow-md ring-1 ring-black/5">
+    <fieldset className="hm-glass flex flex-wrap gap-0.5 rounded-xl p-[3px] text-[14px] text-[#1d1d1f]">
       <legend className="sr-only">주택 유형</legend>
       {HOUSING_TYPES.map((t) => (
         <label
           key={t.value}
-          className="cursor-pointer rounded-md px-2.5 py-1 has-[:checked]:bg-neutral-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-orange-500"
+          className="hm-seg-item cursor-pointer px-3.5 py-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0a84ff]"
         >
           <input
             type="radio"

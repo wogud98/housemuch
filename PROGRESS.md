@@ -3,10 +3,10 @@
 <!-- 짧게 유지한다. 지난 이력은 git log에 있다. 사실(검증된 것)과 계획을 섞지 않는다. -->
 
 ## 현재 상태
-- 마지막 갱신: 2026-11-19, Claude Code
-- 브랜치: `feat/t010-facilities` (main ← PR #1–#8 squash 병합 완료)
-- 목표: T-010 생활 정보 레이어(학교·병원·마트 칩)
-- 상태: ready-for-review — 학교·병원·마트 수집, `/facilities` API, 지도 칩. 남은 것: 마트 좌표 107곳(브이월드 한도), 전통시장(키 반영 대기)
+- 마지막 갱신: 2026-11-23, Claude Code
+- 브랜치: `design/apple-hig` (main ← PR #1–#9 squash 병합 완료)
+- 목표: 애플 HIG 디자인 1차 적용(시안 https://claude.ai/artifact/X9owBqMBaxBxqULXEARf8P)
+- 상태: ready-for-review — 지도 색 4종 선택(앰버 기본), 보이는 지역 기준 범례, 시설 아이콘, 독도 이름표, 청록 바다, 파란 선택 테두리(그려짐→숨쉬기, 확대 단계별 바깥 경계), 지도 설정 접기, 오른쪽 클릭 선택 해제, Pretendard 글꼴(동적 부분 집합)
 
 ## 검증된 사실
 - 동작함:
@@ -16,7 +16,9 @@
   - 지하철 노선: OpenStreetMap(Overpass) 노선 46개, `subway.pmtiles` 1.4MB. 서울 z11.5에서 호선별 공식 색으로 그려지고, z15로 확대하면 기울기 50°, 다시 z12로 축소하면 0° — 근거: headless Chrome 점검, 콘솔 오류 없음
   - 생활 시설: 학교 12,004(23초), 병원 1,817(심평원 API가 느려 약 15분), 마트 956. 서울 중구 z14.6에서 칩 3개 켜면 학교 46·병원 6·마트 11, 끄면 사라짐 — 근거: CLI 출력, headless Chrome
   - 마트 좌표(EPSG:5174)는 PostGIS 변환이 OpenStreetMap 백화점 7곳과 중앙값 32m — 근거: 비교 스크립트
-  - `./scripts/verify.sh` 통과(backend 174, frontend 43)
+  - 선택 테두리: 전 지역 5,339곳 세 벌(z0·z9·orig) 미리 계산 약 5분. 신안군 응답 z0 5.5KB·z9 88KB·orig 584KB, 봉명동 orig 2KB. 화면은 지금 단계 벌만 받고 구간을 넘을 때만 다시 받음 — 근거: curl 측정, Sonnet 헤드리스 점검(콘솔 오류 0)
+  - 글꼴: 맥 Chrome은 글꼴 0개 받음(Apple SD Gothic Neo), Pretendard로 그리는 기기는 첫 화면 8조각 204KB, 지역 패널을 열면 +5조각 121KB(92조각 중 13) — 근거: 헤드리스 Chrome 측정
+  - `./scripts/verify.sh` 통과(backend 180+, frontend 73)
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토
   - Overpass 공개 서버는 자주 혼잡(406·502·504 실측). 노선 타일은 가끔만 다시 만들면 되며, 실패 시 간격을 늘려 재시도한다
@@ -24,10 +26,12 @@
   - 지도 타일은 생성물이라 다른 컴퓨터에서는 `scripts/build-tiles.sh`(브이월드 키 필요)를 먼저 돌려야 한다
   - 화면 스크린샷 점검 스크립트는 scratchpad에만 있다(저장소에 없음)
   - frontend 개발 의존성 npm audit high 16건(런타임 0건)
+  - 섬이 아주 많은 지역(신안군 등)은 9~10단계에서 섬마다 선택 테두리가 남고, 첫 선택 때 1~4초 타일 테두리가 먼저 보인다(측정은 단계별 받기 적용 전)
 
 ## 다음 한 단계
-1. 재수집 PR 병합
-2. T-006: 동네·단지 상세 패널, 추이 그래프, 주소 검색
+1. `design/apple-hig` PR 검토·병합(사용자 승인)
+2. 마트 좌표 107곳·단지 좌표 채우기(브이월드 한도 나눠서)
+3. 대출 계산기(`loan_calc`) → "살 수 있는 곳" 모드
 
 ## 막힌 점 / 결정 필요
 없음

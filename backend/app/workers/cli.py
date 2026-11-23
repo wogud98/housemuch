@@ -10,6 +10,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli export-subway --out ../build/subway.geojsonl
   uv run python -m app.workers.cli geocode-complexes --limit 1000
   uv run python -m app.workers.cli import-facilities --source school_std
+  uv run python -m app.workers.cli build-outlines
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -38,6 +39,7 @@ from app.services.geocoding import geocode_complexes
 from app.services.ingest import ingest_month, sync_regions
 from app.services.price_stats import recompute_price_stats
 from app.services.refresh import refresh_recent
+from app.services.regions import build_all_outlines
 from app.workers.main import KST
 
 logger = logging.getLogger(__name__)
@@ -93,6 +95,9 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
+        elif args.command == "build-outlines":
+            n = await build_all_outlines(session, missing_only=args.missing_only)
+            print(f"선택 테두리 {n}곳 저장")
         elif args.command == "import-facilities":
             fr = await import_source(session, make_client(http), FacilitySource(args.source))
             print(
@@ -142,6 +147,10 @@ def main() -> None:
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
     )
     lb.add_argument("--path", required=True)
+    bo = sub.add_parser(
+        "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"
+    )
+    bo.add_argument("--missing-only", action="store_true", help="아직 계산 안 된 지역만")
     fi = sub.add_parser("import-facilities", help="생활 시설(학교·병원·마트) 수집 → facilities")
     fi.add_argument("--source", required=True, choices=[s.value for s in FACILITY_SOURCES])
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")

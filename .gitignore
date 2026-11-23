@@ -26,3 +26,7 @@ CLAUDE.local.md
 # 지도 타일 생성물 (scripts/build-tiles.sh로 다시 만든다)
 /build/
 /frontend/public/tiles/
+
+# 제3자 디자인 스킬(Impeccable, 로컬 설치·직접 업데이트). 저장소에는 넣지 않는다
+/.claude/skills/impeccable/
+/.impeccable/

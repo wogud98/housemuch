@@ -1,13 +1,15 @@
 """행정구역 테이블 읽기·쓰기."""
 
 from collections.abc import Sequence
+from typing import Any
 
-from sqlalchemy import exists, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import cast, exists, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.domain.housing import RegionLevel
+from app.domain.outlines import ORIGINAL_TOLERANCE_DEG, OUTLINE_LODS
 from app.domain.regions import RegionIndex, RegionRow
 from app.models import Region
 
@@ -110,3 +112,55 @@ async def upsert_region_geoms(
         )
         await session.execute(stmt)
     return len(rows)
+
+
+def _outline_object() -> Any:
+    """네 벌을 한 JSON으로: {"z0": GeoJSON 선, "z9": …}. 수치는 domain/outlines.py, 계산은 DB 함수 hm_outline."""
+    args: list[Any] = []
+    for lod in OUTLINE_LODS:
+        if lod.original:
+            # 처음 방식: 원본 경계를 그대로 따라 그림(섬·구멍 경계 모두). 고리 방향만 통일(경위도 기준 반시계)
+            line = func.ST_Boundary(
+                func.ST_ForcePolygonCCW(
+                    func.ST_SimplifyPreserveTopology(Region.geom, ORIGINAL_TOLERANCE_DEG)
+                )
+            )
+        else:
+            line = func.hm_outline(
+                Region.geom, lod.pre_simplify_m, lod.close_m, lod.post_simplify_m
+            )
+        args += [literal(lod.name), cast(func.ST_AsGeoJSON(line, 5), JSONB)]
+    return func.jsonb_build_object(*args)
+
+
+async def build_outlines(session: AsyncSession, codes: Sequence[str]) -> int:
+    """지역들의 선택 테두리 네 벌을 계산해 regions.outline에 저장한다(미리 한 번, build-outlines 명령)."""
+    stmt = (
+        update(Region)
+        .where(Region.code.in_(list(codes)), Region.geom.is_not(None))
+        .values(outline=_outline_object())
+    )
+    result = await session.execute(stmt)
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def codes_with_geom(session: AsyncSession, missing_only: bool) -> list[str]:
+    stmt = select(Region.code).where(Region.geom.is_not(None)).order_by(Region.level, Region.code)
+    if missing_only:
+        stmt = stmt.where(Region.outline.is_(None))
+    return list((await session.scalars(stmt)).all())
+
+
+async def region_outline(session: AsyncSession, code: str) -> dict[str, Any] | None:
+    """저장된 네 벌. 아직 계산 전이면 그 자리에서 계산한다(저장은 build-outlines가). 경계가 없으면 None."""
+    row = (
+        await session.execute(
+            select(Region.outline, Region.geom.is_not(None)).where(Region.code == code)
+        )
+    ).one_or_none()
+    if row is None or not row[1]:
+        return None
+    if row[0] is not None:
+        return dict(row[0])
+    live = await session.scalar(select(_outline_object()).where(Region.code == code))
+    return dict(live) if live else None

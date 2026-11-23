@@ -1,72 +1,259 @@
 "use client";
 
+import { useEffect, useId, useRef, useState } from "react";
+
+import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
+import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
+import { MOTION } from "@/lib/motion";
 
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
+  ramp: RampKey; // 시세 색 체계(앰버·코발트·그라파이트·색각 친화)
 }
 
-/** 지도 보기 설정: 생활 시설 칩, 시세 색 진하기. 화면 오른쪽 아래. 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). */
-export default function MapControls({ value, onChange }: { value: MapView; onChange: (v: MapView) => void }) {
+/**
+ * 지도 보기 설정(생활 시설, 지도 색, 시세 색 진하기). 화면 오른쪽 아래.
+ * 평소에는 작은 버튼 하나로 접어 두고, 누르면 위로 펼친다(화면을 덜 차지하게, 사용자 요청 2026-11-23).
+ * 접힌 버튼에도 켜 둔 생활 시설과 지금 지도 색을 작게 보여 준다.
+ * 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19).
+ * 펼친 채로 지도를 누르거나 끌거나 휠로 확대·축소하면, 또는 Esc를 누르면 저절로 접힌다(사용자 요청 2026-11-23).
+ */
+export default function MapControls({
+  value,
+  onChange,
+}: {
+  value: MapView;
+  onChange: (v: MapView) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // 접을 때 바로 지우지 않고 가속 퇴장 애니메이션(0.22초) 뒤에 지운다.
+  // 애니메이션 끝 신호(animationend)는 오지 않을 때가 있어(측정: 투명한 패널이 남아 클릭을 막음) 시간으로 지운다
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!closing) return;
+    const t = window.setTimeout(() => setClosing(false), MOTION.exitMs + 30);
+    return () => window.clearTimeout(t);
+  }, [closing]);
+  const close = () => {
+    if (open) setClosing(true);
+    setOpen(false);
+  };
+  const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // 펼쳐 있을 때만: 이 부품 바깥에서 누르기·휠·Esc → 접기
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (rootRef.current && e.target instanceof Node && !rootRef.current.contains(e.target)) {
+        setClosing(true);
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setClosing(true);
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("wheel", outside, { capture: true, passive: true });
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("wheel", outside, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   const set = (patch: Partial<MapView>) => onChange({ ...value, ...patch });
+  const activeKinds = FACILITY_KINDS.filter((k) => value.facilities[k]);
+
   return (
-    <section
-      aria-label="지도 보기"
-      className="flex w-56 flex-col gap-3 rounded-lg bg-white/95 p-3 text-xs text-neutral-900 shadow-md ring-1 ring-black/5"
-    >
-      <div className="flex flex-col gap-1.5">
-        <span>생활 시설</span>
-        <div className="flex gap-1.5" role="group" aria-label="생활 시설">
-          {FACILITY_KINDS.map((k) => {
-            const on = !!value.facilities[k];
-            const st = FACILITY_STYLE[k];
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={on}
-                title={st.hint}
-                onClick={() => set({ facilities: { ...value.facilities, [k]: !on } })}
-                className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1 ring-1 transition-colors ${
-                  on ? "text-white ring-transparent" : "bg-white text-neutral-700 ring-neutral-300 hover:bg-neutral-50"
-                }`}
-                style={on ? { backgroundColor: st.color } : undefined}
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold text-white"
-                  style={{ backgroundColor: on ? "rgba(255,255,255,0.25)" : st.color }}
-                >
-                  {st.glyph}
-                </span>
-                {st.label}
-              </button>
-            );
-          })}
-        </div>
-        {Object.values(value.facilities).some(Boolean) && (
-          <p className="text-[11px] leading-snug text-neutral-500">지도를 더 확대하면 보입니다.</p>
-        )}
-      </div>
-      <label className="flex flex-col gap-1">
-        <span className="flex justify-between">
-          <span>시세 색</span>
-          <span className="tabular-nums text-neutral-500">
-            {value.priceStrength === 0 ? "끔" : `${Math.round(value.priceStrength * 100)}%`}
-          </span>
+    <div ref={rootRef} className="flex flex-col items-end gap-2">
+      {(open || closing) && (
+        <section
+          id={panelId}
+          aria-label="지도 보기"
+          inert={!open}
+          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit pointer-events-none"} flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]`}
+        >
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[12px] font-semibold">생활 시설</span>
+            <div className="flex gap-1.5" role="group" aria-label="생활 시설">
+              {FACILITY_KINDS.map((k) => {
+                const on = !!value.facilities[k];
+                const st = FACILITY_STYLE[k];
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={on}
+                    title={st.hint}
+                    onClick={() =>
+                      set({ facilities: { ...value.facilities, [k]: !on } })
+                    }
+                    className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 ring-1 transition-colors ${
+                      on
+                        ? "font-semibold text-white ring-transparent"
+                        : "bg-white/80 text-[#1d1d1f] ring-black/10 hover:bg-white"
+                    }`}
+                    style={on ? { backgroundColor: st.color } : undefined}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid h-5 w-5 place-items-center rounded-full"
+                      style={{
+                        backgroundColor: on
+                          ? "rgba(255,255,255,0.22)"
+                          : st.color,
+                      }}
+                    >
+                      <FacilityIcon kind={k} size={12} color="#ffffff" />
+                    </span>
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+            {activeKinds.length > 0 && (
+              <p className="text-[11px] leading-snug text-[#6e6e73]">
+                지도를 더 확대하면 보입니다.
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[12px] font-semibold">지도 색</span>
+            <div
+              role="radiogroup"
+              aria-label="지도 색"
+              className="grid grid-cols-2 gap-1.5"
+            >
+              {RAMP_KEYS.map((k) => {
+                const on = value.ramp === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => set({ ramp: k })}
+                    className={`flex flex-col gap-1 rounded-lg px-2 py-1.5 text-left ring-1 transition-colors ${
+                      on
+                        ? "bg-white font-semibold text-[#1d1d1f] shadow-sm ring-2 ring-[#0a84ff]"
+                        : "bg-white/70 text-[#3a3a3c] ring-black/10 hover:bg-white"
+                    }`}
+                  >
+                    <span
+                      className="flex h-2 overflow-hidden rounded-sm"
+                      aria-hidden="true"
+                    >
+                      {RAMPS[k].map((c) => (
+                        <span
+                          key={c}
+                          className="flex-1"
+                          style={{ background: c }}
+                        />
+                      ))}
+                    </span>
+                    <span className="text-[11px]">{RAMP_LABEL[k]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">
+              <span className="text-[12px] font-semibold">시세 색 진하기</span>
+              <span className="tabular-nums text-[#6e6e73]">
+                {value.priceStrength === 0
+                  ? "끔"
+                  : `${Math.round(value.priceStrength * 100)}%`}
+              </span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={10}
+              value={Math.round(value.priceStrength * 100)}
+              onChange={(e) =>
+                set({ priceStrength: Number(e.target.value) / 100 })
+              }
+              className="accent-[#0a84ff]"
+            />
+          </label>
+        </section>
+      )}
+
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          if (open) close();
+          else {
+            setClosing(false);
+            setOpen(true);
+          }
+        }}
+        className="hm-glass flex h-11 items-center gap-2 rounded-full pl-3 pr-3.5 text-[14px] font-medium text-[#1d1d1f]"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 2l9 5-9 5-9-5 9-5z" />
+          <path d="M3 12l9 5 9-5" />
+          <path d="M3 17l9 5 9-5" />
+        </svg>
+        지도 설정
+        {/* 접혀 있어도 지금 상태가 보이게: 지도 색 막대 + 켜 둔 생활 시설 */}
+        <span
+          className="flex h-2 w-9 overflow-hidden rounded-sm"
+          aria-hidden="true"
+        >
+          {RAMPS[value.ramp].map((c) => (
+            <span key={c} className="flex-1" style={{ background: c }} />
+          ))}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={10}
-          value={Math.round(value.priceStrength * 100)}
-          onChange={(e) => set({ priceStrength: Number(e.target.value) / 100 })}
-          className="accent-neutral-900"
-        />
-      </label>
-    </section>
+        {activeKinds.map((k) => (
+          <span
+            key={k}
+            aria-hidden="true"
+            className="-ml-1 grid size-5 place-items-center rounded-full ring-2 ring-white"
+            style={{ backgroundColor: FACILITY_STYLE[k].color }}
+          >
+            <FacilityIcon kind={k} size={11} color="#ffffff" />
+          </span>
+        ))}
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#6e6e73"
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`transition-transform duration-300 ease-[var(--hm-ease-in-out)] ${open ? "rotate-180" : ""}`}
+        >
+          <path d="M6 15l6-6 6 6" />
+        </svg>
+        <span className="sr-only">{open ? "접기" : "펼치기"}</span>
+      </button>
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 
 import ComplexPanel from "@/components/ComplexPanel";
+import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -17,8 +18,10 @@ import {
   facilitiesToGeoJSON,
   fetchComplexMarkers,
   fetchFacilityMarkers,
+  fetchRegionOutline,
   fetchMapStats,
   type FacilityKind,
+  type OutlineLod,
   type HousingType,
   type MapStats,
   markersToGeoJSON,
@@ -27,11 +30,17 @@ import {
 } from "@/lib/api";
 import {
   buildFillColorExpression,
+  DEFAULT_RAMP,
+  loadRampKey,
+  RAMPS,
+  saveRampKey,
+  type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
   NO_DATA_STRIPE,
   perPyeong,
   valuedCodes,
+  viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
@@ -40,14 +49,47 @@ import {
   BASEMAP_VECTOR_SOURCE,
   fillOpacity,
   HIDDEN_BASEMAP_LAYERS,
+  ISLAND_LABELS,
   KOREAN_NAME,
+  outlineLodFor,
   pitchForZoom,
+  SELECTION_COLOR,
+  SELECTION_FROST,
+  type SelectionFrame,
+  SELECTION_WIDTH,
+  selectionWidth,
+  SEA_COLOR,
+  SEA_LABEL_COLOR,
+  SEA_LABEL_HALO,
+  SEA_PATTERN_ID,
+  RIVER_COLOR,
+  WATER_FILL_LAYERS,
+  WATER_LINE_LAYERS,
+  WATER_LABEL_LAYERS,
+  BOUNDARY_WIDTH,
+  selectionColorFor,
+  selectionOffset,
+  subwayCasingWidth as subwayCasingWidthExpr,
+  subwayWidth as subwayWidthExpr,
+  selectionFrame,
+  traceGradient,
   STATION_FILTER,
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
 } from "@/lib/mapStyle";
-import { enabledKinds, kindExpression } from "@/lib/facilities";
+import {
+  COMPLEX_HIT_RADIUS,
+  drawPill,
+  PILL_IMAGE,
+  PILL_IMAGE_SELECTED,
+  PILL_PADDING,
+  PILL_STYLES,
+  pillTextExpression,
+} from "@/lib/complexMarkers";
+import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
+import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
+import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
@@ -56,6 +98,8 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+// 누르면 단지를 고르는 레이어(알약 + 점 주변 넓은 범위)
+const COMPLEX_CLICK_LAYERS = ["hm-complex-labels", "hm-complex-hit"];
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 /** maplibre worker 파일 주소. scripts/copy-maplibre-worker.mjs가 복사해 둔다(번들링 때문에 기본 주소가 틀어진다). */
@@ -83,11 +127,24 @@ export default function KoreaMap() {
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
+  // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
+  const [colorScope, setColorScope] = useState<ColorScope>("view");
+  const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
+  // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {} });
+  // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP });
+  const ramp = RAMPS[view.ramp];
+  const rampRef = useRef<readonly string[]>(ramp);
+  const selColor = selectionColorFor(view.ramp);
+  const selColorRef = useRef(selColor);
+  useEffect(() => {
+    rampRef.current = ramp;
+  }, [ramp]);
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
 
@@ -102,6 +159,20 @@ export default function KoreaMap() {
       center: KOREA_INITIAL_VIEW.center,
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
+      // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
+      dragPan: MOUSE_MOTION.dragPan,
+      doubleClickZoom: false,
+    });
+    map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
+    // 더블클릭: 누른 곳을 중심으로 한 단계 확대(Shift면 축소), 가속 후 감속
+    map.on("dblclick", (e) => {
+      e.preventDefault();
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
+      // 같은 순간에 지도의 마우스 처리기가 진행 중인 카메라 움직임을 멈추므로, 다음 화면 갱신에서 시작한다(측정으로 확인)
+      requestAnimationFrame(() =>
+        map.easeTo({ zoom, around: e.lngLat, duration: reduce ? 0 : MOUSE_MOTION.doubleClickMs, easing: easeInOutCubic }),
+      );
     });
     // 3D 하이브리드: 카메라가 움직이는 매 프레임에 확대 단계로 기울기를 정한다(확대 → 비스듬히, 축소 → 내려다봄)
     map.setTransformCameraUpdate((next) => ({
@@ -164,24 +235,55 @@ export default function KoreaMap() {
             ...common,
             id: `hm-line-${lv}`,
             type: "line",
-            paint: { "line-color": "#ffffff", "line-width": lv === "dong" ? 0.4 : 0.8, "line-opacity": 0.8 },
+            paint: { "line-color": "#ffffff", "line-width": BOUNDARY_WIDTH[lv], "line-opacity": 1 },
           },
           firstLabel,
         );
-        // 선택한 지역 테두리(처음에는 아무 지역도 고르지 않는 조건)
+        // 선택한 지역 안쪽 글래스(반투명 흰 막). 투명도는 테두리 움직임에 맞춰 effect 4에서 바뀐다
+        map.addLayer(
+          {
+            ...common,
+            id: `hm-selected-frost-${lv}`,
+            type: "fill",
+            filter: ["==", ["get", "code"], ""] as unknown as never,
+            paint: { "fill-color": SELECTION_FROST, "fill-opacity": 0 },
+          },
+          firstLabel,
+        );
+        // 선택한 지역 테두리: 바깥쪽 은은한 빛 + 파란 선(처음에는 아무 지역도 고르지 않는 조건). 움직임은 effect 4
+        map.addLayer(
+          {
+            ...common,
+            id: `hm-selected-glow-${lv}`,
+            type: "line",
+            filter: ["==", ["get", "code"], ""] as unknown as never,
+            paint: {
+              "line-color": SELECTION_COLOR,
+              "line-width": 10,
+              "line-blur": 6,
+              "line-opacity": 0,
+              "line-offset": selectionOffset() as never,
+            },
+          },
+          firstLabel,
+        );
         map.addLayer(
           {
             ...common,
             id: `hm-selected-${lv}`,
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
-            paint: { "line-color": "#171717", "line-width": 2.5 },
+            paint: {
+              "line-color": SELECTION_COLOR,
+              "line-width": selectionWidth(1) as never,
+              "line-offset": selectionOffset() as never,
+            },
           },
           firstLabel,
         );
         map.on("click", `hm-fill-${lv}`, (e: MapLayerMouseEvent) => {
           // 단지 마커를 누른 경우에는 그 아래 동네 클릭을 무시한다(마커 클릭이 처리한다)
-          if (map.queryRenderedFeatures(e.point, { layers: ["hm-complex-circles"] }).length > 0) return;
+          if (map.queryRenderedFeatures(e.point, { layers: COMPLEX_CLICK_LAYERS }).length > 0) return;
           const f = e.features?.[0];
           if (f) {
             setSelectedComplexId(null);
@@ -193,12 +295,37 @@ export default function KoreaMap() {
       }
       // 단지 마커: 화면 범위의 단지를 API에서 받아 채운다(아래 effect 3)
       map.addSource("complexes", { type: "geojson", data: EMPTY_FC });
+      // 흰 알약(평당가) + 점. 알약이 겹쳐 숨겨져도 점은 남고, 점 주변을 넓게 눌러도 고른다(lib/complexMarkers.ts)
+      for (const [id, style] of Object.entries(PILL_STYLES)) {
+        if (map.hasImage(id)) continue;
+        const pill = drawPill(style);
+        map.addImage(id, pill.data, pill.options);
+      }
+      map.addLayer({
+        id: "hm-complex-hit",
+        type: "circle",
+        source: "complexes",
+        minzoom: MARKER_MIN_ZOOM,
+        paint: {
+          "circle-radius": COMPLEX_HIT_RADIUS,
+          "circle-color": "#000000",
+          "circle-opacity": 0.01,
+          // 기울인 화면에서도 먼 곳 단지까지 화면 기준 14px(기본값 map이면 먼 곳은 9px까지 줄어듦, 측정)
+          "circle-pitch-scale": "viewport",
+        },
+      });
       map.addLayer({
         id: "hm-complex-circles",
         type: "circle",
         source: "complexes",
         minzoom: MARKER_MIN_ZOOM,
-        paint: { "circle-radius": 5, "circle-color": "#171717", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
+        paint: {
+          "circle-radius": 4,
+          "circle-color": "#1d1d1f",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2,
+          "circle-pitch-scale": "viewport",
+        },
       });
       map.addLayer({
         id: "hm-complex-labels",
@@ -206,42 +333,36 @@ export default function KoreaMap() {
         source: "complexes",
         minzoom: MARKER_MIN_ZOOM,
         layout: {
-          "text-field": ["get", "label"],
-          "text-font": ["Noto Sans Regular"], // 배경 지도(positron)가 제공하는 글꼴. 한글도 그려진다
-          "text-size": 11,
-          "text-offset": [0, 1.1],
-          "text-anchor": "top",
-          "text-optional": true, // 겹치면 글자만 숨기고 점은 남긴다
+          "text-field": pillTextExpression() as never,
+          "text-font": ["Noto Sans Bold"], // 배경 지도가 제공하는 글꼴. 한글도 그려진다
+          "text-size": 12,
+          "text-line-height": 1.25,
+          "text-anchor": "bottom",
+          "text-offset": [0, -0.9], // 점 바로 위
+          "icon-image": PILL_IMAGE,
+          // 알약은 글자 상자 + 여백(위·오른쪽·아래·왼쪽 px)에 맞춰 늘어난다. 따로 옮기면 글자와 어긋나므로 offset 없음
+          "icon-text-fit": "both",
+          "icon-text-fit-padding": PILL_PADDING,
+          "symbol-sort-key": ["-", 0, ["coalesce", ["get", "n"], 0]], // 겹치면 거래가 많은 단지를 먼저
         },
-        paint: { "text-color": "#171717", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+        paint: { "text-color": "#1d1d1f" },
       });
       // 생활 시설(학교·병원·마트): 색 동그라미 + 한 글자. 이름은 많이 확대했을 때만(아래 effect 7)
       map.addSource("facilities", { type: "geojson", data: EMPTY_FC });
+      // 아이콘 이미지(학사모·십자·쇼핑카트)를 등록하고, 종류에 맞는 이미지를 고른다
+      for (const kind of FACILITY_KINDS) {
+        if (!map.hasImage(facilityImageId(kind))) map.addImage(facilityImageId(kind), drawFacilityIcon(kind), { pixelRatio: 2 });
+      }
       map.addLayer({
-        id: "hm-facility-circles",
-        type: "circle",
-        source: "facilities",
-        minzoom: MARKER_MIN_ZOOM,
-        paint: {
-          "circle-radius": 9,
-          "circle-color": kindExpression("color") as never,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 1.5,
-        },
-      });
-      map.addLayer({
-        id: "hm-facility-glyphs",
+        id: "hm-facility-icons",
         type: "symbol",
         source: "facilities",
         minzoom: MARKER_MIN_ZOOM,
         layout: {
-          "text-field": kindExpression("glyph") as never,
-          "text-font": ["Noto Sans Bold"],
-          "text-size": 10,
-          "text-allow-overlap": true,
-          "text-ignore-placement": true,
+          "icon-image": iconImageExpression() as never,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
-        paint: { "text-color": "#ffffff" },
       });
       map.addLayer({
         id: "hm-facility-labels",
@@ -258,6 +379,58 @@ export default function KoreaMap() {
         },
         paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
+      // 선택 테두리가 경계를 따라 그려지는 선(경계선 API로 채움). line-progress를 쓰려면 lineMetrics가 필요하다
+      map.addSource("selection-outline", { type: "geojson", data: EMPTY_FC, lineMetrics: true });
+      // 선택 테두리(바깥 경계 데이터로 그림: 섬마다·잔 굴곡마다 선이 그어지지 않게). 빛 → 선 → 그려지는 선 순서
+      map.addLayer({
+        id: "hm-selection-glow",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": SELECTION_COLOR,
+          "line-width": 10,
+          "line-blur": 6,
+          "line-opacity": 0,
+          "line-offset": selectionOffset() as never,
+        },
+      });
+      map.addLayer({
+        id: "hm-selection-line",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": SELECTION_COLOR,
+          "line-width": selectionWidth(0) as never,
+          "line-offset": selectionOffset() as never,
+        },
+      });
+      map.addLayer({
+        id: "hm-selection-trace",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+        paint: {
+          "line-width": selectionWidth(1) as never,
+          "line-gradient": traceGradient(0) as never,
+          "line-offset": selectionOffset() as never,
+        },
+      });
+      // 섬 이름(독도): 배경 지도에는 축소 화면에서 이름이 없어 직접 붙인다
+      map.addSource("islands", { type: "geojson", data: ISLAND_LABELS });
+      map.addLayer({
+        id: "hm-island-labels",
+        type: "symbol",
+        source: "islands",
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 15] as never,
+          "text-allow-overlap": true,
+        },
+        paint: { "text-color": "#1f2937", "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
+      });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
       map.addSource("subway", {
@@ -265,9 +438,9 @@ export default function KoreaMap() {
         url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
         attribution: "© OpenStreetMap 노선",
       });
-      const subwayWidth = ["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5];
+      const subwayWidth = subwayWidthExpr();
       // 테두리는 노선보다 양쪽 1px씩 굵게(zoom 식은 interpolate 맨 바깥에만 쓸 수 있어 따로 정의)
-      const subwayCasingWidth = ["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7];
+      const subwayCasingWidth = subwayCasingWidthExpr();
       map.addLayer(
         {
           id: "hm-subway-casing",
@@ -320,16 +493,60 @@ export default function KoreaMap() {
       for (const id of HIDDEN_BASEMAP_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
       }
-      map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
-        const id = e.features?.[0]?.properties.id;
-        if (id != null) setSelectedComplexId(Number(id));
-      });
-      map.on("mouseenter", "hm-complex-circles", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "hm-complex-circles", () => (map.getCanvas().style.cursor = ""));
+      // 에메랄드빛 바다(물 색만 바꿈)
+      if (!map.hasImage(SEA_PATTERN_ID)) map.addImage(SEA_PATTERN_ID, seaPattern());
+      for (const id of WATER_FILL_LAYERS) {
+        if (!map.getLayer(id)) continue;
+        map.setPaintProperty(id, "fill-color", SEA_COLOR);
+        map.setPaintProperty(id, "fill-pattern", SEA_PATTERN_ID);
+      }
+      for (const id of WATER_LINE_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "line-color", RIVER_COLOR);
+      for (const id of WATER_LABEL_LAYERS) {
+        if (!map.getLayer(id)) continue;
+        map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
+        map.setPaintProperty(id, "text-halo-color", SEA_LABEL_HALO);
+      }
+      // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
+      // 선택 테두리는 지하철 노선 위에(노선에 가려진다는 지적, 2026-11-23). 역 점·이름만 그 위에 둔다
+      for (const lv of LEVELS) {
+        map.moveLayer(`hm-selected-glow-${lv}`, "hm-station-dots");
+        map.moveLayer(`hm-selected-${lv}`, "hm-station-dots");
+      }
+      map.moveLayer("hm-selection-glow", "hm-station-dots");
+      map.moveLayer("hm-selection-line", "hm-station-dots");
+      map.moveLayer("hm-selection-trace", "hm-station-dots");
+      // 단지 마커는 다른 모든 것 위에(3D 건물·노선·시설 아이콘에 가리지 않게)
+      for (const id of ["hm-complex-hit", "hm-complex-circles", "hm-complex-labels"]) map.moveLayer(id);
+      for (const layer of COMPLEX_CLICK_LAYERS) {
+        map.on("click", layer, (e: MapLayerMouseEvent) => {
+          const id = e.features?.[0]?.properties.id;
+          if (id != null) setSelectedComplexId(Number(id));
+        });
+        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+      }
+      // 저장해 둔 지도 색(이 브라우저에만 기억)을 지도가 준비된 뒤 불러온다
+      const savedRamp = loadRampKey();
+      if (savedRamp !== DEFAULT_RAMP) setView((v) => ({ ...v, ramp: savedRamp }));
+      setMapInstance(map);
       setMapReady(true);
     });
 
     const onZoom = () => setLevel(levelForZoom(map.getZoom()));
+    // 오른쪽 버튼을 제자리에서 눌렀다 떼면 선택 해제(끌면 3D 회전이므로 4px 넘게 움직였으면 무시)
+    let rightDown: { x: number; y: number } | null = null;
+    map.on("mousedown", (e) => {
+      if (e.originalEvent.button === 2) rightDown = { x: e.point.x, y: e.point.y };
+    });
+    map.on("mouseup", (e) => {
+      if (e.originalEvent.button !== 2 || !rightDown) return;
+      const moved = Math.hypot(e.point.x - rightDown.x, e.point.y - rightDown.y);
+      rightDown = null;
+      if (moved <= 4) {
+        setSelectedCode(null);
+        setSelectedComplexId(null);
+      }
+    });
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => {
       if (e.id === "no-data-stripe" && !map.hasImage("no-data-stripe")) {
@@ -352,7 +569,7 @@ export default function KoreaMap() {
     const apply = (s: MapStats) => {
       const map = mapRef.current;
       if (!map) return;
-      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks) as never);
+      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks, rampRef.current) as never);
       // 빗금: 이 단계의 지역 중 대표값이 "없는" 곳(목록에 없거나 값이 null)
       map.setFilter(`hm-nodata-${level}`, [
         "all",
@@ -396,9 +613,7 @@ export default function KoreaMap() {
       fetchComplexMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], housingType, { signal: controller.signal })
         .then((markers) =>
           source?.setData(
-            markersToGeoJSON(markers, (m) =>
-              m.median_per_m2 != null ? `${m.name} ${formatKrw(perPyeong(m.median_per_m2))}` : m.name,
-            ),
+            markersToGeoJSON(markers, (m) => (m.median_per_m2 != null ? formatKrw(perPyeong(m.median_per_m2)) : null)),
           ),
         )
         .catch(() => undefined); // 마커는 보조 정보라 실패해도 지도는 그대로 쓴다
@@ -410,6 +625,43 @@ export default function KoreaMap() {
       map.off("moveend", refresh);
     };
   }, [mapReady, housingType]);
+
+  // 8) 색 기준: 지도가 멈출 때마다(idle) 보이는 지역의 값으로 경계를 다시 나눠 칠한다(사용자 요청, 2026-11-19).
+  //    경계값이 그대로면 다시 칠하지 않는다(다시 칠하면 또 idle이 와서 무한 반복되는 것도 막는다).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !stats) return;
+    let last = "";
+    const recolor = () => {
+      const layer = `hm-fill-${stats.level}`;
+      if (!map.getLayer(layer)) return;
+      let next: { breaks: number[]; scope: ColorScope };
+      if (colorScope === "nation") {
+        next = { breaks: stats.breaks, scope: "nation" };
+      } else {
+        const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
+        next = viewBreaks(stats.items, visible, stats.breaks);
+      }
+      const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}|${ramp.join(",")}`;
+      if (key === last) return;
+      last = key;
+      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks, ramp) as never);
+      setScale(next);
+    };
+    // 시세가 도착한 순간 타일이 덜 그려져 있으면 보이는 지역이 적게 잡혀 전국 기준으로 떨어진다(실제로 겪음).
+    // 행정구역 타일이 다 들어올 때와, 한 번 더 그린 뒤의 idle에서 다시 계산해 바로잡는다.
+    const onSource = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
+      if (e.sourceId === "regions" && e.isSourceLoaded) recolor();
+    };
+    recolor();
+    map.on("idle", recolor);
+    map.on("sourcedata", onSource);
+    map.triggerRepaint();
+    return () => {
+      map.off("idle", recolor);
+      map.off("sourcedata", onSource);
+    };
+  }, [mapReady, stats, colorScope, ramp]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
@@ -441,6 +693,34 @@ export default function KoreaMap() {
     };
   }, [mapReady, facilityKinds]);
 
+  // 9) 선택 테두리 색: 지도 색이 파랑 계열이면 오렌지로(묻히지 않게)
+  useEffect(() => {
+    selColorRef.current = selColor;
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const lv of LEVELS) {
+      map.setPaintProperty(`hm-selected-${lv}`, "line-color", selColor);
+      map.setPaintProperty(`hm-selected-glow-${lv}`, "line-color", selColor);
+    }
+    map.setPaintProperty("hm-selection-line", "line-color", selColor);
+    map.setPaintProperty("hm-selection-glow", "line-color", selColor);
+  }, [mapReady, selColor]);
+
+  // 10) 고른 단지는 파란 알약 + 흰 글자, 다른 알약보다 위에
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const sel = ["==", ["get", "id"], selectedComplexId ?? -1];
+    map.setLayoutProperty("hm-complex-labels", "icon-image", ["case", sel, PILL_IMAGE_SELECTED, PILL_IMAGE] as never);
+    map.setPaintProperty("hm-complex-labels", "text-color", ["case", sel, "#ffffff", "#1d1d1f"] as never);
+    map.setLayoutProperty(
+      "hm-complex-labels",
+      "symbol-sort-key",
+      ["case", sel, -1e9, ["-", 0, ["coalesce", ["get", "n"], 0]]] as never,
+    );
+    map.setPaintProperty("hm-complex-circles", "circle-color", ["case", sel, SELECTION_COLOR, "#1d1d1f"] as never);
+  }, [mapReady, selectedComplexId]);
+
   // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {
     const map = mapRef.current;
@@ -455,7 +735,117 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
-    for (const lv of LEVELS) map.setFilter(`hm-selected-${lv}`, ["==", ["get", "code"], selectedCode ?? ""] as never);
+    const filter = ["==", ["get", "code"], selectedCode ?? ""] as never;
+    for (const lv of LEVELS) {
+      map.setFilter(`hm-selected-${lv}`, filter);
+      map.setFilter(`hm-selected-glow-${lv}`, filter);
+      map.setFilter(`hm-selected-frost-${lv}`, filter);
+      // 선택한 지역은 흰 경계선을 빼서 파란 선 옆으로 다른 선이 비치지 않게 한다
+      map.setFilter(`hm-line-${lv}`, ["all", ["==", ["get", "level"], lv], ["!=", ["get", "code"], selectedCode ?? ""]] as never);
+    }
+    const traceSource = map.getSource("selection-outline") as { setData: (d: unknown) => void } | undefined;
+    // 어느 쪽으로 그리나: "trace" = 바깥 경계 데이터(기본), "appear" = 경계 데이터를 못 받았을 때 지도 타일 테두리
+    let mode: "trace" | "appear" | null = null;
+    const paint = (f: SelectionFrame) => {
+      const outline = mode === "trace";
+      const tile = mode === "appear";
+      const width = selectionWidth(f.width / SELECTION_WIDTH) as never;
+      const none = selectionWidth(0) as never;
+      for (const lv of LEVELS) {
+        map.setPaintProperty(`hm-selected-${lv}`, "line-width", tile ? width : none);
+        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", tile ? f.glow : 0);
+        map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
+      }
+      map.setPaintProperty("hm-selection-line", "line-width", outline ? width : none);
+      map.setPaintProperty("hm-selection-glow", "line-opacity", outline ? f.glow : 0);
+      map.setLayoutProperty("hm-selection-trace", "visibility", outline && f.trace !== null ? "visible" : "none");
+      if (outline && f.trace !== null) {
+        map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace, selColorRef.current) as never);
+      }
+    };
+    // 지금 확대 단계의 벌만 받아 그리고, 구간을 넘을 때만 그 벌을 받아 바꿔 끼운다(받은 벌은 기억)
+    const controller = new AbortController();
+    const cache = new Map<string, OutlineLod["geometry"]>();
+    let shown = "";
+    let wanted = "";
+    let onSource: ((e: { sourceId?: string; isSourceLoaded?: boolean }) => void) | null = null;
+    const setGeometry = (geometry: OutlineLod["geometry"]) => {
+      if (!geometry) return false;
+      traceSource?.setData({ type: "Feature", geometry, properties: {} });
+      return true;
+    };
+    const loadLod = async (name: string): Promise<OutlineLod["geometry"]> => {
+      if (cache.has(name)) return cache.get(name) ?? null;
+      const [lod] = await fetchRegionOutline(selectedCode!, name, { signal: controller.signal });
+      cache.set(name, lod?.geometry ?? null);
+      return lod?.geometry ?? null;
+    };
+    const showLod = () => {
+      const name = outlineLodFor(map.getZoom());
+      if (!selectedCode || name === shown || name === wanted) return;
+      wanted = name;
+      loadLod(name)
+        .then((geometry) => {
+          if (wanted !== name) return; // 그 사이 다른 단계로 넘어감
+          if (setGeometry(geometry)) shown = name;
+        })
+        .catch(() => undefined);
+    };
+    map.on("zoom", showLod);
+    if (!selectedCode) {
+      traceSource?.setData(EMPTY_FC);
+      paint(selectionFrame(Number.POSITIVE_INFINITY));
+      return () => {
+        map.off("zoom", showLod);
+      };
+    }
+    paint(selectionFrame(0));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    const run = (m: "trace" | "appear") => {
+      if (mode) return;
+      mode = m;
+      // '동작 줄이기' 설정이면 바로 마지막 모습
+      if (reduced) {
+        paint(selectionFrame(Number.POSITIVE_INFINITY, m));
+        return;
+      }
+      const start = performance.now();
+      const step = (now: number) => {
+        const f = selectionFrame(now - start, m);
+        paint(f);
+        if (!f.done) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    };
+    // 경계를 따라 그려짐 → 빛 두 번 숨쉬기 → 멈춤. 경계 데이터를 0.4초 안에 못 받으면 지도 타일 테두리로 "나타남"
+    const fallback = window.setTimeout(() => run("appear"), 400);
+    // 경계 데이터는 지도의 작업 스레드가 처리한 뒤에야 그려진다. 그 전에 시계를 시작하면 선이 처음 보일 때
+    // 이미 70% 가까이 진행돼 있었다(사용자 지적). 그래서 소스가 다 불러와진 뒤 다음 화면 갱신에서 시작한다.
+    const first = outlineLodFor(map.getZoom());
+    wanted = first;
+    loadLod(first)
+      .then((geometry) => {
+        if (mode) return;
+        window.clearTimeout(fallback);
+        onSource = (e) => {
+          if (e.sourceId !== "selection-outline" || !e.isSourceLoaded) return;
+          map.off("sourcedata", onSource!);
+          onSource = null;
+          requestAnimationFrame(() => run("trace"));
+        };
+        map.on("sourcedata", onSource);
+        if (setGeometry(geometry)) shown = first;
+        else run("appear"); // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로
+      })
+      .catch(() => undefined); // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
+    return () => {
+      controller.abort();
+      window.clearTimeout(fallback);
+      cancelAnimationFrame(raf);
+      map.off("zoom", showLod);
+      if (onSource) map.off("sourcedata", onSource);
+    };
   }, [mapReady, selectedCode]);
 
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기
@@ -464,7 +854,7 @@ export default function KoreaMap() {
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
-        map.flyTo({ ...camera, zoom: clampZoomToLevel(item.level, camera.zoom ?? map.getZoom()), duration: 800 });
+        map.flyTo({ ...camera, zoom: clampZoomToLevel(item.level, camera.zoom ?? map.getZoom()), duration: MOTION.moveMs, easing: easeInOutCubic });
       }
     }
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
@@ -475,8 +865,27 @@ export default function KoreaMap() {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-4 pt-16 [&>*]:pointer-events-auto">
-        <SearchBox onSelect={onSearchSelect} />
+      {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
+        <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
+          <h1 className="shrink-0 text-[17px] font-semibold tracking-[-0.02em]">하우스머치</h1>
+          <SearchBox onSelect={onSearchSelect} />
+        </div>
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+          <button type="button" role="radio" aria-checked="true" className="hm-seg-item px-4 py-2">
+            시세
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked="false"
+            aria-disabled="true"
+            title="내 예산으로 살 수 있는 곳 보기 — 곧 추가됩니다"
+            className="hm-seg-item px-4 py-2"
+          >
+            살 수 있는 곳
+          </button>
+        </div>
         <TypeSwitch value={housingType} onChange={setHousingType} />
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
@@ -485,12 +894,20 @@ export default function KoreaMap() {
         )}
       </div>
       <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
-        <Legend stats={stats} />
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} />
       </div>
       <div
-        className={`pointer-events-none absolute bottom-8 right-4 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:block sm:right-[26rem]" : ""}`}
+        className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
       >
-        <MapControls value={view} onChange={setView} />
+        <Compass map={mapInstance} />
+        <MapControls
+          value={view}
+          onChange={(next) => {
+            // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
+            if (next.ramp !== view.ramp) saveRampKey(next.ramp);
+            setView(next);
+          }}
+        />
       </div>
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
       {selectedComplexId != null && (

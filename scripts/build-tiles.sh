@@ -2,6 +2,7 @@
 # 행정구역 경계 지도 타일(PMTiles) 만들기 (ADR-0003).
 #   1) 브이월드에서 전국 경계를 받아 build/regions.geojsonl 로 저장 (backend/.env 의 VWORLD_API_KEY 필요)
 #   2) tippecanoe 로 frontend/public/tiles/regions.pmtiles 생성
+#      경계는 단순화를 더 하지 않는다(강하게 단순화해 보니 지역 경계가 틀어져서 되돌림, 사용자 결정 2026-11-23).
 #   3) 같은 경계를 DB(regions.geom)에 저장 (DB 컨테이너 필요)
 #   4) OpenStreetMap 지하철·광역철도 노선 → frontend/public/tiles/subway.pmtiles
 # 결과 파일은 생성물이라 git에 넣지 않는다(.gitignore). 배포 때 S3에 올린다.
@@ -40,3 +41,5 @@ ls -lh frontend/public/tiles/subway.pmtiles
 
 # 3) 같은 경계를 DB(regions.geom)에도 넣는다: 검색 결과로 지도를 이동할 범위, 공간 질의에 쓴다
 (cd backend && uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl)
+# 선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 regions.outline에 저장(전 지역 약 5분)
+(cd backend && uv run python -m app.workers.cli build-outlines)

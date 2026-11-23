@@ -34,13 +34,13 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
-      className="flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-xl bg-white/97 text-neutral-900 shadow-lg ring-1 ring-black/5 sm:max-h-[calc(100dvh-6rem)] sm:w-96"
+      className="hm-sheet hm-sheet-enter flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-6.5rem)] sm:w-[23.75rem]"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-neutral-100 px-4 pb-3 pt-4">
+      <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">{detail?.name ?? "불러오는 중"}</h2>
+          <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
           {detail && (
-            <p className="truncate text-xs text-neutral-500">
+            <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">
               {TYPE_LABEL[detail.housing_type]}
               {detail.build_year && ` · ${detail.build_year}년`} · {detail.address}
             </p>
@@ -49,36 +49,38 @@ export default function ComplexPanel({
         <button
           type="button"
           onClick={onClose}
-          className="-m-1 rounded p-1 text-neutral-500 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
           aria-label="닫기"
         >
-          ✕
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </header>
-      <div className="flex flex-col gap-4 overflow-y-auto px-4 py-3">
+      <div className="flex flex-col gap-3.5 overflow-y-auto px-4 pb-4">
         {error && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-[#c4251b]">
             {error}
           </p>
         )}
-        {!detail && !error && <p className="text-sm text-neutral-500">불러오는 중입니다…</p>}
+        {!detail && !error && <p className="text-sm text-[#6e6e73]">불러오는 중입니다…</p>}
         {detail && (
           <>
             {detail.median_per_m2 != null && (
-              <div>
-                <p className="text-xs text-neutral-500">최근 12개월 거래 {detail.n}건 평당 중위가</p>
-                <p className="text-2xl font-semibold tabular-nums">{formatKrw(perPyeong(detail.median_per_m2))}</p>
+              <div className="hm-group px-4 py-3.5">
+                <p className="text-[13px] text-[#6e6e73]">최근 12개월 거래 {detail.n}건 평당 중위가</p>
+                <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{formatKrw(perPyeong(detail.median_per_m2))}</p>
               </div>
             )}
-            <div>
-              <h3 className="text-xs font-medium text-neutral-700">거래 내역</h3>
+            <div className="hm-group overflow-hidden">
+              <h3 className="px-4 pb-1 pt-3 text-[13px] font-semibold text-[#1d1d1f]">거래 내역</h3>
               {detail.trades.length === 0 ? (
-                <p className="mt-1 text-xs text-neutral-500">거래가 없습니다.</p>
+                <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">거래가 없습니다.</p>
               ) : (
-                <ul className="mt-1 divide-y divide-neutral-100 text-xs">
+                <ul className="divide-y divide-[#e5e5ea] text-[14px]">
                   {detail.trades.map((t, i) => (
-                    <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 py-1.5 tabular-nums">
-                      <span className="text-neutral-600">
+                    <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5 tabular-nums">
+                      <span className="text-[#3a3a3c]">
                         {t.deal_date.replaceAll("-", ".")}
                         {t.area_m2 != null && ` · ${Math.round(t.area_m2)}㎡`}
                         {t.floor != null && ` · ${t.floor}층`}
@@ -92,11 +94,11 @@ export default function ComplexPanel({
             <button
               type="button"
               onClick={() => onOpenRegion(detail.region_code)}
-              className="self-start text-xs text-orange-700 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-orange-500"
+              className="self-start text-xs text-[#8a4b00] underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
             >
               이 동네 시세 보기
             </button>
-            <p className="text-[11px] text-neutral-500">해제된 거래는 뺐습니다 · {detail.source}</p>
+            <p className="text-[11px] text-[#6e6e73]">해제된 거래는 뺐습니다 · {detail.source}</p>
           </>
         )}
       </div>

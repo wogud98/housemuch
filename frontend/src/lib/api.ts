@@ -162,14 +162,18 @@ export async function fetchComplexDetail(id: number, init?: RequestInit): Promis
 }
 
 /** 단지 마커 목록 → 지도 GeoJSON. 라벨(평당 가격)도 여기서 만들어 지도는 그리기만 한다. */
-export function markersToGeoJSON(markers: readonly ComplexMarker[], label: (m: ComplexMarker) => string) {
+/** 단지 마커 → GeoJSON. short = 평당가(없으면 이름), full = 이름 + 평당가 두 줄. */
+export function markersToGeoJSON(markers: readonly ComplexMarker[], price: (m: ComplexMarker) => string | null) {
   return {
     type: "FeatureCollection" as const,
-    features: markers.map((m) => ({
-      type: "Feature" as const,
-      geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
-      properties: { id: m.id, name: m.name, label: label(m) },
-    })),
+    features: markers.map((m) => {
+      const p = price(m);
+      return {
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
+        properties: { id: m.id, name: m.name, n: m.n, short: p ?? m.name, full: p ? `${m.name}\n${p}` : m.name },
+      };
+    }),
   };
 }
 
@@ -210,4 +214,22 @@ export function facilitiesToGeoJSON(items: readonly FacilityMarker[]) {
       properties: { id: f.id, kind: f.kind, category: f.category, name: f.name },
     })),
   };
+}
+
+/** 선택 테두리용 바깥 경계 한 벌(확대 단계별). geometry가 null이면 그 단계에서는 너무 작아 사라진 것. */
+export interface OutlineLod {
+  name: string;
+  min_zoom: number;
+  geometry: { type: string; coordinates: unknown } | null;
+}
+
+/**
+ * 선택한 지역의 바깥 경계(섬·잔 굴곡 정리). 서버가 미리 계산해 둔 값. lod를 주면 그 한 벌만 받는다
+ * (화면은 지금 확대 단계의 것만 받아 전송량을 줄인다: 섬이 많은 군은 전부 받으면 1MB가 넘는다).
+ */
+export async function fetchRegionOutline(code: string, lod?: string, init?: RequestInit): Promise<OutlineLod[]> {
+  const q = lod ? `?lod=${encodeURIComponent(lod)}` : "";
+  const res = await fetch(`${getApiBaseUrl()}/regions/${encodeURIComponent(code)}/outline${q}`, init);
+  if (!res.ok) throw new ApiError(res.status, `경계를 불러오지 못했습니다 (HTTP ${res.status})`);
+  return ((await res.json()) as { lods: OutlineLod[] }).lods;
 }
