@@ -29,7 +29,7 @@ const base: LoanEstimate = {
 describe("explainLoan (왜 이 금액인가요)", () => {
   it("LTV에 걸리면: 모은 돈 ÷ (1 - LTV), 소득으로는 안 바뀐다는 안내", () => {
     const e = explainLoan(base, 150_000_000);
-    expect(e.formula).toBe("1억 5,000만원 ÷ 60% = 2억 5,000만원 → 대출 1억원");
+    expect(e.formula).toBe("1억 5,000만원 ÷ 60% = 2억 5,000만원 → 최대 대출 1억원");
     expect(e.bars.map((b) => [b.key, b.amount, b.binding])).toEqual([
       ["ltv", 100_000_000, true],
       ["cap", 600_000_000, false],

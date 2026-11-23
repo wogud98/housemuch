@@ -40,7 +40,7 @@ export function explainLoan(r: LoanEstimate, savings: number): Explanation {
     const own = 1 - r.ltv_rate;
     return {
       headline: `집값의 ${pct(r.ltv_rate)}까지만 빌릴 수 있어, 나머지 ${pct(own)}를 모은 돈으로 내야 합니다. 모은 돈 ${won(savings)}이 ${pct(own)}가 되는 집이 최대입니다.`,
-      formula: `${won(savings)} ÷ ${pct(own)} = ${won(r.max_price)} → 대출 ${won(r.loan)}`,
+      formula: `${won(savings)} ÷ ${pct(own)} = ${won(r.max_price)} → 최대 대출 ${won(r.loan)}`,
       bars,
       levers: [
         "소득·금리·만기를 바꿔도 이 금액은 그대로입니다(LTV가 먼저 막고 있어서).",

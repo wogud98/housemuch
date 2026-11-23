@@ -178,7 +178,7 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
               <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 text-[14px]">
                 <dt className="text-[#3a3a3c]">모은 돈</dt>
                 <dd className="text-right tabular-nums">{formatKrwExact(manToWon(savings))}</dd>
-                <dt className="text-[#3a3a3c]">필요한 대출</dt>
+                <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
                 <dd className="text-right font-semibold tabular-nums">{formatKrwExact(result.loan)}</dd>
                 {/* 설명이 길어 한 줄에 두면 오른쪽 숫자 칸이 (!) 버튼을 덮는다 → 두 줄로 */}
                 <dt className="col-span-2 text-[#3a3a3c]">
@@ -200,7 +200,7 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
                 <dd className="col-span-2 -mt-1 text-right tabular-nums">
                   {pct(result.rate, 2)} + {pct(result.stress_rate, 2)} = {pct(result.dsr_rate, 2)}
                 </dd>
-                <dt className="text-[#3a3a3c]">월 상환액 (실제 금리)</dt>
+                <dt className="text-[#3a3a3c]">최대 대출 시 월 상환액</dt>
                 <dd className="text-right tabular-nums">{formatKrwExact(result.monthly_payment)}</dd>
               </dl>
               <details className="mt-1 text-[12px] text-[#3a3a3c]">

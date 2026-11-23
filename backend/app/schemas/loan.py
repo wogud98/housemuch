@@ -33,7 +33,7 @@ class SourceItem(BaseModel):
 
 class LoanEstimateResponse(BaseModel):
     max_price: int = Field(description="살 수 있는 최대 집값(원)")
-    loan: int = Field(description="그때 필요한 대출(원)")
+    loan: int = Field(description="최대 대출 금액(원): 최대 집값을 살 때 빌리는 금액")
     binding: Binding = Field(description="대출 가능액을 정한 한도: ltv·cap(총액 한도)·dsr·none")
     area: Area
     area_name: str | None = Field(description="규제지역이면 지정 이름")
