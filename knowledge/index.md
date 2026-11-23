@@ -17,4 +17,4 @@ okf_version: "0.2"
 - `loan/rules.json`: 주택 구입 목적 주담대 규제 수치(규제지역, LTV, 대출 총액 한도, DSR, 스트레스 금리·적용비율). 항목마다 시행 기간과 공식 출처. 기준 2026-11-23
 
 # 계산 (computations/)
-(아직 없음)
+- `computations/loan-limit.md`: 대출 한도 계산 계약(Attested Computation) — 입력값, 계산 코드, 확인 방법

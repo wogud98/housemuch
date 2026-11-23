@@ -1,0 +1,29 @@
+"""상담 챗봇 도구 입력·대화 형식(T-007). 도구 입력 설명은 LLM이 읽는 도구 설명서이기도 하다."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class LoanCalcArgs(BaseModel):
+    """대출 한도로 살 수 있는 최대 집값 계산(loan_calc). LLM은 값만 채우고 계산식은 바꿀 수 없다."""
+
+    region_name: str = Field(
+        description="살 집이 있는 지역 이름(예: 서울, 대전 유성구, 봉명동)", max_length=50
+    )
+    savings: int = Field(ge=0, le=10**12, description="모은 돈(원)")
+    annual_income: int = Field(ge=0, le=10**11, description="연소득(원, 부부 합산 가능)")
+    other_monthly_payment: int = Field(
+        0, ge=0, le=10**10, description="매달 갚는 다른 대출 원리금(원). 모르면 0"
+    )
+    first_home: bool = Field(False, description="생애최초 주택 구입이면 true")
+    rate: float | None = Field(
+        None,
+        ge=0,
+        le=0.3,
+        description="대출 금리(연, 0.045 = 4.5%). 말하지 않았으면 비움(기본 금리)",
+    )
+    product: Literal["variable", "mixed_5y", "periodic_5y"] | None = Field(
+        None, description="금리 유형. 모르면 비움"
+    )
+    years: Literal[30, 40] | None = Field(None, description="만기(년). 모르면 비움")
