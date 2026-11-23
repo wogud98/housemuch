@@ -1,0 +1,65 @@
+{
+  "version": "2026-11-23",
+  "description": "주택 구입 목적 주택담보대출 규제 수치. 계산은 backend/app/domain/loan_calc.py. 숫자는 여기에만 둔다(ADR-0004). 기간(from·to)이 지난 규칙은 쓰지 않는다.",
+  "sources": {
+    "fsc-20251015": {"title": "금융위원회, 토지거래허가구역·규제지역 지정, 대출규제 보완 등 「주택시장 안정화 대책」 (2025.10.15)", "url": "https://www.fsc.go.kr/no010101/85437"},
+    "molit-20251015": {"title": "국토교통부, 규제지역 및 토지거래허가구역 서울 전역 및 경기 12개 지역 확대 지정 (2025.10.15)", "url": "https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?lcmspage=1&id=95091308"},
+    "fsc-20260630": {"title": "금융위원회, 규제지역 추가 지정 관련 「긴급 가계부채 점검회의」 개최 (2026.6.30)", "url": "https://www.fsc.go.kr/no010101/87222"},
+    "fsc-20250627": {"title": "금융위원회, 수도권 중심의 「가계부채 관리 강화 방안」 (생애최초 LTV 70%, 2025.6)", "url": "https://www.fsc.go.kr/no010101/84824"},
+    "fsc-87550": {"title": "금융위원회 보도설명자료 (생애최초 LTV 우대 유지)", "url": "https://www.fsc.go.kr/no010102/87550"},
+    "fsc-20250520": {"title": "금융위원회, 3단계 스트레스 DSR 시행방안 확정·발표 (2025.5.20) <표2> 적용비율", "url": "https://www.fsc.go.kr/no010101/84617"},
+    "fsc-notice-2026-362": {"title": "금융위원회 공고 제2026-362호, 3단계 스트레스 DSR 행정지도 변경 시행 예고 (2026.6.18)", "url": "https://better.fsc.go.kr/fsc_new/status/adminMap/PrvntcDetail.do?muNo=144&postNo=5349&stNo=11"}
+  },
+  "areas": {
+    "capital_code_prefixes": ["11", "28", "41"],
+    "regulated": [
+      {"prefix": "11", "name": "서울특별시 전역", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41290", "name": "과천시", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41210", "name": "광명시", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41131", "name": "성남시 수정구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41133", "name": "성남시 중원구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41135", "name": "성남시 분당구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41111", "name": "수원시 장안구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41115", "name": "수원시 팔달구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41117", "name": "수원시 영통구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41173", "name": "안양시 동안구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41465", "name": "용인시 수지구", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41430", "name": "의왕시", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41450", "name": "하남시", "from": "2025-10-16", "source": "molit-20251015"},
+      {"prefix": "41597", "name": "화성시 동탄구", "from": "2026-07-01", "source": "fsc-20260630"},
+      {"prefix": "41463", "name": "용인시 기흥구", "from": "2026-07-01", "source": "fsc-20260630"},
+      {"prefix": "41310", "name": "구리시", "from": "2026-07-01", "source": "fsc-20260630"}
+    ]
+  },
+  "ltv": [
+    {"area": "regulated", "buyer": "no_home", "rate": 0.40, "from": "2025-10-16", "source": "fsc-20251015", "note": "무주택자·처분조건부 1주택자"},
+    {"area": "regulated", "buyer": "first_home", "rate": 0.70, "from": "2025-06-28", "source": "fsc-87550", "note": "6개월 안에 전입해야 함"},
+    {"area": "capital", "buyer": "no_home", "rate": 0.70, "from": "2025-06-28", "source": "fsc-20250627"},
+    {"area": "capital", "buyer": "first_home", "rate": 0.70, "from": "2025-06-28", "source": "fsc-20250627", "note": "6개월 안에 전입해야 함"},
+    {"area": "local", "buyer": "no_home", "rate": 0.70, "from": "2025-06-28", "source": "fsc-20250627"},
+    {"area": "local", "buyer": "first_home", "rate": 0.80, "from": "2025-06-28", "source": "fsc-87550"}
+  ],
+  "loan_caps": [
+    {"areas": ["regulated", "capital"], "from": "2025-10-16", "source": "fsc-20251015",
+     "brackets": [
+       {"price_max": 1500000000, "cap": 600000000},
+       {"price_max": 2500000000, "cap": 400000000},
+       {"price_max": null, "cap": 200000000}
+     ]}
+  ],
+  "dsr": {"bank_limit": 0.40, "source": "fsc-20250520"},
+  "stress": [
+    {"areas": ["regulated", "capital"], "rate": 0.030, "from": "2025-10-16", "source": "fsc-notice-2026-362",
+     "ratios": {"variable": 1.0, "mixed_5y": 0.8, "periodic_5y": 0.4}, "ratios_source": "fsc-20250520"},
+    {"areas": ["local"], "rate": 0.0075, "from": "2025-07-01", "to": "2026-12-31", "source": "fsc-notice-2026-362",
+     "ratios": {"variable": 1.0, "mixed_5y": 0.6, "periodic_5y": 0.3}, "ratios_source": "fsc-20250520",
+     "provisional": true,
+     "note": "지방 주담대는 산출된 스트레스 금리(1.5%)의 50%(0.75%)와 2단계 적용비율을 2026-12-31까지 적용한다는 행정지도 변경 '예고'까지 확인. 최종 확정 자료 미확인"}
+  ],
+  "products": {
+    "variable": {"label": "변동금리", "fixed_years": 0},
+    "mixed_5y": {"label": "5년 고정 후 변동(혼합형)", "fixed_years": 5},
+    "periodic_5y": {"label": "5년마다 금리 조정(주기형)", "fixed_years": 5}
+  },
+  "defaults": {"rate": 0.040, "rate_note": "한국은행 평균 주담대 금리(ECOS)를 받기 전 임시값", "product": "variable", "years": 30, "buyer": "no_home"}
+}

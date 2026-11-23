@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     data_go_kr_service_key: SecretStr | None = None
     # 브이월드 오픈API 인증키. 행정구역 경계(지도 색칠용)를 받는 데 쓴다(T-005).
     vworld_api_key: SecretStr | None = None
+    # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
+    ecos_api_key: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")

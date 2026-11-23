@@ -1,4 +1,5 @@
 # 하우스머치 backend 이미지. api와 worker가 같은 이미지를 쓰고, 실행 명령만 다르다.
+# 빌드 기준 폴더는 저장소 최상위(knowledge/를 함께 넣기 위해). 넣을 파일은 Dockerfile.dockerignore가 정한다.
 FROM python:3.13-slim
 
 # uv 실행 파일만 공식 이미지에서 복사해 온다(버전 고정).
@@ -10,10 +11,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 # 의존성 먼저 설치: 코드만 바뀌었을 때 이 단계를 캐시로 건너뛰어 빌드가 빠르다.
-COPY pyproject.toml uv.lock ./
+COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY app ./app
+COPY backend/app ./app
+# 대출 규정 등 지식 번들(규칙 파일은 코드와 함께 배포한다, ADR-0004)
+COPY knowledge ./knowledge
 
 # root가 아닌 사용자로 실행한다(컨테이너가 뚫려도 피해를 줄인다).
 RUN useradd --create-home --uid 1000 appuser

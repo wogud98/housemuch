@@ -1,0 +1,8 @@
+# 빌드 기준 폴더가 저장소 최상위라, 필요한 것만 넣는다(나머지는 모두 제외: 프론트엔드·비밀값·캐시 등)
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app
+!knowledge
+**/__pycache__
+**/.env*
