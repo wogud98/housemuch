@@ -55,6 +55,14 @@ class Settings(BaseSettings):
         "gemini-flash-lite-latest",
     ]
     chat_daily_limit: int = 5
+    # 로그인(ADR-0006): Google·카카오 OAuth. 콜백 주소는 이 API의 /auth/{google|kakao}/callback
+    # (쿠키가 화면과 같은 사이트로 전달되도록 로컬은 localhost로 통일한다. 127.0.0.1과 localhost는 다른 사이트다)
+    auth_public_base_url: str = "http://localhost:8000"
+    auth_frontend_url: str = "http://localhost:3000"
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    kakao_rest_api_key: str | None = None  # 카카오 앱의 REST API 키(= client_id)
+    kakao_client_secret: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")
