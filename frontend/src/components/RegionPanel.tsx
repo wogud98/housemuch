@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
-import { monthLabel } from "@/lib/trend";
+import { fullMonth, monthLabel } from "@/lib/trend";
 
 /**
  * 지역을 누르면 뜨는 상세 패널: 대표 시세, 월별 추이, 최고·최저, 최근 거래.
@@ -100,7 +100,11 @@ export default function RegionPanel({
               <div className="hm-group px-4 py-3">
                 <TrendChart
                   title={`월별 ${perM2 ? "평당 중위가" : "거래가 중위값"}`}
-                  points={detail.trend.map((p, i) => ({ label: monthLabel(p.base_ym, i === 0), value: p.value }))}
+                  points={detail.trend.map((p, i) => ({
+                    label: monthLabel(p.base_ym, i === 0),
+                    value: p.value,
+                    full: fullMonth(p.base_ym),
+                  }))}
                   format={show}
                 />
               </div>

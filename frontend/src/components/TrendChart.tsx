@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { linePath, niceTicks, type Point, xPositions } from "@/lib/trend";
+import { labelEvery, linePath, niceTicks, type Point, xPositions } from "@/lib/trend";
 
 /**
  * 시세 추이 꺾은선 그래프(계열 1개). 라이브러리 없이 SVG로 그린다.
@@ -32,6 +32,7 @@ export default function TrendChart({
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const xs = xPositions(points.length, innerW);
+  const every = labelEvery(points.length);
   const yOf = (v: number) => innerH - ((v - domain[0]) / (domain[1] - domain[0] || 1)) * innerH;
   const path = linePath(points, innerW, innerH, domain);
   const lastIdx = points.findLastIndex((p) => p.value !== null);
@@ -46,7 +47,7 @@ export default function TrendChart({
           viewBox={`0 0 ${W} ${H}`}
           className="mt-1 block h-auto w-full"
           role="img"
-          aria-label={`${title}: ${points.map((p) => `${p.label} ${p.value === null ? "데이터 부족" : format(p.value)}`).join(", ")}`}
+          aria-label={`${title}: ${points.map((p) => `${p.full ?? p.label} ${p.value === null ? "데이터 부족" : format(p.value)}`).join(", ")}`}
           onMouseLeave={() => setHover(null)}
         >
           <g transform={`translate(${PAD.left},${PAD.top})`}>
@@ -63,11 +64,14 @@ export default function TrendChart({
               <path d={`${path}L${xs[lastIdx]},${innerH}L${xs[points.findIndex((p) => p.value !== null)]},${innerH}Z`} fill={LINE_COLOR} opacity={0.1} />
             )}
             <path d={path} fill="none" stroke={LINE_COLOR} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {points.map((p, i) => (
-              <text key={p.label} x={xs[i]} y={innerH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
-                {p.label}
-              </text>
-            ))}
+            {/* 달이 많으면(예: 18개월) 몇 칸마다 하나씩만, 마지막 달은 항상. 같은 이름("9월")이 해마다 반복되므로 키는 순번 */}
+            {points.map((p, i) =>
+              i % every === 0 || i === points.length - 1 ? (
+                <text key={i} x={xs[i]} y={innerH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
+                  {p.label}
+                </text>
+              ) : null,
+            )}
             {activePoint?.value != null && (
               <>
                 {hover !== null && <line x1={xs[active]} x2={xs[active]} y1={0} y2={innerH} stroke="#9ca3af" strokeWidth={1} />}
@@ -79,7 +83,7 @@ export default function TrendChart({
               const half = innerW / Math.max(1, points.length - 1) / 2;
               return (
                 <rect
-                  key={`hit-${p.label}`}
+                  key={`hit-${i}`}
                   x={xs[i] - half}
                   y={0}
                   width={half * 2}
@@ -93,7 +97,7 @@ export default function TrendChart({
         </svg>
         {activePoint && (
           <p className="mt-0.5 text-xs tabular-nums text-neutral-700" aria-live="polite">
-            <span className="text-neutral-500">{activePoint.label}</span>{" "}
+            <span className="text-neutral-500">{activePoint.full ?? activePoint.label}</span>{" "}
             <b className="font-semibold">{activePoint.value === null ? "데이터 부족" : format(activePoint.value)}</b>
           </p>
         )}
@@ -101,9 +105,9 @@ export default function TrendChart({
       <table className="sr-only">
         <caption>{title}</caption>
         <tbody>
-          {points.map((p) => (
-            <tr key={p.label}>
-              <th scope="row">{p.label}</th>
+          {points.map((p, i) => (
+            <tr key={i}>
+              <th scope="row">{p.full ?? p.label}</th>
               <td>{p.value === null ? "데이터 부족" : format(p.value)}</td>
             </tr>
           ))}

@@ -5,6 +5,17 @@
 export interface Point {
   label: string; // x축 표시(예: "10월")
   value: number | null; // null이면 그 달은 선을 끊는다(데이터 부족)
+  full?: string; // 마우스를 올렸을 때·화면 읽기용 전체 이름(예: "2025년 9월"). 없으면 label
+}
+
+/** x축 글자를 몇 칸마다 보여 줄지: 최대 7개 정도만(18개월이면 3칸마다). 마지막 점은 항상 보인다. */
+export function labelEvery(n: number, maxLabels = 7): number {
+  return Math.max(1, Math.ceil(n / maxLabels));
+}
+
+/** "202509" → "2025년 9월" */
+export function fullMonth(ym: string): string {
+  return `${ym.slice(0, 4)}년 ${Number(ym.slice(4))}월`;
 }
 
 /** 최소~최대를 포함하는 보기 좋은 눈금 값(예: 1,200만 / 1,300만 / 1,400만). */
