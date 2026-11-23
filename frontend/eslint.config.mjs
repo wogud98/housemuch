@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-verify/**", // scripts/verify.sh 빌드 폴더(개발 서버와 분리)
     "out/**",
     "build/**",
     "next-env.d.ts",
