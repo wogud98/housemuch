@@ -311,3 +311,34 @@ export async function fetchRegulatedAreas(init?: RequestInit): Promise<Regulated
 export function regulatedAreaFor(areas: readonly RegulatedArea[], code: string): RegulatedArea | null {
   return areas.find((a) => code.startsWith(a.prefix)) ?? null;
 }
+
+/** 상담 챗봇(POST /chat). 로그인 전에는 IP 기준 하루 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 30분 뒤 지워짐). */
+export interface ChatReply {
+  conversation_id: string;
+  kind: "answer" | "ask" | "refuse" | "error";
+  answer: string;
+  calc: (Partial<LoanEstimate> & { region?: string | null }) | null;
+  sources: { title: string; doc_path: string }[];
+  notices: string[];
+  remaining: number;
+}
+
+export async function postChat(question: string, conversationId: string | null, init?: RequestInit): Promise<ChatReply> {
+  const res = await fetch(`${getApiBaseUrl()}/chat`, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, conversation_id: conversationId }),
+  });
+  if (!res.ok) {
+    let detail = `상담 응답을 받지 못했습니다 (HTTP ${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // 본문이 JSON이 아니면 기본 문구
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as ChatReply;
+}
