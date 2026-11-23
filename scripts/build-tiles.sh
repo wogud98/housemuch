@@ -2,9 +2,7 @@
 # 행정구역 경계 지도 타일(PMTiles) 만들기 (ADR-0003).
 #   1) 브이월드에서 전국 경계를 받아 build/regions.geojsonl 로 저장 (backend/.env 의 VWORLD_API_KEY 필요)
 #   2) tippecanoe 로 frontend/public/tiles/regions.pmtiles 생성
-#      경계 단순화: 3D가 시작되는 14단계만 세밀하게, 그보다 축소한 단계는 강하게 단순화(-S 20, low-detail 10)해
-#      곧은 선으로 그린다. 세밀한 경계를 축소 화면에 그리면 잔 지그재그가 겹쳐 선이 뿌옇게 보였다(사용자 지적, 2026-11-23).
-#      덕분에 파일도 17MB → 6MB.
+#      경계는 단순화를 더 하지 않는다(강하게 단순화해 보니 지역 경계가 틀어져서 되돌림, 사용자 결정 2026-11-23).
 #   3) 같은 경계를 DB(regions.geom)에 저장 (DB 컨테이너 필요)
 #   4) OpenStreetMap 지하철·광역철도 노선 → frontend/public/tiles/subway.pmtiles
 # 결과 파일은 생성물이라 git에 넣지 않는다(.gitignore). 배포 때 S3에 올린다.
@@ -24,9 +22,8 @@ fi
 #  --extend-zooms-if-still-dropping : 그래도 넘치면 더 확대된 단계에서 보이게 한다
 #  -P                           : 줄 단위 GeoJSON을 병렬로 읽는다
 tippecanoe -o frontend/public/tiles/regions.pmtiles --force \
-  -Z0 -z14 -P \
+  -Z0 -z13 -P \
   --detect-shared-borders \
-  -S 20 --low-detail=10 --simplify-only-low-zooms \
   --coalesce-densest-as-needed --extend-zooms-if-still-dropping \
   --name "housemuch regions" \
   --attribution '<a href="https://www.vworld.kr" target="_blank">브이월드</a>' \
