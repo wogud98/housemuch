@@ -9,7 +9,7 @@ mode: operate
 시안: https://claude.ai/artifact/X9owBqMBaxBxqULXEARf8P (1 시세 모드 · 1b 살 수 있는 곳 모드 · 2 단지 · 3 상담 · 4a/4b 휴대폰)
 
 ## 글꼴
-- 애플 기기: 시스템 글꼴(SF Pro, Apple SD Gothic Neo). 그 밖: Pretendard(OFL)를 직접 내장(구현 시 할 일).
+- 애플 기기: 시스템 글꼴(SF Pro, Apple SD Gothic Neo) — 글꼴을 받지 않음. 그 밖: Pretendard 가변(OFL), 동적 부분 집합(92조각 중 화면에 나온 글자 조각만 받음, `pretendard` npm 패키지로 자체 호스팅, font-display: swap).
 - 큰 제목 26–34px 700, 자간 -0.02~-0.03em. 본문 14–15px. 숫자는 tabular-nums.
 
 ## 색

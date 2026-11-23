@@ -19,10 +19,12 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  /* 운영체제 기본 글꼴(애플: SF·Apple SD Gothic Neo, 윈도우: 맑은 고딕). 외부 글꼴을 받지 않아 첫 화면이 빠르다 */
+  /* 애플 기기는 시스템 글꼴(SF·Apple SD Gothic Neo)을 그대로 써서 글꼴을 하나도 받지 않고,
+     그 밖(윈도우·안드로이드)은 Pretendard(가변·동적 부분 집합, layout.tsx)에서 화면에 나온 글자 조각만 받는다.
+     브라우저는 실제로 쓰는 글꼴만 내려받으므로 순서가 곧 자원 절약이다 */
   font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo",
-    "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, "Pretendard Variable", Pretendard,
+    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
 
