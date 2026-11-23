@@ -146,3 +146,25 @@ export function traceGradient(p: number): unknown[] {
   if (p <= 0) return ["interpolate", ["linear"], ["line-progress"], 0, off, 1, off];
   return ["interpolate", ["linear"], ["line-progress"], 0, on, p, on, Math.min(p + 0.001, 1), off];
 }
+
+/**
+ * 선택 테두리 굵기(확대 단계별). 지하철 노선(8단계 1.2 → 12단계 2.5 → 16단계 5px)보다 늘 조금 굵게 해서,
+ * 노선과 겹치는 곳에서도 노선 바깥으로 파란 선이 보이게 한다(사용자 요청, 2026-11-23). k = 0~1(나타나는 중 비율).
+ */
+export function selectionWidth(k: number): unknown[] {
+  const c = Math.min(Math.max(k, 0), 1);
+  return ["interpolate", ["linear"], ["zoom"], 8, round2(3.2 * c), 12, round2(4.5 * c), 16, round2(7 * c)];
+}
+
+/**
+ * 바다: 에메랄드빛(사용자 요청, 2026-11-23). 배경 지도의 물 색만 바꾸므로 추가 자원이 들지 않는다.
+ * 물 이름 글자는 같은 계열의 진한 색으로(대비 확보).
+ */
+export const SEA_COLOR = "#7ad7cc";
+export const SEA_LABEL_COLOR = "#1f6f68";
+export const WATER_FILL_LAYERS = ["water"] as const;
+export const WATER_LINE_LAYERS = ["waterway_river", "waterway_other", "waterway_tunnel"] as const;
+export const WATER_LABEL_LAYERS = ["water_name_point_label", "water_name_line_label", "waterway_line_label"] as const;
+
+/** 지역 경계선: 불투명 흰색으로 또렷하게(전에는 0.4px·80%라 흐릿하다는 지적, 2026-11-23). */
+export const BOUNDARY_WIDTH = { sido: 1.5, sigungu: 1.5, dong: 1 } as const;

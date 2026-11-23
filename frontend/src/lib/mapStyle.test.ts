@@ -11,6 +11,7 @@ import {
   SELECTION_TRACE_MS,
   SELECTION_WIDTH,
   selectionFrame,
+  selectionWidth,
   STATION_FILTER,
   traceGradient,
 } from "./mapStyle";
@@ -108,5 +109,19 @@ describe("selectionFrame trace 모드 (경계를 따라 그려짐)", () => {
   it("그라데이션: 그려진 비율까지만 파랗다", () => {
     expect(traceGradient(0.4)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 0.4, "#0a84ff", 0.401, "rgba(10,132,255,0)"]);
     expect(traceGradient(1)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 1, "#0a84ff"]);
+  });
+});
+
+describe("selectionWidth (노선과 겹쳐도 파란 선이 보이게)", () => {
+  it("확대 단계마다 지하철 노선보다 굵다", () => {
+    const subway: Record<number, number> = { 8: 1.2, 12: 2.5, 16: 5 }; // KoreaMap의 노선 굵기
+    const expr = selectionWidth(1) as [string, unknown, unknown, ...number[]];
+    const stops = expr.slice(3) as number[];
+    for (let i = 0; i < stops.length; i += 2) expect(stops[i + 1]).toBeGreaterThan(subway[stops[i]] + 1);
+  });
+
+  it("나타나는 중에는 비율만큼 가늘다", () => {
+    expect(selectionWidth(0)).toEqual(["interpolate", ["linear"], ["zoom"], 8, 0, 12, 0, 16, 0]);
+    expect(selectionWidth(0.5)).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.6, 12, 2.25, 16, 3.5]);
   });
 });

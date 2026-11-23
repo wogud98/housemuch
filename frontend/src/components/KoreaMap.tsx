@@ -50,6 +50,13 @@ import {
   SELECTION_FROST,
   type SelectionFrame,
   SELECTION_WIDTH,
+  selectionWidth,
+  SEA_COLOR,
+  SEA_LABEL_COLOR,
+  WATER_FILL_LAYERS,
+  WATER_LINE_LAYERS,
+  WATER_LABEL_LAYERS,
+  BOUNDARY_WIDTH,
   selectionFrame,
   traceGradient,
   STATION_FILTER,
@@ -177,7 +184,7 @@ export default function KoreaMap() {
             ...common,
             id: `hm-line-${lv}`,
             type: "line",
-            paint: { "line-color": "#ffffff", "line-width": lv === "dong" ? 0.4 : 0.8, "line-opacity": 0.8 },
+            paint: { "line-color": "#ffffff", "line-width": BOUNDARY_WIDTH[lv], "line-opacity": 1 },
           },
           firstLabel,
         );
@@ -209,7 +216,7 @@ export default function KoreaMap() {
             id: `hm-selected-${lv}`,
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
-            paint: { "line-color": SELECTION_COLOR, "line-width": SELECTION_WIDTH },
+            paint: { "line-color": SELECTION_COLOR, "line-width": selectionWidth(1) as never },
           },
           firstLabel,
         );
@@ -288,7 +295,7 @@ export default function KoreaMap() {
         type: "line",
         source: "selection-outline",
         layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
-        paint: { "line-width": SELECTION_WIDTH, "line-gradient": traceGradient(0) as never },
+        paint: { "line-width": selectionWidth(1) as never, "line-gradient": traceGradient(0) as never },
       });
       // 섬 이름(독도): 배경 지도에는 축소 화면에서 이름이 없어 직접 붙인다
       map.addSource("islands", { type: "geojson", data: ISLAND_LABELS });
@@ -366,6 +373,16 @@ export default function KoreaMap() {
       for (const id of HIDDEN_BASEMAP_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
       }
+      // 에메랄드빛 바다(물 색만 바꿈)
+      for (const id of WATER_FILL_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "fill-color", SEA_COLOR);
+      for (const id of WATER_LINE_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "line-color", SEA_COLOR);
+      for (const id of WATER_LABEL_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
+      // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
+      for (const lv of LEVELS) {
+        map.moveLayer(`hm-selected-glow-${lv}`, "hm-subway");
+        map.moveLayer(`hm-selected-${lv}`, "hm-subway");
+      }
+      map.moveLayer("hm-selection-trace", "hm-subway");
       map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id;
         if (id != null) setSelectedComplexId(Number(id));
@@ -549,7 +566,7 @@ export default function KoreaMap() {
     const traceSource = map.getSource("selection-outline") as { setData: (d: unknown) => void } | undefined;
     const paint = (f: SelectionFrame) => {
       for (const lv of LEVELS) {
-        map.setPaintProperty(`hm-selected-${lv}`, "line-width", f.width);
+        map.setPaintProperty(`hm-selected-${lv}`, "line-width", selectionWidth(f.width / SELECTION_WIDTH) as never);
         map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", f.glow);
         map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
       }
