@@ -211,3 +211,10 @@ export function facilitiesToGeoJSON(items: readonly FacilityMarker[]) {
     })),
   };
 }
+
+/** 선택한 지역 경계선(테두리 애니메이션용, 약 5m 단순화). 없으면 오류. */
+export async function fetchRegionOutline(code: string, init?: RequestInit): Promise<{ type: string; coordinates: unknown }> {
+  const res = await fetch(`${getApiBaseUrl()}/regions/${encodeURIComponent(code)}/outline`, init);
+  if (!res.ok) throw new ApiError(res.status, `경계를 불러오지 못했습니다 (HTTP ${res.status})`);
+  return ((await res.json()) as { geometry: { type: string; coordinates: unknown } }).geometry;
+}

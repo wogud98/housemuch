@@ -110,3 +110,14 @@ async def upsert_region_geoms(
         )
         await session.execute(stmt)
     return len(rows)
+
+
+# 경계선 단순화 허용 오차(도). 약 5m: 화면 테두리 애니메이션용이라 이 정도면 충분하고 응답이 작아진다.
+OUTLINE_TOLERANCE_DEG = 0.00005
+
+
+async def region_outline_geojson(session: AsyncSession, code: str) -> str | None:
+    """지역 경계선(테두리만)을 GeoJSON 문자열로. 경계가 없는 지역(리 등)은 None."""
+    geom = func.ST_Boundary(func.ST_SimplifyPreserveTopology(Region.geom, OUTLINE_TOLERANCE_DEG))
+    stmt = select(func.ST_AsGeoJSON(geom, 6)).where(Region.code == code, Region.geom.is_not(None))
+    return await session.scalar(stmt)

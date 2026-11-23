@@ -12,8 +12,9 @@ export const BASEMAP_URL = "https://tiles.openfreemap.org/styles/liberty";
  * 숨기는 배경 지도 레이어: 상점·미용실·버스정류장 같은 시설 아이콘(liberty의 poi_*).
  * 미니멀 방향에 맞춰 숨기고, 필요한 시설(역, 학교·병원·마트)은 우리 레이어로 골라서 보여 준다(사용자 결정, 2026-11-19).
  * 지명·도로 이름·물 이름은 남긴다.
+ * boundary_3(시·군·구 경계 점선)도 숨긴다: 행정 경계는 우리 레이어가 그리고, 선택 테두리 안쪽에 흰 점선이 겹쳐 보였다(사용자 지적, 2026-11-23).
  */
-export const HIDDEN_BASEMAP_LAYERS = ["poi_r1", "poi_r7", "poi_r20", "poi_transit"] as const;
+export const HIDDEN_BASEMAP_LAYERS = ["poi_r1", "poi_r7", "poi_r20", "poi_transit", "boundary_3"] as const;
 
 /** 배경 지도의 OpenMapTiles 벡터 소스 이름. 역 표시가 이 소스를 쓴다. */
 export const BASEMAP_VECTOR_SOURCE = "openmaptiles";
@@ -87,32 +88,57 @@ export const ISLAND_LABELS = {
 /** 선택한 지역 테두리: 애플 시스템 블루. 선 + 바깥쪽 은은한 빛 두 겹. */
 export const SELECTION_COLOR = "#0a84ff";
 export const SELECTION_WIDTH = 3;
+/** 글래스 효과: 선택한 지역 안쪽을 반투명 흰 막으로 살짝 밝힌다(서리 낀 유리처럼). 빛 세기에 비례해 나타난다. */
+export const SELECTION_FROST = "rgba(255,255,255,0.22)";
 
 /**
- * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 나타남 0.5초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
- * t = 선택한 뒤 지난 시간(ms). 돌려주는 값: 선 굵기(px), 빛 세기(0~1), 끝났는지.
- * "경계를 따라 그려지는" 효과는 경계선 모양 API가 생기면 나타남 단계에 더한다.
+ * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 경계를 따라 그려짐 0.6초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
+ * 경계선(/regions/{code}/outline)을 제때 못 받으면 "굵어지며 나타남" 0.5초로 대신한다(mode "appear").
+ * t = 선택한 뒤 지난 시간(ms). 돌려주는 값:
+ *  - trace: 그려진 비율 0~1(그리는 중), null이면 그리는 선을 숨긴다(다 그렸거나 appear 모드)
+ *  - width: 지도 타일 테두리 굵기(px), glow: 바깥 빛 세기(0~1), done: 끝났는지
  */
+export const SELECTION_TRACE_MS = 600;
 export const SELECTION_APPEAR_MS = 500;
 export const SELECTION_BREATH_MS = 1400;
 export const SELECTION_BREATHS = 2;
 const GLOW_PEAK = 0.55;
 const GLOW_LOW = 0.2;
 const GLOW_REST = 0.35;
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
 
-export function selectionFrame(t: number): { width: number; glow: number; done: boolean } {
-  if (t <= 0) return { width: 0, glow: 0, done: false };
-  if (t < SELECTION_APPEAR_MS) {
-    const k = 1 - Math.pow(1 - t / SELECTION_APPEAR_MS, 3); // 끝에서 감속(ease-out)
-    return { width: round2(SELECTION_WIDTH * k), glow: round2(GLOW_PEAK * k), done: false };
+export interface SelectionFrame {
+  trace: number | null;
+  width: number;
+  glow: number;
+  done: boolean;
+}
+
+export function selectionFrame(t: number, mode: "trace" | "appear" = "appear"): SelectionFrame {
+  const intro = mode === "trace" ? SELECTION_TRACE_MS : SELECTION_APPEAR_MS;
+  if (t <= 0) return { trace: mode === "trace" ? 0 : null, width: 0, glow: 0, done: false };
+  if (t < intro) {
+    const k = easeOut(t / intro); // 끝에서 감속
+    return mode === "trace"
+      ? { trace: round2(k), width: 0, glow: round2(GLOW_PEAK * k), done: false }
+      : { trace: null, width: round2(SELECTION_WIDTH * k), glow: round2(GLOW_PEAK * k), done: false };
   }
-  const b = t - SELECTION_APPEAR_MS;
+  const b = t - intro;
   const total = SELECTION_BREATH_MS * SELECTION_BREATHS;
-  if (b >= total) return { width: SELECTION_WIDTH, glow: GLOW_REST, done: true };
+  if (b >= total) return { trace: null, width: SELECTION_WIDTH, glow: GLOW_REST, done: true };
   // 한 번 숨쉬기 = 밝음 → 어두움 → 밝음 (코사인 곡선이라 양 끝이 부드럽다). 마지막 숨은 쉼 상태로 내려앉는다.
   const phase = (b % SELECTION_BREATH_MS) / SELECTION_BREATH_MS;
   const wave = (1 + Math.cos(phase * 2 * Math.PI)) / 2; // 1 → 0 → 1
   const last = b >= total - SELECTION_BREATH_MS;
   const top = last ? GLOW_PEAK + (GLOW_REST - GLOW_PEAK) * phase : GLOW_PEAK;
-  return { width: SELECTION_WIDTH, glow: round2(GLOW_LOW + (top - GLOW_LOW) * wave), done: false };
+  return { trace: null, width: SELECTION_WIDTH, glow: round2(GLOW_LOW + (top - GLOW_LOW) * wave), done: false };
+}
+
+/** 그려진 비율 p만큼만 파랗게 칠하는 선 그라데이션(line-progress 기준). */
+export function traceGradient(p: number): unknown[] {
+  const on = SELECTION_COLOR;
+  const off = "rgba(10,132,255,0)";
+  if (p >= 1) return ["interpolate", ["linear"], ["line-progress"], 0, on, 1, on];
+  if (p <= 0) return ["interpolate", ["linear"], ["line-progress"], 0, off, 1, off];
+  return ["interpolate", ["linear"], ["line-progress"], 0, on, p, on, Math.min(p + 0.001, 1), off];
 }

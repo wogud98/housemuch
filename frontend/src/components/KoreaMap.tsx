@@ -17,6 +17,7 @@ import {
   facilitiesToGeoJSON,
   fetchComplexMarkers,
   fetchFacilityMarkers,
+  fetchRegionOutline,
   fetchMapStats,
   type FacilityKind,
   type HousingType,
@@ -46,8 +47,11 @@ import {
   KOREAN_NAME,
   pitchForZoom,
   SELECTION_COLOR,
+  SELECTION_FROST,
+  type SelectionFrame,
   SELECTION_WIDTH,
   selectionFrame,
+  traceGradient,
   STATION_FILTER,
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
@@ -177,6 +181,17 @@ export default function KoreaMap() {
           },
           firstLabel,
         );
+        // 선택한 지역 안쪽 글래스(반투명 흰 막). 투명도는 테두리 움직임에 맞춰 effect 4에서 바뀐다
+        map.addLayer(
+          {
+            ...common,
+            id: `hm-selected-frost-${lv}`,
+            type: "fill",
+            filter: ["==", ["get", "code"], ""] as unknown as never,
+            paint: { "fill-color": SELECTION_FROST, "fill-opacity": 0 },
+          },
+          firstLabel,
+        );
         // 선택한 지역 테두리: 바깥쪽 은은한 빛 + 파란 선(처음에는 아무 지역도 고르지 않는 조건). 움직임은 effect 4
         map.addLayer(
           {
@@ -265,6 +280,15 @@ export default function KoreaMap() {
           "text-optional": true,
         },
         paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+      });
+      // 선택 테두리가 경계를 따라 그려지는 선(경계선 API로 채움). line-progress를 쓰려면 lineMetrics가 필요하다
+      map.addSource("selection-outline", { type: "geojson", data: EMPTY_FC, lineMetrics: true });
+      map.addLayer({
+        id: "hm-selection-trace",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+        paint: { "line-width": SELECTION_WIDTH, "line-gradient": traceGradient(0) as never },
       });
       // 섬 이름(독도): 배경 지도에는 축소 화면에서 이름이 없어 직접 붙인다
       map.addSource("islands", { type: "geojson", data: ISLAND_LABELS });
@@ -518,28 +542,59 @@ export default function KoreaMap() {
     for (const lv of LEVELS) {
       map.setFilter(`hm-selected-${lv}`, filter);
       map.setFilter(`hm-selected-glow-${lv}`, filter);
+      map.setFilter(`hm-selected-frost-${lv}`, filter);
+      // 선택한 지역은 흰 경계선을 빼서 파란 선 옆으로 다른 선이 비치지 않게 한다
+      map.setFilter(`hm-line-${lv}`, ["all", ["==", ["get", "level"], lv], ["!=", ["get", "code"], selectedCode ?? ""]] as never);
     }
-    if (!selectedCode) return;
-    // 나타남 → 빛 두 번 숨쉬기 → 멈춤. '동작 줄이기' 설정이면 바로 마지막 모습
-    const paint = (f: { width: number; glow: number }) => {
+    const traceSource = map.getSource("selection-outline") as { setData: (d: unknown) => void } | undefined;
+    const paint = (f: SelectionFrame) => {
       for (const lv of LEVELS) {
         map.setPaintProperty(`hm-selected-${lv}`, "line-width", f.width);
         map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", f.glow);
+        map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
       }
+      map.setLayoutProperty("hm-selection-trace", "visibility", f.trace === null ? "none" : "visible");
+      if (f.trace !== null) map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace) as never);
     };
+    if (!selectedCode) {
+      paint(selectionFrame(Number.POSITIVE_INFINITY));
+      return;
+    }
+    // 경계를 따라 그려짐 → 빛 두 번 숨쉬기 → 멈춤. 경계선을 0.4초 안에 못 받으면 "굵어지며 나타남"으로 대신한다.
+    // '동작 줄이기' 설정이면 바로 마지막 모습
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       paint(selectionFrame(Number.POSITIVE_INFINITY));
       return;
     }
+    paint(selectionFrame(0));
+    const controller = new AbortController();
     let raf = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const f = selectionFrame(now - start);
-      paint(f);
-      if (!f.done) raf = requestAnimationFrame(step);
+    let started = false;
+    const run = (mode: "trace" | "appear") => {
+      if (started) return;
+      started = true;
+      const start = performance.now();
+      const step = (now: number) => {
+        const f = selectionFrame(now - start, mode);
+        paint(f);
+        if (!f.done) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const fallback = window.setTimeout(() => run("appear"), 400);
+    fetchRegionOutline(selectedCode, { signal: controller.signal })
+      .then((geometry) => {
+        if (started) return;
+        traceSource?.setData({ type: "Feature", geometry, properties: {} });
+        window.clearTimeout(fallback);
+        run("trace");
+      })
+      .catch(() => undefined); // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
+    return () => {
+      controller.abort();
+      window.clearTimeout(fallback);
+      cancelAnimationFrame(raf);
+    };
   }, [mapReady, selectedCode]);
 
   // 5) 검색 결과를 고르면: 그 지역 범위로 이동(그 단계가 보이게 확대 조정) → 상세 패널 열기

@@ -1,7 +1,7 @@
 """GET /regions/{code} 응답 형식 (동네 상세 패널)."""
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -38,3 +38,12 @@ class RegionDetailResponse(BaseModel):
     high_dispersion: bool
     recent_trades: list[TradeRow] = Field(description="최근 거래(해제 거래 제외, 최신순)")
     source: str = "국토교통부 실거래가 공개시스템(공공데이터포털)"
+
+
+class RegionOutlineResponse(BaseModel):
+    """GET /regions/{code}/outline: 선택 테두리가 경계를 따라 그려지는 애니메이션용 경계선."""
+
+    code: str
+    geometry: dict[str, Any] = Field(
+        description="GeoJSON LineString 또는 MultiLineString(WGS84, 약 5m 단순화)"
+    )

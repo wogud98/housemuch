@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -122,3 +123,45 @@ async def test_sigungu_detail_includes_trades_of_child_dongs(
 async def test_unknown_or_invalid_code(client: AsyncClient, session: AsyncSession) -> None:
     assert (await client.get("/regions/9999999999")).status_code == 404
     assert (await client.get("/regions/30200")).status_code == 422
+
+
+async def test_outline_returns_boundary_lines(session: AsyncSession, client: AsyncClient) -> None:
+    session.add(Region(code="3000000000", level=RegionLevel.SIDO, name="대전", full_name="대전"))
+    await session.flush()
+    session.add(
+        Region(
+            code="3020011100",
+            level=RegionLevel.DONG,
+            name="봉명동",
+            full_name="대전광역시 유성구 봉명동",
+            parent_code="3000000000",
+        )
+    )
+    await session.flush()
+    await session.execute(
+        text(
+            "UPDATE regions SET geom = ST_Multi(ST_MakeEnvelope(127.34, 36.34, 127.355, 36.355, 4326))"
+            " WHERE code = '3020011100'"
+        )
+    )
+
+    r = await client.get("/regions/3020011100/outline")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["code"] == "3020011100"
+    assert body["geometry"]["type"] in ("LineString", "MultiLineString")
+    coords = body["geometry"]["coordinates"]
+    ring = coords if body["geometry"]["type"] == "LineString" else coords[0]
+    assert ring[0] == ring[-1]  # 닫힌 테두리
+    assert {round(x, 3) for x, _ in ring} == {127.34, 127.355}
+    assert "max-age=86400" in r.headers["cache-control"]
+
+
+async def test_outline_missing_geometry_or_bad_code(
+    session: AsyncSession, client: AsyncClient
+) -> None:
+    session.add(Region(code="3000000000", level=RegionLevel.SIDO, name="대전", full_name="대전"))
+    await session.flush()
+    assert (await client.get("/regions/3000000000/outline")).status_code == 404  # 경계 없음
+    assert (await client.get("/regions/9999999999/outline")).status_code == 404
+    assert (await client.get("/regions/abc/outline")).status_code == 422

@@ -8,9 +8,11 @@ import {
   pitchForZoom,
   SELECTION_APPEAR_MS,
   SELECTION_BREATH_MS,
+  SELECTION_TRACE_MS,
   SELECTION_WIDTH,
   selectionFrame,
   STATION_FILTER,
+  traceGradient,
 } from "./mapStyle";
 
 describe("pitchForZoom (3D 하이브리드)", () => {
@@ -63,7 +65,7 @@ describe("HIDDEN_BASEMAP_LAYERS", () => {
 
 describe("selectionFrame (선택 테두리 움직임)", () => {
   it("나타남: 0에서 시작해 0.5초 뒤 제 굵기", () => {
-    expect(selectionFrame(0)).toEqual({ width: 0, glow: 0, done: false });
+    expect(selectionFrame(0)).toEqual({ trace: null, width: 0, glow: 0, done: false });
     const mid = selectionFrame(SELECTION_APPEAR_MS / 2);
     expect(mid.width).toBeGreaterThan(SELECTION_WIDTH / 2); // 감속 곡선이라 절반 시간에 절반보다 굵다
     expect(selectionFrame(SELECTION_APPEAR_MS).width).toBe(SELECTION_WIDTH);
@@ -77,9 +79,30 @@ describe("selectionFrame (선택 테두리 움직임)", () => {
 
   it("두 번 숨쉰 뒤 멈추고, 쉼 상태로 끝난다", () => {
     const end = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS * 2);
-    expect(end).toEqual({ width: SELECTION_WIDTH, glow: 0.35, done: true });
+    expect(end).toEqual({ trace: null, width: SELECTION_WIDTH, glow: 0.35, done: true });
     // 마지막 숨의 끝은 쉼 상태와 이어진다(튀지 않음)
     const almost = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS * 2 - 1);
     expect(Math.abs(almost.glow - end.glow)).toBeLessThan(0.02);
+  });
+});
+
+describe("selectionFrame trace 모드 (경계를 따라 그려짐)", () => {
+  it("그리는 동안은 그려진 비율이 늘고 타일 테두리는 숨긴다", () => {
+    expect(selectionFrame(0, "trace").trace).toBe(0);
+    const mid = selectionFrame(SELECTION_TRACE_MS / 2, "trace");
+    expect(mid.trace).toBeGreaterThan(0.5); // 감속 곡선
+    expect(mid.width).toBe(0);
+  });
+
+  it("다 그리면 그리는 선을 숨기고 타일 테두리로 넘긴 뒤 숨쉬기", () => {
+    const after = selectionFrame(SELECTION_TRACE_MS + 1, "trace");
+    expect(after.trace).toBeNull();
+    expect(after.width).toBe(SELECTION_WIDTH);
+    expect(selectionFrame(SELECTION_TRACE_MS + SELECTION_BREATH_MS * 2, "trace").done).toBe(true);
+  });
+
+  it("그라데이션: 그려진 비율까지만 파랗다", () => {
+    expect(traceGradient(0.4)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 0.4, "#0a84ff", 0.401, "rgba(10,132,255,0)"]);
+    expect(traceGradient(1)).toEqual(["interpolate", ["linear"], ["line-progress"], 0, "#0a84ff", 1, "#0a84ff"]);
   });
 });

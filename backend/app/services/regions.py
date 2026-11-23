@@ -1,5 +1,6 @@
 """동네 상세 조회 (use case): 추이, 최근 거래, 최고·최저."""
 
+import json
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -10,7 +11,7 @@ from app.domain.price_stats import RegionStat, default_base_ym
 from app.repositories import price_stats as stats_repo
 from app.repositories import regions as region_repo
 from app.repositories import trades as trade_repo
-from app.schemas.regions import RegionDetailResponse, TradeRow, TrendPoint
+from app.schemas.regions import RegionDetailResponse, RegionOutlineResponse, TradeRow, TrendPoint
 
 
 class RegionNotFoundError(LookupError):
@@ -77,3 +78,10 @@ async def get_region_detail(
             for t, cname, dname in trades
         ],
     )
+
+
+async def get_region_outline(session: AsyncSession, code: str) -> RegionOutlineResponse:
+    raw = await region_repo.region_outline_geojson(session, code)
+    if raw is None:
+        raise RegionNotFoundError(code)
+    return RegionOutlineResponse(code=code, geometry=json.loads(raw))
