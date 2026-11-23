@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, type ChatReply, postChat } from "@/lib/api";
+import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
 
 type Msg = { role: "user"; text: string } | { role: "assistant"; reply: ChatReply } | { role: "system"; text: string };
@@ -172,7 +173,21 @@ function Answer({ reply }: { reply: ChatReply }) {
   const c = reply.calc;
   return (
     <div className="flex max-w-[92%] flex-col gap-2.5 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
-      <p className="whitespace-pre-wrap">{reply.answer}</p>
+      <p className="whitespace-pre-wrap">
+        {parseAnswer(reply.answer).map((p, i) =>
+          p.kind === "bold" ? (
+            <strong key={i} className="font-semibold">
+              {p.text}
+            </strong>
+          ) : p.kind === "cite" ? (
+            <sup key={i} className="ml-0.5 text-[11px] font-semibold text-[#0071e3]" title={reply.sources[p.n - 1]?.title}>
+              {p.n}
+            </sup>
+          ) : (
+            <span key={i}>{p.text}</span>
+          ),
+        )}
+      </p>
       {c && c.max_price != null && c.loan != null && (
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
           {c.region && (
