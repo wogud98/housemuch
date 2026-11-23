@@ -14,7 +14,10 @@ fi
 [[ -z "$BASE" ]] && { echo "기준 브랜치 없음, 건너뜀"; exit 0; }
 [[ "$(git rev-parse HEAD 2>/dev/null)" == "$(git rev-parse "$BASE")" ]] && git diff --quiet HEAD && { echo "기준과 동일, 건너뜀"; exit 0; }
 
-if git log "$BASE"..HEAD --format=%B 2>/dev/null | grep -q '\[test-change-approved\]'; then
+# 로그를 먼저 변수에 담는다: pipefail 아래에서 `git log | grep -q`는 grep이 먼저 끝나 git log가 SIGPIPE로 실패하고,
+# 승인 표시가 있어도 "없음"으로 처리되던 버그가 있었다(2026-11-23 확인)
+approved_log="$(git log "$BASE"..HEAD --format=%B 2>/dev/null || true)"
+if grep -q '\[test-change-approved\]' <<<"$approved_log"; then
   echo "⚠️  [test-change-approved] 커밋 있음 — 사람 리뷰 필요"; exit 0
 fi
 
