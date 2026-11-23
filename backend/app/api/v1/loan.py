@@ -13,9 +13,9 @@ router = APIRouter(tags=["loan"])
 
 
 @router.post("/loan/estimate", response_model=LoanEstimateResponse)
-def loan_estimate(req: LoanEstimateRequest, response: Response) -> LoanEstimateResponse:
+async def loan_estimate(req: LoanEstimateRequest, response: Response) -> LoanEstimateResponse:
     try:
-        result = estimate(req)
+        result = await estimate(req)
     except RuleError as e:
         # 규정 기간이 끝났거나 맞는 규정이 없음: 틀린 숫자를 보여 주느니 계산하지 않는다
         raise HTTPException(

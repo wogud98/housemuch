@@ -1,13 +1,18 @@
 """대출 한도 계산: 규칙 파일(knowledge/loan/rules.json)을 읽어 domain/loan_calc에 넘긴다."""
 
 import json
+import logging
+import time
 from datetime import date, datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.ecos import MORTGAGE_RATE, EcosError, latest_monthly
+from app.core.config import get_settings
 from app.domain.loan_calc import LoanInput, RuleError, calculate
 from app.repositories import regions as region_repo
 from app.schemas.loan import (
@@ -19,6 +24,11 @@ from app.schemas.loan import (
 )
 
 KST = timezone(timedelta(hours=9), name="KST")
+logger = logging.getLogger(__name__)
+
+# 기본 금리: 한국은행 주담대 평균 금리(월). 12시간마다 한 번만 받고, 못 받으면 규칙 파일의 임시값
+_RATE_TTL_S = 12 * 3600
+_rate_cache: dict[str, tuple[float, float, str]] = {}  # "rate" → (받은 시각, 금리, 근거 문구)
 
 __all__ = ["RuleError", "estimate", "load_rules", "regulated_areas"]
 
@@ -40,10 +50,37 @@ def load_rules() -> dict[str, Any]:
     raise FileNotFoundError("knowledge/loan/rules.json을 찾지 못했습니다")
 
 
-def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
+async def default_rate(defaults: dict[str, Any]) -> tuple[float, str]:
+    """(기본 금리, 근거 문구). ECOS 키가 없거나 실패하면 규칙 파일 임시값."""
+    cached = _rate_cache.get("rate")
+    if cached and time.monotonic() - cached[0] < _RATE_TTL_S:
+        return cached[1], cached[2]
+    fallback = (float(defaults["rate"]), str(defaults.get("rate_note", "")))
+    key = get_settings().ecos_api_key
+    if key is None or not key.get_secret_value():
+        return fallback
+    today = datetime.now(KST).date()
+    start = (today.replace(day=1) - timedelta(days=200)).strftime("%Y%m")
+    try:
+        async with httpx.AsyncClient() as http:
+            v = await latest_monthly(
+                http, key.get_secret_value(), *MORTGAGE_RATE, start, today.strftime("%Y%m")
+            )
+    except EcosError as e:
+        logger.warning("기본 금리를 받지 못해 임시값을 씀: %s", e)
+        return fallback
+    note = f"한국은행 예금은행 주택담보대출 평균 금리(신규취급액, {v.ym[:4]}년 {int(v.ym[4:])}월)"
+    _rate_cache["rate"] = (time.monotonic(), round(v.value / 100, 4), note)
+    return round(v.value / 100, 4), note
+
+
+async def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
     rules = load_rules()
     defaults = rules["defaults"]
-    rate = req.rate if req.rate is not None else float(defaults["rate"])
+    if req.rate is not None:
+        rate, rate_note = req.rate, None
+    else:
+        rate, rate_note = await default_rate(defaults)
     product = req.product or defaults["product"]
     years = req.years or int(defaults["years"])
     on = datetime.now(KST).date()
@@ -77,7 +114,7 @@ def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
         rate=rate,
         product=product,
         years=years,
-        rate_note=None if req.rate is not None else defaults.get("rate_note"),
+        rate_note=rate_note,
         rules_version=r.rules_version,
         as_of=on.isoformat(),
         notes=r.notes,

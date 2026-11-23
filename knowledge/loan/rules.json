@@ -338,9 +338,11 @@
   },
   "defaults": {
     "rate": 0.04,
-    "rate_note": "한국은행 평균 주담대 금리(ECOS)를 받기 전 임시값",
+    "rate_note": "한국은행 금리(ECOS)를 받지 못했을 때 쓰는 임시값",
     "product": "variable",
     "years": 30,
-    "buyer": "no_home"
+    "buyer": "no_home",
+    "rate_source": "ECOS 121Y006/BECBLA0302 예금은행 주택담보대출 금리(신규취급액, 월). 12시간마다 받음",
+    "product_note": "변동금리: 2026-09 신규 주택담보대출의 65.8%(ECOS 121Y010/LN20000)"
   }
 }

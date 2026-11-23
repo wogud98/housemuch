@@ -76,3 +76,21 @@ async def test_browser_preflight_allows_post(client: AsyncClient) -> None:
     )
     assert r.status_code == 200
     assert "POST" in r.headers["access-control-allow-methods"]
+
+
+async def test_default_rate_from_bank_of_korea(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 키가 있으면 한국은행 평균 금리를 기본 금리로(12시간 저장). 여기서는 받은 값을 흉내 낸다
+    from app.services import loan as loan_service
+
+    async def fake(defaults: dict[str, object]) -> tuple[float, str]:
+        return 0.0488, "한국은행 예금은행 주택담보대출 평균 금리(신규취급액, 2026년 9월)"
+
+    monkeypatch.setattr(loan_service, "default_rate", fake)
+    r = await client.post(
+        "/loan/estimate",
+        json={"region_code": "1117010100", "savings": 300_000_000, "annual_income": 70_000_000},
+    )
+    body = r.json()
+    assert body["rate"] == 0.0488 and "한국은행" in body["rate_note"]
