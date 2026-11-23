@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import BudgetPanel from "@/components/BudgetPanel";
 import ComplexPanel from "@/components/ComplexPanel";
@@ -47,7 +47,7 @@ import {
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
-import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
@@ -92,6 +92,7 @@ import {
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
+import { type Affordability, buildAffordableExpression } from "@/lib/budgetMap";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -147,6 +148,16 @@ export default function KoreaMap() {
   const [mode, setMode] = useState<"price" | "budget">("price");
   // 대출 규제지역(규칙 파일 기준). 지도 테두리·범례·상세 패널 배지에 쓴다
   const [regulated, setRegulated] = useState<RegulatedAreas | null>(null);
+  // 살 수 있는 곳 지도 색칠: 내 예산 패널이 계산한 구분별 최대 집값(없으면 시세 색)
+  const [affordability, setAffordability] = useState<Affordability | null>(null);
+  // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
+  const budgetColoring = useMemo(
+    () =>
+      mode === "budget" && affordability && stats && regulated
+        ? buildAffordableExpression(stats, regulated.items, affordability)
+        : null,
+    [mode, affordability, stats, regulated],
+  );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
@@ -666,6 +677,7 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map || !stats) return;
+    if (budgetColoring) return; // 살 수 있는 곳 모드에서는 예산 색(effect 14)이 칠한다
     let last = "";
     const recolor = () => {
       const layer = `hm-fill-${stats.level}`;
@@ -696,7 +708,15 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, colorScope, ramp]);
+  }, [mapReady, stats, colorScope, ramp, budgetColoring]);
+
+  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !stats || !budgetColoring) return;
+    const layer = `hm-fill-${stats.level}`;
+    if (map.getLayer(layer)) map.setPaintProperty(layer, "fill-color", budgetColoring.expression as never);
+  }, [mapReady, stats, budgetColoring]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
@@ -973,6 +993,12 @@ export default function KoreaMap() {
           <BudgetPanel
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
+            onAffordability={setAffordability}
+            mapCount={
+              budgetColoring && stats
+                ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
+                : null
+            }
           />
         </div>
       )}

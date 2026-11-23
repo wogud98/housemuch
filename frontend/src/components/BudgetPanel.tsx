@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
+import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE } from "@/lib/budgetMap";
 import { formatKrwExact } from "@/lib/colors";
 import type { TermKey } from "@/lib/glossary";
 import { explainLoan, type LimitBar } from "@/lib/loanExplain";
@@ -40,7 +41,17 @@ const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits).replace(/\.0
  * 내 예산(살 수 있는 곳 모드). 입력값은 이 화면에만 있고 서버는 저장하지 않는다.
  * 기준 지역: 지도에서 고른 동네(없으면 서울). 규정 숫자는 서버 규칙 파일(knowledge/loan/rules.json)에서 온다.
  */
-export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: string; regionLabel: string }) {
+export default function BudgetPanel({
+  regionCode,
+  regionLabel,
+  onAffordability,
+  mapCount,
+}: {
+  regionCode: string;
+  regionLabel: string;
+  onAffordability?: (a: Affordability | null) => void; // 지도 색칠용: 구분별 최대 집값 + 면적
+  mapCount?: { inside: number; total: number; level: string } | null; // 지도에서 예산 안 지역 수
+}) {
   const [savings, setSavings] = useState("15000");
   const [income, setIncome] = useState("7000");
   const [other, setOther] = useState("0");
@@ -48,27 +59,48 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
   const [rateInput, setRateInput] = useState(""); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>("variable");
   const [years, setYears] = useState<30 | 40>(30);
+  const [areaM2, setAreaM2] = useState<59 | 84 | 114>(84);
   const [result, setResult] = useState<LoanEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 입력이 바뀌면 0.3초 뒤 계산(타자 칠 때마다 요청하지 않게)
+  // 부모 콜백이 바뀌어도 다시 계산하지 않게 ref로 들고 있는다
+  const onAffordabilityRef = useRef(onAffordability);
+  useEffect(() => {
+    onAffordabilityRef.current = onAffordability;
+  }, [onAffordability]);
+  // 패널이 닫히면 지도 색칠을 시세로 되돌린다
+  useEffect(() => () => onAffordabilityRef.current?.(null), []);
+
+  // 입력이 바뀌면 0.3초 뒤 계산(타자 칠 때마다 요청하지 않게).
+  // 고른 지역 1번 + 지도 색칠용으로 규제지역·수도권·지방 대표 지역 3번(같은 입력, 지역 규정만 다름)
   useEffect(() => {
     const controller = new AbortController();
     const rate = rateInput.trim() === "" ? undefined : Number(rateInput) / 100;
     const t = window.setTimeout(() => {
-      estimateLoan(
-        {
-          region_code: regionCode,
-          savings: manToWon(savings),
-          annual_income: manToWon(income),
-          other_monthly_payment: manToWon(other),
-          buyer,
-          rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined,
-          product,
-          years,
-        },
-        { signal: controller.signal },
-      )
+      const req = (region_code: string) =>
+        estimateLoan(
+          {
+            region_code,
+            savings: manToWon(savings),
+            annual_income: manToWon(income),
+            other_monthly_payment: manToWon(other),
+            buyer,
+            rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined,
+            product,
+            years,
+          },
+          { signal: controller.signal },
+        );
+      const classes = Object.keys(CLASS_SAMPLE_CODE) as AreaClass[];
+      Promise.all(classes.map((c) => req(CLASS_SAMPLE_CODE[c])))
+        .then((rs) => {
+          const maxByClass = Object.fromEntries(classes.map((c, i) => [c, rs[i].max_price])) as Record<AreaClass, number>;
+          onAffordabilityRef.current?.({ maxByClass, areaM2 });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) onAffordabilityRef.current?.(null);
+        });
+      req(regionCode)
         .then((r) => {
           setResult(r);
           setError(null);
@@ -82,7 +114,7 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
       controller.abort();
       window.clearTimeout(t);
     };
-  }, [regionCode, savings, income, other, buyer, rateInput, product, years]);
+  }, [regionCode, savings, income, other, buyer, rateInput, product, years, areaM2]);
 
   const provisional = result?.notes.filter((n) => n.includes("예고")) ?? [];
   const stressSources = result?.sources.filter((s) => s.title.includes("스트레스")) ?? [];
@@ -124,7 +156,7 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
               <input
                 inputMode="decimal"
                 value={rateInput}
-                placeholder={result ? (result.rate * 100).toFixed(1) : "4.0"}
+                placeholder={result ? String(Math.round(result.rate * 10000) / 100) : "4.0"}
                 onChange={(e) => setRateInput(e.target.value)}
                 className="w-16 bg-transparent text-right tabular-nums text-[#0071e3] outline-none placeholder:text-[#0071e3]/70"
                 aria-describedby="rate-note"
@@ -150,10 +182,23 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
               label="만기"
             />
           </div>
+          <div className="flex items-center justify-between gap-2 px-4 py-2 text-[15px]">
+            <span>원하는 면적</span>
+            <Segment
+              options={[
+                { key: 59, label: "59㎡" },
+                { key: 84, label: "84㎡" },
+                { key: 114, label: "114㎡" },
+              ]}
+              value={areaM2}
+              onChange={setAreaM2}
+              label="원하는 면적"
+            />
+          </div>
         </div>
         {result?.rate_note && rateInput.trim() === "" && (
           <p id="rate-note" className="-mt-2 px-1 text-[12px] text-[#6e6e73]">
-            기본 금리 {pct(result.rate)}: {result.rate_note}
+            기본 금리 {pct(result.rate, 2)}: {result.rate_note}
           </p>
         )}
 
@@ -224,7 +269,19 @@ export default function BudgetPanel({ regionCode, regionLabel }: { regionCode: s
             </>
           )}
         </div>
-        <p className="px-1 text-[12px] text-[#6e6e73]">지도에서 동네를 누르면 그 지역 규정으로 다시 계산합니다.</p>
+        {mapCount && (
+          <p className="flex items-center gap-2 px-1 text-[13px] text-[#1d1d1f]">
+            <span aria-hidden="true" className="inline-block size-3 rounded-sm bg-[#30a46c]" />
+            지도: 예산 안 {mapCount.level} <b className="tabular-nums">{mapCount.inside.toLocaleString("ko-KR")}</b>곳 /{" "}
+            {mapCount.total.toLocaleString("ko-KR")}곳
+            <span aria-hidden="true" className="ml-1 inline-block size-3 rounded-sm bg-[#c7c7cc]" />
+            <span className="text-[#6e6e73]">넘음</span>
+          </p>
+        )}
+        <p className="px-1 text-[12px] text-[#6e6e73]">
+          지도 색: 동네 시세(평당·㎡당 중위가 × {areaM2}㎡)가 그 지역 규정으로 계산한 최대 집값 안이면 초록. 지도에서
+          동네를 누르면 그 지역 규정으로 다시 계산합니다.
+        </p>
       </form>
     </section>
   );
