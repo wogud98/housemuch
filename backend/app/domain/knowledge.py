@@ -60,8 +60,17 @@ def _as_datetime(v: Any) -> datetime | None:
 
 
 def _human_verified(v: Any) -> bool:
+    """사람이 직접 확인했거나(by: human:…), 사람이 맡겨 에이전트가 확인한(delegated_by: human:…) 기록이 있는가.
+    위임 확인은 누가 맡기고 누가 했는지 기록에 그대로 남는다(ADR-0004 2026-11-24 보완)."""
     items = v if isinstance(v, list) else [v] if v else []
-    return any(isinstance(i, dict) and str(i.get("by", "")).startswith("human:") for i in items)
+    return any(
+        isinstance(i, dict)
+        and (
+            str(i.get("by", "")).startswith("human:")
+            or str(i.get("delegated_by", "")).startswith("human:")
+        )
+        for i in items
+    )
 
 
 def parse_doc(path: str, text: str) -> KnowledgeDoc:
