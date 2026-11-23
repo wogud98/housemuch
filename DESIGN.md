@@ -6,7 +6,7 @@ mode: operate
 # Design
 
 지도 앱(Operate). 세계관은 글꼴·색·밀도·대표 동작에만 쓰고, 배치와 조작은 표준 웹 컨트롤로 둔다.
-시안: https://claude.ai/artifact/X9owBqMBaxBxqULXEARf8P — 시안 지도는 인디고 시절 화면이라 다시 찍어야 함 (1 시세 모드 · 1b 살 수 있는 곳 모드 · 2 단지 · 3 상담 · 4a/4b 휴대폰)
+시안: https://claude.ai/artifact/X9owBqMBaxBxqULXEARf8P (1 시세 모드 · 1b 살 수 있는 곳 모드 · 2 단지 · 3 상담 · 4a/4b 휴대폰)
 
 ## 글꼴
 - 애플 기기: 시스템 글꼴(SF Pro, Apple SD Gothic Neo). 그 밖: Pretendard(OFL)를 직접 내장(구현 시 할 일).
