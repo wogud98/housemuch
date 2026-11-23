@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
 from app.domain.housing import HousingType
-from app.schemas.regions import RegionDetailResponse, RegionOutlineResponse
+from app.schemas.regions import OutlineLodName, RegionDetailResponse, RegionOutlineResponse
 from app.services.regions import RegionNotFoundError, get_region_detail, get_region_outline
 
 router = APIRouter(tags=["regions"])
@@ -33,9 +33,13 @@ async def region_outline(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     code: Annotated[str, Path(pattern=r"^\d{10}$", description="법정동 코드 10자리")],
+    lod: Annotated[
+        OutlineLodName | None,
+        Query(description="이 한 벌만 받기(없으면 전부). 화면은 지금 확대 단계의 것만 받는다"),
+    ] = None,
 ) -> RegionOutlineResponse:
     try:
-        result = await get_region_outline(session, code)
+        result = await get_region_outline(session, code, only=lod.value if lod else None)
     except RegionNotFoundError as e:
         raise HTTPException(status_code=404, detail=f"경계를 찾을 수 없습니다: {e}") from e
     response.headers["Cache-Control"] = "public, max-age=86400"  # 경계는 행정구역 개편 때만 바뀐다

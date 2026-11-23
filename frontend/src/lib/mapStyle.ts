@@ -210,3 +210,18 @@ export const WATER_LABEL_LAYERS = ["water_name_point_label", "water_name_line_la
 
 /** 지역 경계선: 불투명 흰색으로 또렷하게(전에는 0.4px·80%라 흐릿하다는 지적, 2026-11-23). */
 export const BOUNDARY_WIDTH = { sido: 1.6, sigungu: 1.6, dong: 1.2 } as const;
+
+/** 선택 테두리 벌 이름과 시작 단계(backend app/domain/outlines.py OUTLINE_LODS와 같아야 한다). */
+export const OUTLINE_LOD_ZOOMS = [
+  { name: "z0", min_zoom: 0 },
+  { name: "z9", min_zoom: 9 },
+  { name: "z11", min_zoom: 11.5 },
+  { name: "z13", min_zoom: 13.5 },
+] as const;
+
+/** 지금 확대 단계에 쓸 벌 이름. */
+export function outlineLodFor(zoom: number): string {
+  let name: string = OUTLINE_LOD_ZOOMS[0].name;
+  for (const l of OUTLINE_LOD_ZOOMS) if (l.min_zoom <= zoom) name = l.name;
+  return name;
+}

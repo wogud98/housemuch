@@ -20,6 +20,7 @@ import {
   fetchRegionOutline,
   fetchMapStats,
   type FacilityKind,
+  type OutlineLod,
   type HousingType,
   type MapStats,
   markersToGeoJSON,
@@ -49,6 +50,7 @@ import {
   HIDDEN_BASEMAP_LAYERS,
   ISLAND_LABELS,
   KOREAN_NAME,
+  outlineLodFor,
   pitchForZoom,
   SELECTION_COLOR,
   SELECTION_FROST,
@@ -320,6 +322,31 @@ export default function KoreaMap() {
       });
       // 선택 테두리가 경계를 따라 그려지는 선(경계선 API로 채움). line-progress를 쓰려면 lineMetrics가 필요하다
       map.addSource("selection-outline", { type: "geojson", data: EMPTY_FC, lineMetrics: true });
+      // 선택 테두리(바깥 경계 데이터로 그림: 섬마다·잔 굴곡마다 선이 그어지지 않게). 빛 → 선 → 그려지는 선 순서
+      map.addLayer({
+        id: "hm-selection-glow",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": SELECTION_COLOR,
+          "line-width": 10,
+          "line-blur": 6,
+          "line-opacity": 0,
+          "line-offset": selectionOffset() as never,
+        },
+      });
+      map.addLayer({
+        id: "hm-selection-line",
+        type: "line",
+        source: "selection-outline",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": SELECTION_COLOR,
+          "line-width": selectionWidth(0) as never,
+          "line-offset": selectionOffset() as never,
+        },
+      });
       map.addLayer({
         id: "hm-selection-trace",
         type: "line",
@@ -426,6 +453,8 @@ export default function KoreaMap() {
         map.moveLayer(`hm-selected-glow-${lv}`, "hm-station-dots");
         map.moveLayer(`hm-selected-${lv}`, "hm-station-dots");
       }
+      map.moveLayer("hm-selection-glow", "hm-station-dots");
+      map.moveLayer("hm-selection-line", "hm-station-dots");
       map.moveLayer("hm-selection-trace", "hm-station-dots");
       map.on("click", "hm-complex-circles", (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id;
@@ -611,6 +640,8 @@ export default function KoreaMap() {
       map.setPaintProperty(`hm-selected-${lv}`, "line-color", selColor);
       map.setPaintProperty(`hm-selected-glow-${lv}`, "line-color", selColor);
     }
+    map.setPaintProperty("hm-selection-line", "line-color", selColor);
+    map.setPaintProperty("hm-selection-glow", "line-color", selColor);
   }, [mapReady, selColor]);
 
   // 6) 지도 보기 설정: 시세 색 진하기
@@ -636,47 +667,89 @@ export default function KoreaMap() {
       map.setFilter(`hm-line-${lv}`, ["all", ["==", ["get", "level"], lv], ["!=", ["get", "code"], selectedCode ?? ""]] as never);
     }
     const traceSource = map.getSource("selection-outline") as { setData: (d: unknown) => void } | undefined;
+    // 어느 쪽으로 그리나: "trace" = 바깥 경계 데이터(기본), "appear" = 경계 데이터를 못 받았을 때 지도 타일 테두리
+    let mode: "trace" | "appear" | null = null;
     const paint = (f: SelectionFrame) => {
+      const outline = mode === "trace";
+      const tile = mode === "appear";
+      const width = selectionWidth(f.width / SELECTION_WIDTH) as never;
+      const none = selectionWidth(0) as never;
       for (const lv of LEVELS) {
-        map.setPaintProperty(`hm-selected-${lv}`, "line-width", selectionWidth(f.width / SELECTION_WIDTH) as never);
-        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", f.glow);
+        map.setPaintProperty(`hm-selected-${lv}`, "line-width", tile ? width : none);
+        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", tile ? f.glow : 0);
         map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
       }
-      map.setLayoutProperty("hm-selection-trace", "visibility", f.trace === null ? "none" : "visible");
-      if (f.trace !== null) map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace, selColorRef.current) as never);
+      map.setPaintProperty("hm-selection-line", "line-width", outline ? width : none);
+      map.setPaintProperty("hm-selection-glow", "line-opacity", outline ? f.glow : 0);
+      map.setLayoutProperty("hm-selection-trace", "visibility", outline && f.trace !== null ? "visible" : "none");
+      if (outline && f.trace !== null) {
+        map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace, selColorRef.current) as never);
+      }
     };
+    // 지금 확대 단계의 벌만 받아 그리고, 구간을 넘을 때만 그 벌을 받아 바꿔 끼운다(받은 벌은 기억)
+    const controller = new AbortController();
+    const cache = new Map<string, OutlineLod["geometry"]>();
+    let shown = "";
+    let wanted = "";
+    let onSource: ((e: { sourceId?: string; isSourceLoaded?: boolean }) => void) | null = null;
+    const setGeometry = (geometry: OutlineLod["geometry"]) => {
+      if (!geometry) return false;
+      traceSource?.setData({ type: "Feature", geometry, properties: {} });
+      return true;
+    };
+    const loadLod = async (name: string): Promise<OutlineLod["geometry"]> => {
+      if (cache.has(name)) return cache.get(name) ?? null;
+      const [lod] = await fetchRegionOutline(selectedCode!, name, { signal: controller.signal });
+      cache.set(name, lod?.geometry ?? null);
+      return lod?.geometry ?? null;
+    };
+    const showLod = () => {
+      const name = outlineLodFor(map.getZoom());
+      if (!selectedCode || name === shown || name === wanted) return;
+      wanted = name;
+      loadLod(name)
+        .then((geometry) => {
+          if (wanted !== name) return; // 그 사이 다른 단계로 넘어감
+          if (setGeometry(geometry)) shown = name;
+        })
+        .catch(() => undefined);
+    };
+    map.on("zoom", showLod);
     if (!selectedCode) {
+      traceSource?.setData(EMPTY_FC);
       paint(selectionFrame(Number.POSITIVE_INFINITY));
-      return;
-    }
-    // 경계를 따라 그려짐 → 빛 두 번 숨쉬기 → 멈춤. 경계선을 0.4초 안에 못 받으면 "굵어지며 나타남"으로 대신한다.
-    // '동작 줄이기' 설정이면 바로 마지막 모습
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      paint(selectionFrame(Number.POSITIVE_INFINITY));
-      return;
+      return () => {
+        map.off("zoom", showLod);
+      };
     }
     paint(selectionFrame(0));
-    const controller = new AbortController();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
-    let started = false;
-    const run = (mode: "trace" | "appear") => {
-      if (started) return;
-      started = true;
+    const run = (m: "trace" | "appear") => {
+      if (mode) return;
+      mode = m;
+      // '동작 줄이기' 설정이면 바로 마지막 모습
+      if (reduced) {
+        paint(selectionFrame(Number.POSITIVE_INFINITY, m));
+        return;
+      }
       const start = performance.now();
       const step = (now: number) => {
-        const f = selectionFrame(now - start, mode);
+        const f = selectionFrame(now - start, m);
         paint(f);
         if (!f.done) raf = requestAnimationFrame(step);
       };
       raf = requestAnimationFrame(step);
     };
+    // 경계를 따라 그려짐 → 빛 두 번 숨쉬기 → 멈춤. 경계 데이터를 0.4초 안에 못 받으면 지도 타일 테두리로 "나타남"
     const fallback = window.setTimeout(() => run("appear"), 400);
-    // 경계선 데이터는 지도의 작업 스레드가 처리한 뒤에야 그려진다. 그 전에 시계를 시작하면 선이 처음 보일 때
+    // 경계 데이터는 지도의 작업 스레드가 처리한 뒤에야 그려진다. 그 전에 시계를 시작하면 선이 처음 보일 때
     // 이미 70% 가까이 진행돼 있었다(사용자 지적). 그래서 소스가 다 불러와진 뒤 다음 화면 갱신에서 시작한다.
-    let onSource: ((e: { sourceId?: string; isSourceLoaded?: boolean }) => void) | null = null;
-    fetchRegionOutline(selectedCode, { signal: controller.signal })
+    const first = outlineLodFor(map.getZoom());
+    wanted = first;
+    loadLod(first)
       .then((geometry) => {
-        if (started) return;
+        if (mode) return;
         window.clearTimeout(fallback);
         onSource = (e) => {
           if (e.sourceId !== "selection-outline" || !e.isSourceLoaded) return;
@@ -685,13 +758,15 @@ export default function KoreaMap() {
           requestAnimationFrame(() => run("trace"));
         };
         map.on("sourcedata", onSource);
-        traceSource?.setData({ type: "Feature", geometry, properties: {} });
+        if (setGeometry(geometry)) shown = first;
+        else run("appear"); // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로
       })
       .catch(() => undefined); // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
     return () => {
       controller.abort();
       window.clearTimeout(fallback);
       cancelAnimationFrame(raf);
+      map.off("zoom", showLod);
       if (onSource) map.off("sourcedata", onSource);
     };
   }, [mapReady, selectedCode]);

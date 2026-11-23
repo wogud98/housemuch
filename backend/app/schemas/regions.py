@@ -1,6 +1,7 @@
 """GET /regions/{code} 응답 형식 (동네 상세 패널)."""
 
 from datetime import date
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -40,10 +41,25 @@ class RegionDetailResponse(BaseModel):
     source: str = "국토교통부 실거래가 공개시스템(공공데이터포털)"
 
 
+class OutlineLodName(StrEnum):
+    """선택 테두리 벌 이름(domain/outlines.py OUTLINE_LODS와 같다)."""
+
+    Z0 = "z0"
+    Z9 = "z9"
+    Z11 = "z11"
+    Z13 = "z13"
+
+
+class OutlineLodItem(BaseModel):
+    name: str
+    min_zoom: float = Field(description="이 확대 단계부터 이 테두리를 쓴다")
+    geometry: dict[str, Any] | None = Field(
+        description="GeoJSON 선(WGS84). 너무 작아 사라지면 null"
+    )
+
+
 class RegionOutlineResponse(BaseModel):
-    """GET /regions/{code}/outline: 선택 테두리가 경계를 따라 그려지는 애니메이션용 경계선."""
+    """GET /regions/{code}/outline: 선택 테두리용 바깥 경계(확대 단계별, 섬·잔 굴곡 정리). domain/outlines.py."""
 
     code: str
-    geometry: dict[str, Any] = Field(
-        description="GeoJSON LineString 또는 MultiLineString(WGS84, 약 5m 단순화)"
-    )
+    lods: list[OutlineLodItem]

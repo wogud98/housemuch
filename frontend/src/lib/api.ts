@@ -212,9 +212,20 @@ export function facilitiesToGeoJSON(items: readonly FacilityMarker[]) {
   };
 }
 
-/** 선택한 지역 경계선(테두리 애니메이션용, 약 5m 단순화). 없으면 오류. */
-export async function fetchRegionOutline(code: string, init?: RequestInit): Promise<{ type: string; coordinates: unknown }> {
-  const res = await fetch(`${getApiBaseUrl()}/regions/${encodeURIComponent(code)}/outline`, init);
+/** 선택 테두리용 바깥 경계 한 벌(확대 단계별). geometry가 null이면 그 단계에서는 너무 작아 사라진 것. */
+export interface OutlineLod {
+  name: string;
+  min_zoom: number;
+  geometry: { type: string; coordinates: unknown } | null;
+}
+
+/**
+ * 선택한 지역의 바깥 경계(섬·잔 굴곡 정리). 서버가 미리 계산해 둔 값. lod를 주면 그 한 벌만 받는다
+ * (화면은 지금 확대 단계의 것만 받아 전송량을 줄인다: 섬이 많은 군은 전부 받으면 1MB가 넘는다).
+ */
+export async function fetchRegionOutline(code: string, lod?: string, init?: RequestInit): Promise<OutlineLod[]> {
+  const q = lod ? `?lod=${encodeURIComponent(lod)}` : "";
+  const res = await fetch(`${getApiBaseUrl()}/regions/${encodeURIComponent(code)}/outline${q}`, init);
   if (!res.ok) throw new ApiError(res.status, `경계를 불러오지 못했습니다 (HTTP ${res.status})`);
-  return ((await res.json()) as { geometry: { type: string; coordinates: unknown } }).geometry;
+  return ((await res.json()) as { lods: OutlineLod[] }).lods;
 }

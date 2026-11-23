@@ -41,3 +41,5 @@ ls -lh frontend/public/tiles/subway.pmtiles
 
 # 3) 같은 경계를 DB(regions.geom)에도 넣는다: 검색 결과로 지도를 이동할 범위, 공간 질의에 쓴다
 (cd backend && uv run python -m app.workers.cli load-boundaries --path ../build/regions.geojsonl)
+# 선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 regions.outline에 저장(전 지역 약 5분)
+(cd backend && uv run python -m app.workers.cli build-outlines)

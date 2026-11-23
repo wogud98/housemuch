@@ -1,17 +1,26 @@
 """동네 상세 조회 (use case): 추이, 최근 거래, 최고·최저."""
 
-import json
+import logging
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.housing import HousingType, RegionLevel, code_prefix, level_of
+from app.domain.outlines import OUTLINE_LODS
 from app.domain.price_stats import RegionStat, default_base_ym
 from app.repositories import price_stats as stats_repo
 from app.repositories import regions as region_repo
 from app.repositories import trades as trade_repo
-from app.schemas.regions import RegionDetailResponse, RegionOutlineResponse, TradeRow, TrendPoint
+from app.schemas.regions import (
+    OutlineLodItem,
+    RegionDetailResponse,
+    RegionOutlineResponse,
+    TradeRow,
+    TrendPoint,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class RegionNotFoundError(LookupError):
@@ -80,8 +89,29 @@ async def get_region_detail(
     )
 
 
-async def get_region_outline(session: AsyncSession, code: str) -> RegionOutlineResponse:
-    raw = await region_repo.region_outline_geojson(session, code)
-    if raw is None:
+async def get_region_outline(
+    session: AsyncSession, code: str, only: str | None = None
+) -> RegionOutlineResponse:
+    """선택 테두리 바깥 경계. only를 주면 그 한 벌만(화면이 지금 단계에 필요한 것만 받아 전송량을 줄인다)."""
+    stored = await region_repo.region_outline(session, code)
+    if stored is None:
         raise RegionNotFoundError(code)
-    return RegionOutlineResponse(code=code, geometry=json.loads(raw))
+    lods = [
+        OutlineLodItem(name=lod.name, min_zoom=lod.min_zoom, geometry=stored.get(lod.name))
+        for lod in OUTLINE_LODS
+        if only is None or lod.name == only
+    ]
+    return RegionOutlineResponse(code=code, lods=lods)
+
+
+async def build_all_outlines(
+    session: AsyncSession, *, missing_only: bool = False, batch: int = 200
+) -> int:
+    """전 지역 선택 테두리를 미리 계산해 저장(시·도 → 동 순). 경계를 새로 넣었을 때 한 번 돌린다."""
+    codes = await region_repo.codes_with_geom(session, missing_only=missing_only)
+    done = 0
+    for i in range(0, len(codes), batch):
+        done += await region_repo.build_outlines(session, codes[i : i + batch])
+        await session.commit()
+        logger.info("선택 테두리 %d/%d", min(i + batch, len(codes)), len(codes))
+    return done

@@ -5,6 +5,8 @@ import {
   fillOpacity,
   HIDDEN_BASEMAP_LAYERS,
   isOverlayLayer,
+  outlineLodFor,
+  OUTLINE_LOD_ZOOMS,
   pitchForZoom,
   SELECTION_APPEAR_MS,
   SELECTION_BREATH_MS,
@@ -137,5 +139,20 @@ describe("선택 테두리 위치 (노선과 겹쳐도 두 색이 다 보이게)
   it("노선 굵기 식은 기준값 그대로, 흰 테두리는 2px 더 굵다", () => {
     expect(subwayWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5]);
     expect(subwayCasingWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7]);
+  });
+});
+
+describe("outlineLodFor (확대 단계에 맞는 선택 테두리 벌)", () => {
+  it("지금 단계 이하에서 가장 세밀한 벌", () => {
+    expect(outlineLodFor(6)).toBe("z0");
+    expect(outlineLodFor(9)).toBe("z9");
+    expect(outlineLodFor(12)).toBe("z11");
+    expect(outlineLodFor(16)).toBe("z13");
+  });
+
+  it("벌 목록은 확대할수록 세밀해지는 순서", () => {
+    const zooms = OUTLINE_LOD_ZOOMS.map((l) => l.min_zoom);
+    expect(zooms).toEqual([...zooms].sort((a, b) => a - b));
+    expect(OUTLINE_LOD_ZOOMS.map((l) => l.name)).toEqual(["z0", "z9", "z11", "z13"]); // backend OUTLINE_LODS와 같음
   });
 });

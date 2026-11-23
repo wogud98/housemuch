@@ -55,6 +55,8 @@ class Region(Base):
     parent_code: Mapped[str | None] = mapped_column(ForeignKey("regions.code"))
     # SRID 4326 = 위도·경도(WGS84). MapLibre와 같은 좌표계다.
     geom: Mapped[Any | None] = mapped_column(Geometry("MULTIPOLYGON", srid=4326))
+    # 선택 테두리용 바깥 경계 세 벌 {"low"|"mid"|"high": GeoJSON 선} (domain/outlines.py, build-outlines가 채움)
+    outline: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class Complex(Base):
