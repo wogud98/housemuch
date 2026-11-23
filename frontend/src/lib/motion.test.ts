@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { easeInOutCubic } from "./motion";
+import { easeInOutCubic, easeOutCubic } from "./motion";
 
 describe("easeInOutCubic (지도 이동 곡선)", () => {
   it("양 끝과 가운데", () => {
@@ -23,5 +23,14 @@ describe("easeInOutCubic (지도 이동 곡선)", () => {
       expect(v).toBeGreaterThanOrEqual(prev);
       prev = v;
     }
+  });
+});
+
+describe("easeOutCubic (손을 뗀 뒤 미끄러짐)", () => {
+  it("빠르게 출발해 끝에서 천천히", () => {
+    expect(easeOutCubic(0)).toBe(0);
+    expect(easeOutCubic(1)).toBe(1);
+    expect(easeOutCubic(0.2)).toBeGreaterThan(0.4); // 처음 20%에 40% 넘게 이동
+    expect(1 - easeOutCubic(0.9)).toBeLessThan(0.01); // 마지막 10%는 거의 멈춤
   });
 });

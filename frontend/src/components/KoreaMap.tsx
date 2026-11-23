@@ -88,7 +88,7 @@ import {
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
-import { easeInOutCubic, MOTION } from "@/lib/motion";
+import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
@@ -159,6 +159,21 @@ export default function KoreaMap() {
       center: KOREA_INITIAL_VIEW.center,
       zoom: KOREA_INITIAL_VIEW.zoom,
       maxBounds: KOREA_MAX_BOUNDS,
+      // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
+      dragPan: MOUSE_MOTION.dragPan,
+      doubleClickZoom: false,
+    });
+    map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
+    // 더블클릭: 누른 곳을 중심으로 한 단계 확대(Shift면 축소), 가속 후 감속
+    map.on("dblclick", (e) => {
+      e.preventDefault();
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      map.easeTo({
+        zoom: map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1),
+        around: e.lngLat,
+        duration: reduce ? 0 : MOUSE_MOTION.doubleClickMs,
+        easing: easeInOutCubic,
+      });
     });
     // 3D 하이브리드: 카메라가 움직이는 매 프레임에 확대 단계로 기울기를 정한다(확대 → 비스듬히, 축소 → 내려다봄)
     map.setTransformCameraUpdate((next) => ({
