@@ -92,13 +92,13 @@ export const SELECTION_WIDTH = 3;
 export const SELECTION_FROST = "rgba(255,255,255,0.22)";
 
 /**
- * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 경계를 따라 그려짐 0.6초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
+ * 선택 테두리 움직임(사용자 결정 3번안, 2026-11-23): 경계를 따라 그려짐 0.8초 → 빛이 두 번 숨쉬기(각 1.4초) → 멈춤.
  * 경계선(/regions/{code}/outline)을 제때 못 받으면 "굵어지며 나타남" 0.5초로 대신한다(mode "appear").
  * t = 선택한 뒤 지난 시간(ms). 돌려주는 값:
  *  - trace: 그려진 비율 0~1(그리는 중), null이면 그리는 선을 숨긴다(다 그렸거나 appear 모드)
  *  - width: 지도 타일 테두리 굵기(px), glow: 바깥 빛 세기(0~1), done: 끝났는지
  */
-export const SELECTION_TRACE_MS = 600;
+export const SELECTION_TRACE_MS = 800;
 export const SELECTION_APPEAR_MS = 500;
 export const SELECTION_BREATH_MS = 1400;
 export const SELECTION_BREATHS = 2;
@@ -106,6 +106,8 @@ const GLOW_PEAK = 0.55;
 const GLOW_LOW = 0.2;
 const GLOW_REST = 0.35;
 const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+// 그리기는 천천히 시작 → 빨라짐 → 천천히 끝(처음부터 그려지는 게 보이게). 감속만 쓰면 첫 0.2초에 70%가 지나가 버렸다(사용자 지적)
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 export interface SelectionFrame {
   trace: number | null;
@@ -118,10 +120,12 @@ export function selectionFrame(t: number, mode: "trace" | "appear" = "appear"): 
   const intro = mode === "trace" ? SELECTION_TRACE_MS : SELECTION_APPEAR_MS;
   if (t <= 0) return { trace: mode === "trace" ? 0 : null, width: 0, glow: 0, done: false };
   if (t < intro) {
+    if (mode === "trace") {
+      const k = easeInOut(t / intro);
+      return { trace: round2(k), width: 0, glow: round2(GLOW_PEAK * k), done: false };
+    }
     const k = easeOut(t / intro); // 끝에서 감속
-    return mode === "trace"
-      ? { trace: round2(k), width: 0, glow: round2(GLOW_PEAK * k), done: false }
-      : { trace: null, width: round2(SELECTION_WIDTH * k), glow: round2(GLOW_PEAK * k), done: false };
+    return { trace: null, width: round2(SELECTION_WIDTH * k), glow: round2(GLOW_PEAK * k), done: false };
   }
   const b = t - intro;
   const total = SELECTION_BREATH_MS * SELECTION_BREATHS;

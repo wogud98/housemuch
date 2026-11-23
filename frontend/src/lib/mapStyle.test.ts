@@ -89,9 +89,13 @@ describe("selectionFrame (선택 테두리 움직임)", () => {
 describe("selectionFrame trace 모드 (경계를 따라 그려짐)", () => {
   it("그리는 동안은 그려진 비율이 늘고 타일 테두리는 숨긴다", () => {
     expect(selectionFrame(0, "trace").trace).toBe(0);
+    // 처음부터 그려지는 게 보이도록 천천히 시작한다(감속 곡선이면 첫 0.2초에 70%가 지나가 버렸다)
+    expect(selectionFrame(SELECTION_TRACE_MS * 0.1, "trace").trace).toBeLessThan(0.05);
     const mid = selectionFrame(SELECTION_TRACE_MS / 2, "trace");
-    expect(mid.trace).toBeGreaterThan(0.5); // 감속 곡선
+    expect(mid.trace).toBe(0.5);
     expect(mid.width).toBe(0);
+    const steps = [0.2, 0.4, 0.6, 0.8, 0.95].map((x) => selectionFrame(SELECTION_TRACE_MS * x, "trace").trace ?? 0);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b)); // 계속 늘어난다
   });
 
   it("다 그리면 그리는 선을 숨기고 타일 테두리로 넘긴 뒤 숨쉬기", () => {

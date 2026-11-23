@@ -582,18 +582,28 @@ export default function KoreaMap() {
       raf = requestAnimationFrame(step);
     };
     const fallback = window.setTimeout(() => run("appear"), 400);
+    // 경계선 데이터는 지도의 작업 스레드가 처리한 뒤에야 그려진다. 그 전에 시계를 시작하면 선이 처음 보일 때
+    // 이미 70% 가까이 진행돼 있었다(사용자 지적). 그래서 소스가 다 불러와진 뒤 다음 화면 갱신에서 시작한다.
+    let onSource: ((e: { sourceId?: string; isSourceLoaded?: boolean }) => void) | null = null;
     fetchRegionOutline(selectedCode, { signal: controller.signal })
       .then((geometry) => {
         if (started) return;
-        traceSource?.setData({ type: "Feature", geometry, properties: {} });
         window.clearTimeout(fallback);
-        run("trace");
+        onSource = (e) => {
+          if (e.sourceId !== "selection-outline" || !e.isSourceLoaded) return;
+          map.off("sourcedata", onSource!);
+          onSource = null;
+          requestAnimationFrame(() => run("trace"));
+        };
+        map.on("sourcedata", onSource);
+        traceSource?.setData({ type: "Feature", geometry, properties: {} });
       })
       .catch(() => undefined); // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
     return () => {
       controller.abort();
       window.clearTimeout(fallback);
       cancelAnimationFrame(raf);
+      if (onSource) map.off("sourcedata", onSource);
     };
   }, [mapReady, selectedCode]);
 
