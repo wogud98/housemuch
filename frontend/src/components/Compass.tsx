@@ -3,6 +3,8 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
+import { easeInOutCubic } from "@/lib/motion";
+
 /**
  * 나침반(애플 지도 방식). 오른쪽 마우스로 끌어(또는 두 손가락으로) 지도를 돌리면 바늘이 함께 돌고,
  * 지도가 기울면 나침반도 눕는다. 누르면 북쪽이 위로 오게 되돌린다(사용자 요청 2026-11-23).
@@ -41,10 +43,15 @@ export default function Compass({ map }: { map: MapLibreMap | null }) {
       type="button"
       title="오른쪽 마우스로 끌면 지도가 돌아갑니다. 누르면 북쪽이 위로"
       aria-label="나침반: 북쪽이 위"
-      onClick={() => map?.easeTo({ bearing: 0, duration: 500 })}
+      onClick={() => {
+        // 이미 북쪽이면 움직이지 않는다. '동작 줄이기' 설정이면 바로
+        if (!map || Math.abs(map.getBearing()) < 0.5) return;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.easeTo({ bearing: 0, duration: reduce ? 0 : 500, easing: easeInOutCubic });
+      }}
       className="hm-glass grid size-11 place-items-center rounded-full [perspective:120px]"
     >
-      <span ref={dialRef} className="block size-9 origin-center transition-transform duration-75 ease-out" aria-hidden="true">
+      <span ref={dialRef} className="block size-9 origin-center" aria-hidden="true">
         <svg viewBox="0 0 36 36" width="36" height="36">
           {/* 회전 중심(18,18)에 바늘 한가운데가 오게: 북쪽(빨강)·남쪽(회색)이 위아래 같은 길이, N은 북쪽 끝 위 */}
           <text x="18" y="7.6" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#1d1d1f">

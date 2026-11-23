@@ -76,8 +76,8 @@ body {
     border-radius: 8px;
     color: #3a3a3c;
     transition:
-      background-color 0.2s ease,
-      box-shadow 0.2s ease;
+      background-color 0.2s var(--hm-ease-in-out),
+      box-shadow 0.2s var(--hm-ease-in-out);
   }
   .hm-seg-item[aria-checked="true"],
   .hm-seg-item:has(:checked) {
@@ -91,9 +91,26 @@ body {
     color: #8e8e93;
     cursor: not-allowed;
   }
-  /* 시트 등장: 애플식 스프링에 가까운 곡선(빠르게 나와 부드럽게 멈춤) */
+  /* 시트 등장: 감속(빠르게 나와 부드럽게 멈춤) / 퇴장: 가속(천천히 출발해 빠르게 빠짐). lib/motion.ts와 같은 길이 */
   .hm-sheet-enter {
-    animation: hm-sheet-in 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+    animation: hm-sheet-in 0.45s var(--hm-ease-out) both;
+  }
+  .hm-sheet-exit {
+    animation: hm-sheet-out 0.22s var(--hm-ease-in) both;
+  }
+}
+
+/* 움직임 곡선(lib/motion.ts 설명과 같음) */
+:root {
+  --hm-ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --hm-ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
+  --hm-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes hm-sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
   }
 }
 
@@ -114,6 +131,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hm-sheet-enter {
     animation: hm-fade-in 0.15s ease-out both;
+  }
+  .hm-sheet-exit {
+    animation: hm-fade-out 0.12s ease-in both;
+  }
+}
+@keyframes hm-fade-out {
+  to {
+    opacity: 0;
   }
 }
 @keyframes hm-fade-in {

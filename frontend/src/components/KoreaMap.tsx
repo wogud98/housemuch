@@ -88,6 +88,7 @@ import {
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
+import { easeInOutCubic, MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
@@ -839,7 +840,7 @@ export default function KoreaMap() {
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
-        map.flyTo({ ...camera, zoom: clampZoomToLevel(item.level, camera.zoom ?? map.getZoom()), duration: 800 });
+        map.flyTo({ ...camera, zoom: clampZoomToLevel(item.level, camera.zoom ?? map.getZoom()), duration: MOTION.moveMs, easing: easeInOutCubic });
       }
     }
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로

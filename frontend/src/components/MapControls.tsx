@@ -28,6 +28,12 @@ export default function MapControls({
   onChange: (v: MapView) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // 접을 때 바로 지우지 않고 가속 퇴장 애니메이션(0.22초)이 끝난 뒤 지운다
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    if (open) setClosing(true);
+    setOpen(false);
+  };
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -35,10 +41,16 @@ export default function MapControls({
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
-      if (rootRef.current && e.target instanceof Node && !rootRef.current.contains(e.target)) setOpen(false);
+      if (rootRef.current && e.target instanceof Node && !rootRef.current.contains(e.target)) {
+        setClosing(true);
+        setOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setClosing(true);
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("wheel", outside, { capture: true, passive: true });
@@ -54,11 +66,15 @@ export default function MapControls({
 
   return (
     <div ref={rootRef} className="flex flex-col items-end gap-2">
-      {open && (
+      {(open || closing) && (
         <section
           id={panelId}
           aria-label="지도 보기"
-          className="hm-glass hm-sheet-enter flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]"
+          inert={!open}
+          onAnimationEnd={() => {
+            if (!open) setClosing(false);
+          }}
+          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit"} flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]`}
         >
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold">생활 시설</span>
@@ -174,7 +190,13 @@ export default function MapControls({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (open) close();
+          else {
+            setClosing(false);
+            setOpen(true);
+          }
+        }}
         className="hm-glass flex h-11 items-center gap-2 rounded-full pl-3 pr-3.5 text-[14px] font-medium text-[#1d1d1f]"
       >
         <svg
@@ -222,7 +244,7 @@ export default function MapControls({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+          className={`transition-transform duration-300 ease-[var(--hm-ease-in-out)] ${open ? "rotate-180" : ""}`}
         >
           <path d="M6 15l6-6 6 6" />
         </svg>
