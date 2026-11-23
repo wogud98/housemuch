@@ -46,8 +46,7 @@ class OutlineLodName(StrEnum):
 
     Z0 = "z0"
     Z9 = "z9"
-    Z11 = "z11"
-    Z13 = "z13"
+    ORIG = "orig"
 
 
 class OutlineLodItem(BaseModel):

@@ -146,13 +146,14 @@ describe("outlineLodFor (확대 단계에 맞는 선택 테두리 벌)", () => {
   it("지금 단계 이하에서 가장 세밀한 벌", () => {
     expect(outlineLodFor(6)).toBe("z0");
     expect(outlineLodFor(9)).toBe("z9");
-    expect(outlineLodFor(12)).toBe("z11");
-    expect(outlineLodFor(16)).toBe("z13");
+    expect(outlineLodFor(9.9)).toBe("z9");
+    expect(outlineLodFor(10)).toBe("orig");
+    expect(outlineLodFor(16)).toBe("orig");
   });
 
   it("벌 목록은 확대할수록 세밀해지는 순서", () => {
     const zooms = OUTLINE_LOD_ZOOMS.map((l) => l.min_zoom);
     expect(zooms).toEqual([...zooms].sort((a, b) => a - b));
-    expect(OUTLINE_LOD_ZOOMS.map((l) => l.name)).toEqual(["z0", "z9", "z11", "z13"]); // backend OUTLINE_LODS와 같음
+    expect(OUTLINE_LOD_ZOOMS.map((l) => l.name)).toEqual(["z0", "z9", "orig"]); // backend OUTLINE_LODS와 같음
   });
 });

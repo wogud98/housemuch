@@ -154,8 +154,7 @@ async def test_outline_returns_boundary_lines(session: AsyncSession, client: Asy
     assert [(lod["name"], lod["min_zoom"]) for lod in body["lods"]] == [
         ("z0", 0),
         ("z9", 9),
-        ("z11", 11.5),
-        ("z13", 13.5),
+        ("orig", 10),
     ]
     finest = body["lods"][-1]["geometry"]
     assert finest["type"] in ("LineString", "MultiLineString")
@@ -203,15 +202,15 @@ async def test_outline_is_precomputed_and_islands_merge_when_zoomed_out(
     built = await build_all_outlines(session)
     assert built >= 1
     stored = await session.scalar(text("SELECT outline FROM regions WHERE code = '4691000000'"))
-    assert set(stored) == {"z0", "z9", "z11", "z13"}  # 미리 계산해 저장
+    assert set(stored) == {"z0", "z9", "orig"}  # 미리 계산해 저장
 
     lods = {
         lod["name"]: lod["geometry"]
         for lod in (await client.get("/regions/4691000000/outline")).json()["lods"]
     }
-    # 축소용: 가까운 섬이 하나로 합쳐져 바깥 선 하나 / 가장 세밀한 벌: 섬마다 선
+    # 축소용: 가까운 섬이 하나로 합쳐져 바깥 선 하나 / 원본(확대): 섬마다 원래 경계
     assert lods["z0"]["type"] == "LineString"
-    assert lods["z13"]["type"] == "MultiLineString" and len(lods["z13"]["coordinates"]) == 2
+    assert lods["orig"]["type"] == "MultiLineString" and len(lods["orig"]["coordinates"]) == 2
 
 
 async def test_outline_single_lod(session: AsyncSession, client: AsyncClient) -> None:

@@ -215,8 +215,8 @@ export const BOUNDARY_WIDTH = { sido: 1.6, sigungu: 1.6, dong: 1.2 } as const;
 export const OUTLINE_LOD_ZOOMS = [
   { name: "z0", min_zoom: 0 },
   { name: "z9", min_zoom: 9 },
-  { name: "z11", min_zoom: 11.5 },
-  { name: "z13", min_zoom: 13.5 },
+  // 읍·면·동이 보이는 10단계부터는 원본 경계를 그대로 따라 그림(처음 방식, 사용자 결정 2026-11-23)
+  { name: "orig", min_zoom: 10 },
 ] as const;
 
 /** 지금 확대 단계에 쓸 벌 이름. */

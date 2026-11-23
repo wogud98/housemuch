@@ -9,6 +9,7 @@
   (처음엔 구간의 가장 축소된 끝 기준으로 골랐다가, 같은 테두리를 더 확대해 보면 20px 넘게 틀어지는 것을 발견해 고침)
   미터 기준(EPSG:5179). 약 36°N에서 9단계 ≈ 250m/px, 11.5단계 ≈ 44m/px, 13.5단계 ≈ 11m/px.
 화면은 지금 확대 단계에 맞는 한 벌만 그리고, 구간을 넘을 때만 바꿔 끼운다.
+10단계(읍·면·동)부터는 원본 경계를 그대로 쓴다("orig").
 시세 색칠·동 경계(지도 타일)는 원본 그대로 둔다(타일을 강하게 단순화했다가 경계가 틀어져 되돌린 적 있음).
 """
 
@@ -19,14 +20,19 @@ from dataclasses import dataclass
 class OutlineLod:
     name: str
     min_zoom: float  # 이 단계부터 이 테두리를 쓴다
-    pre_simplify_m: float
-    close_m: float
-    post_simplify_m: float
+    pre_simplify_m: float = 0
+    close_m: float = 0
+    post_simplify_m: float = 0
+    original: bool = False  # True면 원본 경계를 그대로 따라 그린다(약 5m 단순화, 섬·구멍 경계 모두)
 
 
+# 확대(읍·면·동이 보이는 10단계부터)는 처음 방식대로 원본 경계를 따라 그리고,
+# 축소(시·도·시·군·구 단계)만 닫기로 정리한 바깥 경계를 쓴다(사용자 결정, 2026-11-23).
 OUTLINE_LODS: tuple[OutlineLod, ...] = (
     OutlineLod("z0", 0, pre_simplify_m=200, close_m=2000, post_simplify_m=300),
     OutlineLod("z9", 9, pre_simplify_m=25, close_m=300, post_simplify_m=40),
-    OutlineLod("z11", 11.5, pre_simplify_m=5, close_m=60, post_simplify_m=8),
-    OutlineLod("z13", 13.5, pre_simplify_m=1, close_m=0, post_simplify_m=3),
+    OutlineLod("orig", 10, original=True),
 )
+
+# 원본 경계 단순화 허용 오차(도). 약 5m: 처음 방식과 같다.
+ORIGINAL_TOLERANCE_DEG = 0.00005
