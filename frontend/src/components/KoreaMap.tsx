@@ -168,12 +168,11 @@ export default function KoreaMap() {
     map.on("dblclick", (e) => {
       e.preventDefault();
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      map.easeTo({
-        zoom: map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1),
-        around: e.lngLat,
-        duration: reduce ? 0 : MOUSE_MOTION.doubleClickMs,
-        easing: easeInOutCubic,
-      });
+      const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
+      // 같은 순간에 지도의 마우스 처리기가 진행 중인 카메라 움직임을 멈추므로, 다음 화면 갱신에서 시작한다(측정으로 확인)
+      requestAnimationFrame(() =>
+        map.easeTo({ zoom, around: e.lngLat, duration: reduce ? 0 : MOUSE_MOTION.doubleClickMs, easing: easeInOutCubic }),
+      );
     });
     // 3D 하이브리드: 카메라가 움직이는 매 프레임에 확대 단계로 기울기를 정한다(확대 → 비스듬히, 축소 → 내려다봄)
     map.setTransformCameraUpdate((next) => ({
