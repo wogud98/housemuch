@@ -28,6 +28,10 @@ import {
 } from "@/lib/api";
 import {
   buildFillColorExpression,
+  DEFAULT_RAMP,
+  loadRampKey,
+  RAMPS,
+  saveRampKey,
   type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
@@ -111,7 +115,14 @@ export default function KoreaMap() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {} });
+  // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP });
+  const ramp = RAMPS[view.ramp];
+  const rampRef = useRef<readonly string[]>(ramp);
+  useEffect(() => {
+    rampRef.current = ramp;
+  }, [ramp]);
+  useEffect(() => saveRampKey(view.ramp), [view.ramp]);
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
 
@@ -402,6 +413,9 @@ export default function KoreaMap() {
       });
       map.on("mouseenter", "hm-complex-circles", () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", "hm-complex-circles", () => (map.getCanvas().style.cursor = ""));
+      // 저장해 둔 지도 색(이 브라우저에만 기억)을 지도가 준비된 뒤 불러온다
+      const savedRamp = loadRampKey();
+      if (savedRamp !== DEFAULT_RAMP) setView((v) => ({ ...v, ramp: savedRamp }));
       setMapReady(true);
     });
 
@@ -428,7 +442,7 @@ export default function KoreaMap() {
     const apply = (s: MapStats) => {
       const map = mapRef.current;
       if (!map) return;
-      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks) as never);
+      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks, rampRef.current) as never);
       // 빗금: 이 단계의 지역 중 대표값이 "없는" 곳(목록에 없거나 값이 null)
       map.setFilter(`hm-nodata-${level}`, [
         "all",
@@ -503,10 +517,10 @@ export default function KoreaMap() {
         const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
         next = viewBreaks(stats.items, visible, stats.breaks);
       }
-      const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}`;
+      const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}|${ramp.join(",")}`;
       if (key === last) return;
       last = key;
-      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks) as never);
+      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks, ramp) as never);
       setScale(next);
     };
     // 시세가 도착한 순간 타일이 덜 그려져 있으면 보이는 지역이 적게 잡혀 전국 기준으로 떨어진다(실제로 겪음).
@@ -522,7 +536,7 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, colorScope]);
+  }, [mapReady, stats, colorScope, ramp]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
@@ -664,7 +678,7 @@ export default function KoreaMap() {
         )}
       </div>
       <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
-        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} />
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} />
       </div>
       <div
         className={`pointer-events-none absolute bottom-8 right-4 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:block sm:right-[26rem]" : ""}`}

@@ -1,5 +1,5 @@
 import type { MapStats } from "@/lib/api";
-import { type ColorScope, formatKrw, NO_DATA_STRIPE, perPyeong, PRICE_RAMP } from "@/lib/colors";
+import { type ColorScope, formatKrw, NO_DATA_STRIPE, perPyeong } from "@/lib/colors";
 import { LEVEL_LABEL } from "@/lib/levels";
 
 /** 단계 경계값을 사람이 읽는 단위로: ㎡당 가격은 평당(만 원), 단독·다가구는 거래가(억·만). */
@@ -25,11 +25,13 @@ export default function Legend({
   scale,
   requested,
   onScopeChange,
+  ramp,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
   requested: ColorScope;
   onScopeChange: (s: ColorScope) => void;
+  ramp: readonly string[];
 }) {
   if (!stats) return null;
   const { metric } = stats;
@@ -62,7 +64,7 @@ export default function Legend({
         </div>
       </div>
       <div className="mt-1.5 flex h-2.5 w-52 overflow-hidden rounded-sm" aria-hidden="true">
-        {PRICE_RAMP.map((c) => (
+        {ramp.map((c) => (
           <span key={c} className="flex-1" style={{ background: c }} />
         ))}
       </div>

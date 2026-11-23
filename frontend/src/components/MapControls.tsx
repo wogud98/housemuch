@@ -2,11 +2,13 @@
 
 import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
+import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
+  ramp: RampKey; // 시세 색 체계(앰버·코발트·그라파이트·색각 친화)
 }
 
 /** 지도 보기 설정: 생활 시설 칩, 시세 색 진하기. 화면 오른쪽 아래. 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). */
@@ -50,6 +52,33 @@ export default function MapControls({ value, onChange }: { value: MapView; onCha
         {Object.values(value.facilities).some(Boolean) && (
           <p className="text-[11px] leading-snug text-neutral-500">지도를 더 확대하면 보입니다.</p>
         )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span>지도 색</span>
+        <div role="radiogroup" aria-label="지도 색" className="grid grid-cols-2 gap-1.5">
+          {RAMP_KEYS.map((k) => {
+            const on = value.ramp === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => set({ ramp: k })}
+                className={`flex flex-col gap-1 rounded-md px-2 py-1.5 text-left ring-1 transition-colors ${
+                  on ? "bg-neutral-900 text-white ring-transparent" : "bg-white text-neutral-700 ring-neutral-300 hover:bg-neutral-50"
+                }`}
+              >
+                <span className="flex h-2 overflow-hidden rounded-sm" aria-hidden="true">
+                  {RAMPS[k].map((c) => (
+                    <span key={c} className="flex-1" style={{ background: c }} />
+                  ))}
+                </span>
+                <span className="text-[11px]">{RAMP_LABEL[k]}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       <label className="flex flex-col gap-1">
         <span className="flex justify-between">
