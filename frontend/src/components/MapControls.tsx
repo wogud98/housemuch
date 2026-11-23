@@ -6,6 +6,7 @@ import FacilityIcon from "@/components/FacilityIcon";
 import type { FacilityKind } from "@/lib/api";
 import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
+import { REDEV_STAGES } from "@/lib/mapStyle";
 import { MOTION } from "@/lib/motion";
 
 export interface MapView {
@@ -14,6 +15,7 @@ export interface MapView {
   ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
   regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
   subway: boolean; // 지하철 노선(처음엔 켜짐)
+  redevelopment: boolean; // 서울 재개발·재건축 구역(처음엔 꺼짐)
 }
 
 /**
@@ -179,6 +181,18 @@ export default function MapControls({
                   <span className="h-[2px] rounded-full bg-[#0052a4]" />
                   <span className="h-[2px] rounded-full bg-[#00a84d]" />
                   <span className="h-[2px] rounded-full bg-[#ef7c1c]" />
+                </span>
+              }
+            />
+            <SwitchRow
+              label="재개발·재건축 구역 (서울)"
+              checked={value.redevelopment}
+              onChange={(on) => set({ redevelopment: on })}
+              icon={
+                <span aria-hidden="true" className="grid w-5 grid-cols-4 gap-[1px]">
+                  {REDEV_STAGES.map((s) => (
+                    <span key={s.key} className="h-2.5 rounded-[1px]" style={{ background: s.color }} />
+                  ))}
                 </span>
               }
             />

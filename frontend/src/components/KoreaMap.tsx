@@ -8,6 +8,7 @@ import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import BudgetPanel from "@/components/BudgetPanel";
+import RedevCard, { type RedevZone } from "@/components/RedevCard";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
@@ -57,6 +58,8 @@ import {
   KOREAN_NAME,
   outlineLodFor,
   pitchForZoom,
+  REDEVELOPMENT_TILES_PATH,
+  redevColorExpression,
   SELECTION_COLOR,
   SELECTION_FROST,
   type SelectionFrame,
@@ -159,6 +162,8 @@ export default function KoreaMap() {
   const [regulated, setRegulated] = useState<RegulatedAreas | null>(null);
   // 살 수 있는 곳 지도 색칠: 내 예산 패널이 계산한 구분별 최대 집값(없으면 시세 색)
   const [affordability, setAffordability] = useState<Affordability | null>(null);
+  // 누른 정비구역(카드로 보여 줌)
+  const [redevZone, setRedevZone] = useState<RedevZone | null>(null);
   // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
   const budgetColoring = useMemo(
     () =>
@@ -172,7 +177,7 @@ export default function KoreaMap() {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true });
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false });
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
   const selColor = selectionColorFor(view.ramp);
@@ -340,6 +345,8 @@ export default function KoreaMap() {
         map.on("click", `hm-fill-${lv}`, (e: MapLayerMouseEvent) => {
           // 단지 마커를 누른 경우에는 그 아래 동네 클릭을 무시한다(마커 클릭이 처리한다)
           if (map.queryRenderedFeatures(e.point, { layers: COMPLEX_CLICK_LAYERS }).length > 0) return;
+          // 정비구역을 누른 경우에는 구역 카드만(그 아래 동네 선택은 하지 않는다)
+          if (map.getLayer("hm-redev-fill") && map.queryRenderedFeatures(e.point, { layers: ["hm-redev-fill"] }).length > 0) return;
           const f = e.features?.[0];
           if (f) {
             setSelectedComplexId(null);
@@ -506,6 +513,36 @@ export default function KoreaMap() {
       });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
+      // 서울 재개발·재건축 등 정비구역(처음엔 숨김, 지도 설정에서 켬). 단계별 색 면 + 테두리
+      map.addSource("redevelopment", {
+        type: "vector",
+        url: `pmtiles://${window.location.origin}${REDEVELOPMENT_TILES_PATH}`,
+        attribution: "서울특별시 도시계획사업(서울플랜+)",
+      });
+      map.addLayer({
+        id: "hm-redev-fill",
+        type: "fill",
+        source: "redevelopment",
+        "source-layer": "zones",
+        minzoom: 10,
+        layout: { visibility: "none" },
+        paint: { "fill-color": redevColorExpression() as never, "fill-opacity": 0.32 },
+      });
+      map.addLayer({
+        id: "hm-redev-line",
+        type: "line",
+        source: "redevelopment",
+        "source-layer": "zones",
+        minzoom: 10,
+        layout: { visibility: "none", "line-join": "round" },
+        paint: { "line-color": redevColorExpression() as never, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] as never },
+      });
+      map.on("click", "hm-redev-fill", (e: MapLayerMouseEvent) => {
+        const p = e.features?.[0]?.properties;
+        if (p) setRedevZone({ ...(p as unknown as RedevZone), area_m2: Number(p.area_m2) });
+      });
+      map.on("mouseenter", "hm-redev-fill", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "hm-redev-fill", () => (map.getCanvas().style.cursor = ""));
       map.addSource("subway", {
         type: "vector",
         url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
@@ -850,6 +887,15 @@ export default function KoreaMap() {
     }
   }, [mapReady, view.regulated]);
 
+  // 15) 지도 설정의 "재개발·재건축 구역" 켜기·끄기. 끄면 열린 구역 카드도 닫는다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const id of ["hm-redev-fill", "hm-redev-line"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", view.redevelopment ? "visible" : "none");
+    }
+  }, [mapReady, view.redevelopment]);
+
   // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
   useEffect(() => {
     const map = mapRef.current;
@@ -1054,7 +1100,7 @@ export default function KoreaMap() {
         </div>
       )}
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} />
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
       </div>
       <div
         className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
@@ -1069,6 +1115,11 @@ export default function KoreaMap() {
           }}
         />
       </div>
+      {redevZone && view.redevelopment && (
+        <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
+          <RedevCard zone={redevZone} onClose={() => setRedevZone(null)} />
+        </div>
+      )}
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
       {selectedComplexId != null && (
         <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">

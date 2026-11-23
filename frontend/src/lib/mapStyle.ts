@@ -225,3 +225,19 @@ export function outlineLodFor(zoom: number): string {
   for (const l of OUTLINE_LOD_ZOOMS) if (l.min_zoom <= zoom) name = l.name;
   return name;
 }
+
+/** 서울 재개발·재건축 등 정비구역(서울플랜+). scripts/build-tiles.sh 5단계가 만든다 */
+export const REDEVELOPMENT_TILES_PATH = "/tiles/redevelopment.pmtiles";
+
+/** 정비구역 추진 단계(네 묶음) 색: 시세 색(갈색·회색·파랑)·예산 색(초록)·규제지역(보라)과 겹치지 않게 */
+export const REDEV_STAGES = [
+  { key: "plan", label: "계획", color: "#ffcc00" },
+  { key: "designated", label: "구역 지정", color: "#ff9500" },
+  { key: "association", label: "조합·인가", color: "#ff2d55" },
+  { key: "construction", label: "공사 중", color: "#a2845e" },
+] as const;
+
+/** MapLibre 색 식: stage_group 속성 → 색 */
+export function redevColorExpression(): unknown[] {
+  return ["match", ["get", "stage_group"], ...REDEV_STAGES.flatMap((s) => [s.key, s.color]), "#8e8e93"];
+}
