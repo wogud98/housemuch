@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { complexesUrl, markersToGeoJSON, regionUrl, searchUrl, statsUrl } from "./api";
+import { complexesUrl, markersToGeoJSON, regionUrl, regulatedAreaFor, searchUrl, statsUrl } from "./api";
 
 describe("statsUrl", () => {
   it("단계·유형을 쿼리로 붙인다", () => {
@@ -50,5 +50,17 @@ describe("complexesUrl / markersToGeoJSON", () => {
       () => null,
     );
     expect(fc.features[0].properties).toEqual({ id: 2, name: "B", n: 0, short: "B", full: "B" });
+  });
+});
+
+describe("regulatedAreaFor (이 동네가 대출 규제지역인지)", () => {
+  const areas = [
+    { prefix: "11", name: "서울특별시 전역", since: "2025-10-16", designations: [], source: { title: "", url: "" } },
+    { prefix: "41290", name: "과천시", since: "2025-10-16", designations: [], source: { title: "", url: "" } },
+  ];
+  it("코드 앞자리로 찾는다", () => {
+    expect(regulatedAreaFor(areas, "1117010100")?.name).toBe("서울특별시 전역");
+    expect(regulatedAreaFor(areas, "4129010100")?.name).toBe("과천시");
+    expect(regulatedAreaFor(areas, "4111310100")).toBeNull(); // 수원 권선구(비규제)
   });
 });

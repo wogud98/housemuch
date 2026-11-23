@@ -5,8 +5,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import BudgetPanel from "@/components/BudgetPanel";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import Legend from "@/components/Legend";
@@ -17,6 +18,9 @@ import TypeSwitch from "@/components/TypeSwitch";
 import {
   facilitiesToGeoJSON,
   fetchComplexMarkers,
+  fetchRegulatedAreas,
+  regulatedAreaFor,
+  type RegulatedAreas,
   fetchFacilityMarkers,
   fetchRegionOutline,
   fetchMapStats,
@@ -43,7 +47,7 @@ import {
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
-import { clampZoomToLevel, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
@@ -88,6 +92,7 @@ import {
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
+import { type Affordability, buildAffordableExpression } from "@/lib/budgetMap";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -98,6 +103,11 @@ const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
+// 대출 규제지역 점선: 시세 색(갈색·회색·파랑)·선택 테두리(파랑)·노선과 겹치지 않는 보라
+const REGULATED_COLOR = "#5856d6";
+const REGULATED_WIDTH = 2;
+// 지역을 고르기 전 대출 계산 기준(서울특별시)
+const SEOUL_CODE = "1100000000";
 // 누르면 단지를 고르는 레이어(알약 + 점 주변 넓은 범위)
 const COMPLEX_CLICK_LAYERS = ["hm-complex-labels", "hm-complex-hit"];
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
@@ -132,12 +142,28 @@ export default function KoreaMap() {
   const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  // 고른 지역 이름(대출 계산 패널에 "OO 기준"으로 보여 줌). 이름을 모르는 경로로 고르면 null
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
+  const [mode, setMode] = useState<"price" | "budget">("price");
+  // 대출 규제지역(규칙 파일 기준). 지도 테두리·범례·상세 패널 배지에 쓴다
+  const [regulated, setRegulated] = useState<RegulatedAreas | null>(null);
+  // 살 수 있는 곳 지도 색칠: 내 예산 패널이 계산한 구분별 최대 집값(없으면 시세 색)
+  const [affordability, setAffordability] = useState<Affordability | null>(null);
+  // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
+  const budgetColoring = useMemo(
+    () =>
+      mode === "budget" && affordability && stats && regulated
+        ? buildAffordableExpression(stats, regulated.items, affordability)
+        : null,
+    [mode, affordability, stats, regulated],
+  );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP });
+  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true });
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
   const selColor = selectionColorFor(view.ramp);
@@ -288,6 +314,7 @@ export default function KoreaMap() {
           if (f) {
             setSelectedComplexId(null);
             setSelectedCode(String(f.properties.code));
+            setSelectedName(f.properties.name ? String(f.properties.name) : null);
           }
         });
         map.on("mouseenter", `hm-fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
@@ -380,6 +407,22 @@ export default function KoreaMap() {
         paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
       // 선택 테두리가 경계를 따라 그려지는 선(경계선 API로 채움). line-progress를 쓰려면 lineMetrics가 필요하다
+      // 대출 규제지역: 합친 바깥 경계를 흰 바탕 위 보라 점선으로(아래 effect 11이 데이터를 채운다)
+      map.addSource("regulated", { type: "geojson", data: EMPTY_FC });
+      map.addLayer({
+        id: "hm-regulated-casing",
+        type: "line",
+        source: "regulated",
+        layout: { "line-join": "round" },
+        paint: { "line-color": "#ffffff", "line-width": REGULATED_WIDTH + 2.5, "line-opacity": 0.9 },
+      });
+      map.addLayer({
+        id: "hm-regulated-line",
+        type: "line",
+        source: "regulated",
+        layout: { "line-join": "round" },
+        paint: { "line-color": REGULATED_COLOR, "line-width": REGULATED_WIDTH, "line-dasharray": [2, 1.5] },
+      });
       map.addSource("selection-outline", { type: "geojson", data: EMPTY_FC, lineMetrics: true });
       // 선택 테두리(바깥 경계 데이터로 그림: 섬마다·잔 굴곡마다 선이 그어지지 않게). 빛 → 선 → 그려지는 선 순서
       map.addLayer({
@@ -512,6 +555,9 @@ export default function KoreaMap() {
         map.moveLayer(`hm-selected-glow-${lv}`, "hm-station-dots");
         map.moveLayer(`hm-selected-${lv}`, "hm-station-dots");
       }
+      // 규제지역 선은 노선 아래, 선택 테두리 아래(선택 테두리가 위에 오게 먼저 옮긴다)
+      map.moveLayer("hm-regulated-casing", "hm-station-dots");
+      map.moveLayer("hm-regulated-line", "hm-station-dots");
       map.moveLayer("hm-selection-glow", "hm-station-dots");
       map.moveLayer("hm-selection-line", "hm-station-dots");
       map.moveLayer("hm-selection-trace", "hm-station-dots");
@@ -631,6 +677,7 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map || !stats) return;
+    if (budgetColoring) return; // 살 수 있는 곳 모드에서는 예산 색(effect 14)이 칠한다
     let last = "";
     const recolor = () => {
       const layer = `hm-fill-${stats.level}`;
@@ -661,7 +708,15 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, colorScope, ramp]);
+  }, [mapReady, stats, colorScope, ramp, budgetColoring]);
+
+  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !stats || !budgetColoring) return;
+    const layer = `hm-fill-${stats.level}`;
+    if (map.getLayer(layer)) map.setPaintProperty(layer, "fill-color", budgetColoring.expression as never);
+  }, [mapReady, stats, budgetColoring]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
@@ -720,6 +775,39 @@ export default function KoreaMap() {
     );
     map.setPaintProperty("hm-complex-circles", "circle-color", ["case", sel, SELECTION_COLOR, "#1d1d1f"] as never);
   }, [mapReady, selectedComplexId]);
+
+  // 11) 대출 규제지역: 한 번 받아 지도에 그린다(서버가 하루 단위로 저장해 둔 값)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const controller = new AbortController();
+    fetchRegulatedAreas({ signal: controller.signal })
+      .then((r) => {
+        setRegulated(r);
+        const src = map.getSource("regulated") as { setData: (d: unknown) => void } | undefined;
+        if (r.outline) src?.setData({ type: "Feature", geometry: r.outline, properties: {} });
+      })
+      .catch(() => undefined); // 보조 정보라 실패해도 지도는 그대로
+    return () => controller.abort();
+  }, [mapReady]);
+
+  // 12) 지도 설정의 "대출 규제지역" 켜기·끄기
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const id of ["hm-regulated-casing", "hm-regulated-line"]) {
+      map.setLayoutProperty(id, "visibility", view.regulated ? "visible" : "none");
+    }
+  }, [mapReady, view.regulated]);
+
+  // 13) 지도 설정의 "지하철 노선" 켜기·끄기(노선·역 점·역 이름)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const id of ["hm-subway-casing", "hm-subway", "hm-station-dots", "hm-station-labels"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", view.subway ? "visible" : "none");
+    }
+  }, [mapReady, view.subway]);
 
   // 6) 지도 보기 설정: 시세 색 진하기
   useEffect(() => {
@@ -860,6 +948,7 @@ export default function KoreaMap() {
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
     setSelectedComplexId(null);
     setSelectedCode(item.code);
+    setSelectedName(item.kind === "region" ? item.name : null);
   };
 
   return (
@@ -872,15 +961,21 @@ export default function KoreaMap() {
           <SearchBox onSelect={onSearchSelect} />
         </div>
         <div role="radiogroup" aria-label="지도 모드" className="hm-glass flex gap-0.5 rounded-xl p-[3px] text-[14px]">
-          <button type="button" role="radio" aria-checked="true" className="hm-seg-item px-4 py-2">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === "price"}
+            onClick={() => setMode("price")}
+            className="hm-seg-item px-4 py-2"
+          >
             시세
           </button>
           <button
             type="button"
             role="radio"
-            aria-checked="false"
-            aria-disabled="true"
-            title="내 예산으로 살 수 있는 곳 보기 — 곧 추가됩니다"
+            aria-checked={mode === "budget"}
+            onClick={() => setMode("budget")}
+            title="내 예산으로 살 수 있는 최대 집값 계산"
             className="hm-seg-item px-4 py-2"
           >
             살 수 있는 곳
@@ -893,8 +988,22 @@ export default function KoreaMap() {
           </p>
         )}
       </div>
-      <div className="pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto">
-        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} />
+      {mode === "budget" && (
+        <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+          <BudgetPanel
+            regionCode={selectedCode ?? SEOUL_CODE}
+            regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
+            onAffordability={setAffordability}
+            mapCount={
+              budgetColoring && stats
+                ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
+                : null
+            }
+          />
+        </div>
+      )}
+      <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
+        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} />
       </div>
       <div
         className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
@@ -918,6 +1027,7 @@ export default function KoreaMap() {
             onOpenRegion={(code) => {
               setSelectedComplexId(null);
               setSelectedCode(code);
+              setSelectedName(null);
             }}
           />
         </div>
@@ -925,7 +1035,13 @@ export default function KoreaMap() {
       {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
       {selectedCode && selectedComplexId == null && (
         <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
-          <RegionPanel code={selectedCode} housingType={housingType} onClose={() => setSelectedCode(null)} />
+          <RegionPanel
+            code={selectedCode}
+            housingType={housingType}
+            onClose={() => setSelectedCode(null)}
+            regulated={regulated ? regulatedAreaFor(regulated.items, selectedCode) : null}
+            regulatedNote={regulated?.ltv_note}
+          />
         </div>
       )}
     </div>

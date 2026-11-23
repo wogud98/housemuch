@@ -1,4 +1,5 @@
 import type { MapStats } from "@/lib/api";
+import Term from "@/components/Term";
 import {
   type ColorScope,
   formatKrw,
@@ -33,12 +34,14 @@ export default function Legend({
   requested,
   onScopeChange,
   ramp,
+  regulated = false,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
   requested: ColorScope;
   onScopeChange: (s: ColorScope) => void;
   ramp: readonly string[];
+  regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
 }) {
   if (!stats) return null;
   const { metric } = stats;
@@ -94,6 +97,12 @@ export default function Legend({
         />
         거래가 적어 표시하지 않음
       </p>
+      {regulated && (
+        <p className="mt-1 flex items-center gap-1.5 text-[12px] text-[#3a3a3c]">
+          <span aria-hidden="true" className="inline-block h-0 w-2.5 border-t-2 border-dashed border-[#5856d6]" />
+          <Term k="regulated">대출 규제지역</Term>
+        </p>
+      )}
       <p className="mt-1 text-[12px] text-[#6e6e73]">
         {fellBack
           ? "보이는 지역이 적어 전국 기준으로 칠했습니다"

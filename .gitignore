@@ -30,3 +30,4 @@ CLAUDE.local.md
 # 제3자 디자인 스킬(Impeccable, 로컬 설치·직접 업데이트). 저장소에는 넣지 않는다
 /.claude/skills/impeccable/
 /.impeccable/
+/frontend/.next-verify/

@@ -8,9 +8,9 @@
 /**
  * 시세 색 체계(사용자가 지도 패널에서 고른다, 2026-11-23). 모두 한 방향 단계: 옅을수록 싸고 진할수록 비싸다.
  * 붉은 계열은 제외(사용자), 바다가 청록이라 청록·초록 계열도 쓰지 않는다.
- * - amber(기본): 회색빛 베이지 → 앰버 → 진한 갈색. 차분하면서 칙칙하지 않게
+ * - amber: 회색빛 베이지 → 앰버 → 진한 갈색. 차분하면서 칙칙하지 않게
  * - cobalt: 연하늘 → 남색. 시원함. 이 색일 때는 선택 테두리를 오렌지로 바꾼다(mapStyle.selectionColorFor)
- * - graphite: 따뜻한 회색(붉은 기 한 방울). 도로·글자가 가장 잘 읽힘
+ * - graphite(기본, 사용자 결정 2026-11-23): 따뜻한 회색(붉은 기 한 방울). 도로·글자가 가장 잘 읽힘
  * - cvd(색각 친화): cividis — 적록·청황 색각 이상이 있어도 단계가 구분되도록 설계된 과학용 색 체계.
  *   옅은 노랑 → 진한 남색, 밝기가 차례로 바뀌어 색을 못 가려도 밝기로 순서가 읽힌다.
  */
@@ -30,7 +30,7 @@ export const RAMP_LABEL: Record<RampKey, string> = {
   graphite: "그라파이트",
   cvd: "색각 친화",
 };
-export const DEFAULT_RAMP: RampKey = "amber";
+export const DEFAULT_RAMP: RampKey = "graphite";
 
 /** 기본 색 체계(예전 코드·테스트와의 호환용 이름). */
 export const PRICE_RAMP: readonly string[] = RAMPS[DEFAULT_RAMP];
@@ -154,4 +154,13 @@ export function saveRampKey(key: RampKey): void {
   } catch {
     // 개인정보 보호 모드 등으로 저장이 막혀 있으면 이번 화면에서만 쓴다
   }
+}
+
+/** 원 → "5억 2,300만" 처럼 억·만 단위로(대출 계산 결과처럼 정확히 보여야 할 때). 만 원 아래는 버린다. */
+export function formatKrwExact(won: number): string {
+  const man = Math.floor(won / 10_000);
+  const eok = Math.floor(man / 10_000);
+  const rest = man % 10_000;
+  if (eok === 0) return `${rest.toLocaleString("ko-KR")}만`;
+  return rest === 0 ? `${eok}억` : `${eok}억 ${rest.toLocaleString("ko-KR")}만`;
 }

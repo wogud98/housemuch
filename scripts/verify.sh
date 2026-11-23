@@ -21,7 +21,7 @@ step "backend: test";      (cd backend && uv run pytest -q)
 step "frontend: lint";      (cd frontend && npm run -s lint)
 step "frontend: typecheck"; (cd frontend && npm run -s typecheck)
 step "frontend: test";      (cd frontend && npm test --silent)
-step "frontend: build";     (cd frontend && npm run -s build >/dev/null)
+step "frontend: build";     (cd frontend && NEXT_DIST_DIR=.next-verify npm run -s build >/dev/null)  # 개발 서버의 .next와 분리
 # ─────────────────────────────────────────────────────────────────────────────
 
 if [[ $ran -eq 0 ]]; then

@@ -35,7 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST"],  # POST: 대출 계산(/loan/estimate)
+        allow_headers=["Content-Type"],
         allow_credentials=False,  # 로그인(T-008)을 붙일 때 다시 정한다
     )
     app.include_router(v1_router)

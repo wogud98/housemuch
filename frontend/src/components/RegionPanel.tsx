@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 
+import InfoNote from "@/components/InfoNote";
+import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
-import { fetchRegionDetail, type HousingType, type RegionDetail } from "@/lib/api";
+import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
-import { monthLabel } from "@/lib/trend";
+import { fullMonth, monthLabel } from "@/lib/trend";
 
 /**
  * 지역을 누르면 뜨는 상세 패널: 대표 시세, 월별 추이, 최고·최저, 최근 거래.
@@ -15,10 +17,14 @@ export default function RegionPanel({
   code,
   housingType,
   onClose,
+  regulated = null,
+  regulatedNote = "",
 }: {
   code: string;
   housingType: HousingType;
   onClose: () => void;
+  regulated?: RegulatedArea | null; // 이 지역이 속한 대출 규제지역(없으면 null)
+  regulatedNote?: string; // 규제지역 대출 규제 요약
 }) {
   // 결과를 요청 키와 함께 둔다. 키가 지금 요청과 다르면(다른 지역을 눌렀거나 유형을 바꿈) "불러오는 중"으로 본다.
   // 이렇게 하면 effect 안에서 state를 미리 비울 필요가 없다(응답이 왔을 때만 바꾼다).
@@ -51,6 +57,22 @@ export default function RegionPanel({
         <div className="min-w-0">
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
           {detail && <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">{detail.full_name}</p>}
+          {regulated && (
+            <p className="mt-1.5 flex items-center text-[12px] font-medium text-[#3634a3]">
+              <span className="rounded-full bg-[#5856d6]/12 px-2 py-0.5">
+                <Term k="regulated">대출 규제지역</Term> · {regulated.name}
+              </span>
+              <InfoNote
+                title={`대출 규제지역 · ${regulated.name}`}
+                lines={[
+                  `${regulated.designations.join(", ")} (${regulated.since}부터)`,
+                  regulatedNote,
+                  "자세한 한도는 상단 '살 수 있는 곳'에서 계산할 수 있습니다.",
+                ]}
+                sources={[regulated.source]}
+              />
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -100,7 +122,11 @@ export default function RegionPanel({
               <div className="hm-group px-4 py-3">
                 <TrendChart
                   title={`월별 ${perM2 ? "평당 중위가" : "거래가 중위값"}`}
-                  points={detail.trend.map((p, i) => ({ label: monthLabel(p.base_ym, i === 0), value: p.value }))}
+                  points={detail.trend.map((p, i) => ({
+                    label: monthLabel(p.base_ym, i === 0),
+                    value: p.value,
+                    full: fullMonth(p.base_ym),
+                  }))}
                   format={show}
                 />
               </div>
@@ -129,7 +155,7 @@ export default function RegionPanel({
                 </ul>
               )}
             </div>
-            <p className="text-[11px] text-[#6e6e73]">해제된 거래는 뺐습니다 · {detail.source}</p>
+            <p className="text-[11px] text-[#6e6e73]">계약이 취소된 거래는 시세에서 뺐습니다 · 출처: {detail.source}</p>
           </>
         )}
       </div>

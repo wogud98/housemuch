@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { linePath, monthLabel, niceTicks, xPositions } from "./trend";
+import { linePath, fullMonth, labelEvery, monthLabel, niceTicks, xPositions } from "./trend";
 
 describe("niceTicks", () => {
   it("최소~최대를 덮는 깔끔한 눈금", () => {
@@ -55,5 +55,17 @@ describe("xPositions / monthLabel", () => {
     expect(monthLabel("202606", true)).toBe("26.6월");
     expect(monthLabel("202610", false)).toBe("10월");
     expect(monthLabel("202701", false)).toBe("27.1월");
+  });
+});
+
+describe("긴 추이(18개월)의 x축 글자 줄이기", () => {
+  it("최대 7개 정도만 보이게 몇 칸마다", () => {
+    expect(labelEvery(6)).toBe(1);
+    expect(labelEvery(7)).toBe(1);
+    expect(labelEvery(18)).toBe(3);
+  });
+
+  it("마우스를 올렸을 때는 연도까지", () => {
+    expect(fullMonth("202509")).toBe("2025년 9월");
   });
 });

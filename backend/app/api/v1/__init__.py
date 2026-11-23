@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import complexes, facilities, health, regions, search, stats
+from app.api.v1 import complexes, facilities, health, loan, regions, search, stats
 
 router = APIRouter()
 router.include_router(health.router)
@@ -11,3 +11,4 @@ router.include_router(regions.router)
 router.include_router(search.router)
 router.include_router(complexes.router)
 router.include_router(facilities.router)
+router.include_router(loan.router)

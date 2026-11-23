@@ -11,14 +11,16 @@ import { MOTION } from "@/lib/motion";
 export interface MapView {
   priceStrength: number; // 시세 색 진하기 0~1
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
-  ramp: RampKey; // 시세 색 체계(앰버·코발트·그라파이트·색각 친화)
+  ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
+  regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
+  subway: boolean; // 지하철 노선(처음엔 켜짐)
 }
 
 /**
  * 지도 보기 설정(생활 시설, 지도 색, 시세 색 진하기). 화면 오른쪽 아래.
  * 평소에는 작은 버튼 하나로 접어 두고, 누르면 위로 펼친다(화면을 덜 차지하게, 사용자 요청 2026-11-23).
  * 접힌 버튼에도 켜 둔 생활 시설과 지금 지도 색을 작게 보여 준다.
- * 지하철·3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19).
+ * 3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). 지하철 노선은 켜고 끌 수 있다(처음엔 켜짐, 2026-11-23).
  * 펼친 채로 지도를 누르거나 끌거나 휠로 확대·축소하면, 또는 Esc를 누르면 저절로 접힌다(사용자 요청 2026-11-23).
  */
 export default function MapControls({
@@ -166,6 +168,28 @@ export default function MapControls({
             </div>
           </div>
 
+          <div className="flex flex-col gap-1.5" role="group" aria-label="지도 위 표시">
+            <span className="text-[12px] font-semibold">지도 위 표시</span>
+            <SwitchRow
+              label="지하철 노선"
+              checked={value.subway}
+              onChange={(on) => set({ subway: on })}
+              icon={
+                <span aria-hidden="true" className="flex w-5 flex-col gap-[2px]">
+                  <span className="h-[2px] rounded-full bg-[#0052a4]" />
+                  <span className="h-[2px] rounded-full bg-[#00a84d]" />
+                  <span className="h-[2px] rounded-full bg-[#ef7c1c]" />
+                </span>
+              }
+            />
+            <SwitchRow
+              label="대출 규제지역"
+              checked={value.regulated}
+              onChange={(on) => set({ regulated: on })}
+              icon={<span aria-hidden="true" className="inline-block h-0 w-5 border-t-2 border-dashed border-[#5856d6]" />}
+            />
+          </div>
+
           <label className="flex flex-col gap-1">
             <span className="flex justify-between">
               <span className="text-[12px] font-semibold">시세 색 진하기</span>
@@ -255,5 +279,34 @@ export default function MapControls({
         <span className="sr-only">{open ? "접기" : "펼치기"}</span>
       </button>
     </div>
+  );
+}
+
+/** 켜기·끄기 한 줄(아이콘 + 이름 + 스위치) */
+function SwitchRow({
+  label,
+  checked,
+  onChange,
+  icon,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  icon: React.ReactNode;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-2">
+      <span className="flex items-center gap-2 text-[12px]">
+        {icon}
+        {label}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-[22px] w-[38px] cursor-pointer appearance-none rounded-full bg-[#e9e9eb] transition-colors before:block before:size-[18px] before:translate-x-[2px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-[#34c759] checked:before:translate-x-[18px]"
+      />
+    </label>
   );
 }

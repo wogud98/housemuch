@@ -1,0 +1,170 @@
+"""대출 한도 계산: 규칙 파일(knowledge/loan/rules.json)을 읽어 domain/loan_calc에 넘긴다."""
+
+import json
+import logging
+import time
+from datetime import date, datetime, timedelta, timezone
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.clients.ecos import MORTGAGE_RATE, EcosError, latest_monthly
+from app.core.config import get_settings
+from app.domain.loan_calc import LoanInput, RuleError, calculate
+from app.repositories import regions as region_repo
+from app.schemas.loan import (
+    LoanEstimateRequest,
+    LoanEstimateResponse,
+    RegulatedArea,
+    RegulatedAreasResponse,
+    SourceItem,
+)
+
+KST = timezone(timedelta(hours=9), name="KST")
+logger = logging.getLogger(__name__)
+
+# 기본 금리: 한국은행 주담대 평균 금리(월). 12시간마다 한 번만 받고, 못 받으면 규칙 파일의 임시값
+_RATE_TTL_S = 12 * 3600
+_rate_cache: dict[str, tuple[float, float, str]] = {}  # "rate" → (받은 시각, 금리, 근거 문구)
+
+__all__ = ["RuleError", "estimate", "load_rules", "regulated_areas"]
+
+# 바깥선 단순화(m). 시군구를 합친 바깥선이라 20m면 충분히 정확하다
+_OUTLINE_TOL_M = 20.0
+# (규칙 버전, 날짜) → 응답. 규칙이나 날짜가 바뀔 때만 다시 계산한다(합치는 계산이 1초 안팎)
+_regulated_cache: dict[tuple[str, str], RegulatedAreasResponse] = {}
+
+
+@cache
+def load_rules() -> dict[str, Any]:
+    """규칙 파일 위치: 컨테이너는 /app/knowledge, 로컬은 저장소 최상위 knowledge/."""
+    here = Path(__file__).resolve()
+    for root in (here.parents[2], here.parents[3]):
+        path = root / "knowledge" / "loan" / "rules.json"
+        if path.is_file():
+            data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            return data
+    raise FileNotFoundError("knowledge/loan/rules.json을 찾지 못했습니다")
+
+
+async def default_rate(defaults: dict[str, Any]) -> tuple[float, str]:
+    """(기본 금리, 근거 문구). ECOS 키가 없거나 실패하면 규칙 파일 임시값."""
+    cached = _rate_cache.get("rate")
+    if cached and time.monotonic() - cached[0] < _RATE_TTL_S:
+        return cached[1], cached[2]
+    fallback = (float(defaults["rate"]), str(defaults.get("rate_note", "")))
+    key = get_settings().ecos_api_key
+    if key is None or not key.get_secret_value():
+        return fallback
+    today = datetime.now(KST).date()
+    start = (today.replace(day=1) - timedelta(days=200)).strftime("%Y%m")
+    try:
+        async with httpx.AsyncClient() as http:
+            v = await latest_monthly(
+                http, key.get_secret_value(), *MORTGAGE_RATE, start, today.strftime("%Y%m")
+            )
+    except EcosError as e:
+        logger.warning("기본 금리를 받지 못해 임시값을 씀: %s", e)
+        return fallback
+    note = f"한국은행 예금은행 주택담보대출 평균 금리(신규취급액, {v.ym[:4]}년 {int(v.ym[4:])}월)"
+    _rate_cache["rate"] = (time.monotonic(), round(v.value / 100, 4), note)
+    return round(v.value / 100, 4), note
+
+
+async def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
+    rules = load_rules()
+    defaults = rules["defaults"]
+    if req.rate is not None:
+        rate, rate_note = req.rate, None
+    else:
+        rate, rate_note = await default_rate(defaults)
+    product = req.product or defaults["product"]
+    years = req.years or int(defaults["years"])
+    on = datetime.now(KST).date()
+    r = calculate(
+        LoanInput(
+            region_code=req.region_code,
+            savings=req.savings,
+            annual_income=req.annual_income,
+            other_monthly_payment=req.other_monthly_payment,
+            buyer=req.buyer,
+            rate=rate,
+            product=product,
+            years=years,
+        ),
+        rules,
+        on,
+    )
+    return LoanEstimateResponse(
+        max_price=r.max_price,
+        loan=r.loan,
+        binding=r.binding,
+        area=r.area,
+        area_name=r.area_name,
+        ltv_rate=r.ltv_rate,
+        loan_cap=r.loan_cap,
+        dsr_limit=r.dsr_limit,
+        dsr_ratio=r.dsr_ratio,
+        stress_rate=r.stress_rate,
+        dsr_rate=r.dsr_rate,
+        monthly_payment=r.monthly_payment,
+        rate=rate,
+        product=product,
+        years=years,
+        rate_note=rate_note,
+        rules_version=r.rules_version,
+        as_of=on.isoformat(),
+        notes=r.notes,
+        sources=[SourceItem(title=s.title, url=s.url) for s in r.sources],
+    )
+
+
+def _region_code(prefix: str) -> str:
+    """코드 앞자리 → 그 지역 행 코드(시도 2자리, 시군구 5자리)."""
+    return prefix.ljust(10, "0")
+
+
+async def regulated_areas(session: AsyncSession) -> RegulatedAreasResponse:
+    rules = load_rules()
+    on = datetime.now(KST).date()
+    key = (str(rules["version"]), on.isoformat())
+    if key in _regulated_cache:
+        return _regulated_cache[key]
+    sources = rules["sources"]
+    active = [
+        r
+        for r in rules["areas"]["regulated"]
+        if date_from(r["from"]) <= on and (r.get("to") is None or on <= date_from(r["to"]))
+    ]
+    ltv = next(x for x in rules["ltv"] if x["area"] == "regulated" and x["buyer"] == "no_home")
+    caps = next(c for c in rules["loan_caps"] if "regulated" in c["areas"])["brackets"]
+    cap_text = "·".join(f"{b['cap'] // 100_000_000}억" for b in caps)
+    geo = await region_repo.union_outline_geojson(
+        session, [_region_code(r["prefix"]) for r in active], _OUTLINE_TOL_M
+    )
+    resp = RegulatedAreasResponse(
+        as_of=on.isoformat(),
+        rules_version=str(rules["version"]),
+        items=[
+            RegulatedArea(
+                prefix=r["prefix"],
+                name=r["name"],
+                since=r["from"],
+                designations=list(r.get("designations", [])),
+                source=SourceItem(**sources[r["source"]]),
+            )
+            for r in active
+        ],
+        ltv_note=f"무주택 LTV {round(ltv['rate'] * 100)}%, 대출 총액 한도 {cap_text}(집값 구간별)",
+        outline=json.loads(geo) if geo else None,
+    )
+    _regulated_cache.clear()
+    _regulated_cache[key] = resp
+    return resp
+
+
+def date_from(s: str) -> date:
+    return date.fromisoformat(s)
