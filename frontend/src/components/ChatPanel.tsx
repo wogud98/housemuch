@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
-import { markChatActivity, markReplyArrived, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
+import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -41,6 +41,11 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<ChatStage | null>(null);
+  // 재리(지도 단추 줄)에도 "답 만드는 중"을 알린다. 패널이 사라지면 멈춘 것으로
+  useEffect(() => {
+    setChatWorking(busy, busy ? stage : null);
+  }, [busy, stage]);
+  useEffect(() => () => setChatWorking(false, null), []);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;

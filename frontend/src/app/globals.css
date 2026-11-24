@@ -258,6 +258,11 @@ body {
   right: auto;
   left: 44px;
 }
+/* 작은 말줄임 말풍선: 꼬리를 가운데로 */
+.hm-retro-bubble-mini::after {
+  right: auto;
+  left: calc(50% - 7px);
+}
 /* 재리가 화면 위쪽에 있으면 말풍선이 아래로: 꼬리를 위로 */
 .hm-retro-bubble-below::after {
   bottom: auto;
@@ -373,7 +378,24 @@ body {
     transform: rotate(14deg);
   }
 }
+/* 답 만드는 중: 재리 머리 위 말줄임 점 세 개가 차례로 튐 */
+.hm-typing {
+  animation: hm-typing 0.9s ease-in-out infinite;
+}
+@keyframes hm-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .hm-typing,
   .hm-alert {
     animation: none;
   }

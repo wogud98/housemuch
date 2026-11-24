@@ -11,6 +11,7 @@ import {
   type JaeriPose,
   markChatActivity,
   POSE_ALT,
+  poseForStage,
   poseSrc,
   useChatActivity,
 } from "@/lib/assistant";
@@ -63,7 +64,7 @@ export default function JaeriAssistant({
   onAsk: (question: string) => void;
   onOpenChat: () => void; // 느낌표가 떠 있을 때 재리를 누르면 상담 패널로
 }) {
-  const { lastActivity, remaining, unread } = useChatActivity();
+  const { lastActivity, remaining, unread, working, stage } = useChatActivity();
   useEffect(() => {
     if (chatOpen && unread) clearUnreadReply();
   }, [chatOpen, unread]);
@@ -135,7 +136,8 @@ export default function JaeriAssistant({
   }, []);
 
   const restPose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
-  const pose: JaeriPose = treat ? TREATS[treat.kind].pose : restPose;
+  // 답을 만드는 동안은 잠들지 않고 단계별 그림(생각·자료 읽기·메모)
+  const pose: JaeriPose = treat ? TREATS[treat.kind].pose : working && loggedIn ? poseForStage(stage) : restPose;
   // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다. 로그인 전에는 늘 자고 있으니 잠꼬대 말풍선은 그대로 둔다
   const asleep = pose === "sleep" && loggedIn;
   useEffect(() => {
@@ -353,6 +355,18 @@ export default function JaeriAssistant({
         />
         {treat?.kind === "churu" && <ChuruStick />}
         {treat?.kind === "play" && <FeatherToy />}
+        {working && loggedIn && !alert && (
+          <span
+            role="status"
+            aria-label="재리가 답을 만드는 중"
+            title="답을 만드는 중"
+            className="hm-retro-bubble hm-retro-bubble-mini absolute -top-8 left-1/2 flex -translate-x-1/2 items-center gap-1 !px-2 !py-1.5"
+          >
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="hm-typing size-1.5 rounded-full bg-[#1d1d1f]" style={{ animationDelay: `${i * 0.18}s` }} />
+            ))}
+          </span>
+        )}
         {alert && (
           <span
             aria-hidden="true"
