@@ -28,9 +28,13 @@ export interface MapView {
 export default function MapControls({
   value,
   onChange,
+  locked = false,
+  onLocked,
 }: {
   value: MapView;
   onChange: (v: MapView) => void;
+  locked?: boolean; // 로그인 전: 누르면 열지 않고 onLocked(로그인 안내)
+  onLocked?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   // 접을 때 바로 지우지 않고 가속 퇴장 애니메이션(0.22초) 뒤에 지운다.
@@ -234,7 +238,8 @@ export default function MapControls({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => {
-          if (open) close();
+          if (locked && !open) onLocked?.();
+          else if (open) close();
           else {
             setClosing(false);
             setOpen(true);

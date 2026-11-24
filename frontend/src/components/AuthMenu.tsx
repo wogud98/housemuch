@@ -6,7 +6,8 @@ import Link from "next/link";
 
 import Popover from "@/components/Popover";
 import SlidePresence from "@/components/SlidePresence";
-import { deleteAccount, fetchMe, loginUrl, logout, type Me, postConsent } from "@/lib/api";
+import { deleteAccount, loginUrl, logout, type Me, postConsent } from "@/lib/api";
+import { refreshMe, useMe } from "@/lib/session";
 
 const LOGIN_RESULT: Record<string, string> = {
   failed: "로그인하지 못했습니다. 다시 시도해 주세요.",
@@ -16,18 +17,14 @@ const LOGIN_RESULT: Record<string, string> = {
 
 /**
  * 상단 로그인 메뉴(ADR-0006). 로그인 전: Google·카카오 선택. 로그인 뒤: 닉네임 → 로그아웃·탈퇴.
- * 첫 로그인은 만 14세 이상 확인 + 처리방침 동의 창을 띄운다. 로그인은 지도·시세·계산에 필요 없고 상담 질문 수에만 쓴다.
+ * 첫 로그인은 만 14세 이상 확인 + 처리방침 동의 창을 띄운다. 지도·시세는 로그인 없이, 상담·살 수 있는 곳·지도 설정은 로그인 후.
  */
 export default function AuthMenu() {
-  const [me, setMe] = useState<Me | null>(null);
+  const me = useMe() ?? null;
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const refresh = useCallback(() => {
-    fetchMe()
-      .then(setMe)
-      .catch(() => setMe(null));
-  }, []);
+  const refresh = useCallback(() => void refreshMe(), []);
 
   useEffect(() => {
     // 로그인 화면에서 돌아오면 ?login=… 이 붙어 있다: 안내를 띄우고 주소에서 지운다
@@ -103,8 +100,8 @@ export default function AuthMenu() {
         >
           <span className="block text-[13px] font-semibold">로그인</span>
           <span className="mt-0.5 flex flex-col text-[12px] text-[#6e6e73]">
-            <span>지도·시세·계산은 로그인 없이 됩니다.</span>
-            <span>상담은 로그인 후 이용할 수 있습니다.</span>
+            <span>지도·시세는 로그인 없이 볼 수 있습니다.</span>
+            <span>상담·예산·지도 설정은 로그인 후 됩니다.</span>
           </span>
           <a href={loginUrl("google")} className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
             Google로 계속하기

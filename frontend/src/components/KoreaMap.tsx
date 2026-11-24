@@ -8,6 +8,7 @@ import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import AuthMenu from "@/components/AuthMenu";
+import LoginPrompt from "@/components/LoginPrompt";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
@@ -104,6 +105,7 @@ import {
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 import { type Affordability, buildShareExpression } from "@/lib/budgetMap";
+import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
@@ -149,6 +151,8 @@ function initMapLibre() {
   addProtocol("pmtiles", new Protocol().tile);
   initialized = true;
 }
+
+const INITIAL_VIEW: MapView = { priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false };
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -207,7 +211,24 @@ export default function KoreaMap() {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
-  const [view, setView] = useState<MapView>({ priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false });
+  const [view, setView] = useState<MapView>(INITIAL_VIEW);
+  // 살 수 있는 곳·지도 설정은 로그인(첫 동의까지)한 사용자만(사용자 결정 2026-11-24). 로그아웃이면 기본 지도로 되돌린다
+  const me = useMe();
+  const loggedIn = isReady(me);
+  const [loginFor, setLoginFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (me === undefined) return; // 확인 중
+    const t = window.setTimeout(() => {
+      if (loggedIn) {
+        const savedRamp = loadRampKey(); // 저장해 둔 지도 색(이 브라우저에만 기억)
+        setView((v) => (v.ramp === savedRamp ? v : { ...v, ramp: savedRamp }));
+      } else {
+        setView(INITIAL_VIEW);
+        setMode("price");
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [me, loggedIn]);
   const ramp = RAMPS[view.ramp];
   const rampRef = useRef<readonly string[]>(ramp);
   const selColor = selectionColorFor(view.ramp);
@@ -668,9 +689,6 @@ export default function KoreaMap() {
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
       }
-      // 저장해 둔 지도 색(이 브라우저에만 기억)을 지도가 준비된 뒤 불러온다
-      const savedRamp = loadRampKey();
-      if (savedRamp !== DEFAULT_RAMP) setView((v) => ({ ...v, ramp: savedRamp }));
       setMapInstance(map);
       setMapReady(true);
     });
@@ -1150,7 +1168,7 @@ export default function KoreaMap() {
             type="button"
             role="radio"
             aria-checked={mode === "budget"}
-            onClick={() => setMode("budget")}
+            onClick={() => (loggedIn ? setMode("budget") : setLoginFor("살 수 있는 곳"))}
             title="내 예산으로 살 수 있는 최대 집값 계산"
             data-label="살 수 있는 곳"
             className="hm-seg-item px-4 py-2"
@@ -1174,6 +1192,7 @@ export default function KoreaMap() {
           상담
         </button>
         <AuthMenu />
+        {loginFor && <LoginPrompt feature={loginFor} onClose={() => setLoginFor(null)} />}
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
             {error}. 잠시 뒤 다시 시도해 주세요.
@@ -1218,6 +1237,8 @@ export default function KoreaMap() {
         </button>
         <Compass map={mapInstance} />
         <MapControls
+          locked={!loggedIn}
+          onLocked={() => setLoginFor("지도 설정")}
           value={view}
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)

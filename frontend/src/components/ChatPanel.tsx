@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, type ChatCalc, type ChatReply, type ChatStage, fetchMe, loginUrl, type Me, postChatStream } from "@/lib/api";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, loginUrl, postChatStream } from "@/lib/api";
+import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
 
@@ -45,17 +46,8 @@ export default function ChatPanel({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   // 상담은 로그인·첫 동의를 마친 사용자만(사용자 결정 2026-11-24). 패널을 열 때 확인한다
-  const [me, setMe] = useState<Me | null>(null);
-  useEffect(() => {
-    let alive = true;
-    fetchMe()
-      .then((m) => alive && setMe(m))
-      .catch(() => alive && setMe(null));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const ready = !!me?.logged_in && !me.needs_consent;
+  const me = useMe() ?? null;
+  const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,7 +76,7 @@ export default function ChatPanel({
           ? e.message
           : "상담 응답을 받지 못했습니다.";
       if (e instanceof ApiError && e.status === 429) setRemaining(0);
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) fetchMe().then(setMe).catch(() => undefined);
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) void refreshMe();
       setMessages((m) => [...m, { role: "system", text }]);
     } finally {
       window.clearTimeout(timer);
@@ -137,7 +129,7 @@ export default function ChatPanel({
             <p className="flex flex-col text-[13px] text-[#6e6e73]">
               {(me.logged_in
                 ? ["화면 아래 동의 카드를 확인해 주세요.", "만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."]
-                : ["지도·시세·대출 계산은 로그인 없이 됩니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
+                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
               ).map((line) => (
                 <span key={line}>{line}</span>
               ))}
