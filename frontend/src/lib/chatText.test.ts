@@ -8,8 +8,16 @@ describe("상담 답변 글 나누기", () => {
       { kind: "text", text: "최대 " },
       { kind: "bold", text: "2억 5,000만 원" },
       { kind: "text", text: "입니다" },
-      { kind: "cite", n: 1 },
+      { kind: "cite", ns: [1] },
       { kind: "text", text: ". <b>x</b>" }, // HTML은 글자로 남는다(넣지 않음)
+    ]);
+  });
+
+  it("묶은 출처 번호 [1, 2]", () => {
+    expect(parseAnswer("2년입니다 [1, 2].")).toEqual([
+      { kind: "text", text: "2년입니다 " },
+      { kind: "cite", ns: [1, 2] },
+      { kind: "text", text: "." },
     ]);
   });
 

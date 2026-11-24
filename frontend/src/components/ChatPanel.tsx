@@ -180,8 +180,12 @@ function Answer({ reply }: { reply: ChatReply }) {
               {p.text}
             </strong>
           ) : p.kind === "cite" ? (
-            <sup key={i} className="ml-0.5 text-[11px] font-semibold text-[#0071e3]" title={reply.sources[p.n - 1]?.title}>
-              {p.n}
+            <sup
+              key={i}
+              className="ml-0.5 text-[11px] font-semibold text-[#0071e3]"
+              title={p.ns.map((n) => reply.sources[n - 1]?.title).filter(Boolean).join(", ")}
+            >
+              {p.ns.join(",")}
             </sup>
           ) : (
             <span key={i}>{p.text}</span>

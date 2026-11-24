@@ -8,7 +8,7 @@ import json
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.ai.chat_graph import Category, Classification, WriteRequest
+from app.ai.chat_graph import Category, Classification, Evidence, WriteRequest
 from app.ai.provider import chat_runnable
 
 CLASSIFY_SYSTEM = """너는 하우스머치 부동산 상담의 질문 분류기다.
@@ -35,6 +35,22 @@ def _data(question: str, history: list[dict[str, str]]) -> str:
     return f"<data>\n[이전 대화]\n{hist or '(없음)'}\n[질문]\n{question}\n</data>"
 
 
+def number_evidence(evidence: list[Evidence]) -> str:
+    """근거 조각을 문서 단위로 묶어 [1]·[2]… 번호를 붙인다. 순서는 처음 나온 문서 순서로,
+    화면의 근거 목록(services.chat이 같은 방식으로 문서를 묶음)과 번호가 맞는다."""
+    order: list[str] = []
+    by_doc: dict[str, list[str]] = {}
+    titles: dict[str, str] = {}
+    for e in evidence:
+        if e.doc_path not in by_doc:
+            order.append(e.doc_path)
+            by_doc[e.doc_path], titles[e.doc_path] = [], e.title
+        by_doc[e.doc_path].append(e.content)
+    return "\n\n".join(
+        f"[{i}] {titles[p]}\n" + "\n".join(by_doc[p]) for i, p in enumerate(order, 1)
+    )
+
+
 async def classify(question: str, history: list[dict[str, str]]) -> Classification:
     model = chat_runnable(temperature=0, schema=Classification)
     out = await model.ainvoke(
@@ -54,7 +70,7 @@ async def write(req: WriteRequest) -> str:
             + "\n</calc>"
         )
     if req.evidence:
-        docs = "\n\n".join(f"[{i}] {e.title}\n{e.content}" for i, e in enumerate(req.evidence, 1))
+        docs = number_evidence(req.evidence)
         parts.append(f"<evidence>\n{docs}\n</evidence>")
     if req.feedback:
         parts.append(
