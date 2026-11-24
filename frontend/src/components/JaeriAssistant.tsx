@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
 import { assistantPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
 
-const INTRO_KEY = "hm.jaeriIntroSeen"; // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만)
+// 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
+// 지도 사용법 카드가 뜨는 기기는 카드를 닫은 뒤에 띄운다(같은 아래 가운데라 겹침)
+const INTRO_KEY = "hm.jaeriIntroSeen";
 const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값(이제 숨김은 이 화면에서만, 새로고침하면 다시 보임)
 // 재리 자리: 숨기거나 잠들어 그림 크기가 바뀌어도 옆 단추(홈·나침반·설정)가 움직이지 않게 늘 같은 크기
 const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
@@ -37,6 +40,13 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
+  // 로그인 전에 재리를 누르면 큰 말풍선 대신 잠깐 뜨는 작은 말풍선(첫 인사만 큰 말풍선)
+  const [nudge, setNudge] = useState(0);
+  useEffect(() => {
+    if (!nudge) return;
+    const t = window.setTimeout(() => setNudge(0), 2600);
+    return () => window.clearTimeout(t);
+  }, [nudge]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -46,9 +56,23 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
         // 무시
       }
       setNow(Date.now());
-      if (!readFlag(() => window.localStorage, INTRO_KEY)) setOpen(true);
-    }, 1200); // 지도가 먼저 뜨고 나서 인사
-    return () => window.clearTimeout(t);
+    }, 1200);
+    if (readFlag(() => window.localStorage, INTRO_KEY)) return () => window.clearTimeout(t);
+    let greet = 0;
+    const later = () => {
+      greet = window.setTimeout(() => setOpen(true), 600);
+    };
+    // 지도가 먼저 뜨고, 사용법 카드가 있으면 그걸 닫은 뒤에 인사
+    const first = window.setTimeout(() => {
+      if (gestureHintPending()) window.addEventListener(GESTURE_HINT_CLOSED, later, { once: true });
+      else setOpen(true);
+    }, 1300);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(first);
+      window.clearTimeout(greet);
+      window.removeEventListener(GESTURE_HINT_CLOSED, later);
+    };
   }, []);
 
   // 잠들 시각을 알기 위해 10초마다 시계를 본다(그림 하나 바꾸는 데 충분)
@@ -58,8 +82,8 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
   }, []);
 
   const pose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
-  // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다
-  const asleep = pose === "sleep";
+  // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다. 로그인 전에는 늘 자고 있으니 잠꼬대 말풍선은 그대로 둔다
+  const asleep = pose === "sleep" && loggedIn;
   useEffect(() => {
     if (!asleep || !open) return;
     const t = window.setTimeout(() => setOpen(false), 0);
@@ -118,9 +142,10 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           </button>
           {!loggedIn ? (
             <>
-              <b className="block text-[15px]">안녕하세요! 저는 재리예요.</b>
+              <b className="block text-[15px]">쿨쿨… 음냐, 저는 재리예요…</b>
               <p className="mt-1 flex flex-col text-[13px]">
-                <span>로그인하면 대출·전세를 물어볼 수 있어요.</span>
+                <span>로그인하면 깨어나서 부동산 AI 상담을 해 드려요.</span>
+                <span>대출 한도, 전세, 살 수 있는 집값을 물어보세요.</span>
               </p>
               <div className="mt-2.5 flex justify-end gap-2">
                 <LoginLink provider="google" className="hm-retro-btn">
@@ -177,11 +202,21 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           </button>
         </section>
       )}
+      {nudge > 0 && !open && (
+        <p
+          key={nudge}
+          role="status"
+          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute bottom-[76px] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
+        >
+          로그인이 필요하다냥
+        </p>
+      )}
       <button
         type="button"
         onClick={() => {
           wake();
           if (open) close();
+          else if (!loggedIn) setNudge(Date.now());
           else setOpen(true);
         }}
         aria-expanded={open}

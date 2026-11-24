@@ -272,7 +272,7 @@ export default function MapControls({
         className={`hm-glass relative flex h-11 items-center gap-2 rounded-full pl-3 pr-3.5 text-[14px] font-medium ${locked ? "text-[#8e8e93]" : "text-[#1d1d1f]"}`}
       >
         {/* 자물쇠는 모든 잠긴 버튼에서 오른쪽 위 모서리(사용자 결정 2026-11-24) */}
-        {locked && <LockMark className="absolute -right-0.5 -top-1" />}
+        {locked && <LockMark className="absolute -right-1 -top-1.5" />}
         <svg
           width="18"
           height="18"

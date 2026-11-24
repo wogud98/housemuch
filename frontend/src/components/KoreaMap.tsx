@@ -1279,7 +1279,7 @@ export default function KoreaMap() {
             className={`hm-seg-item relative px-4 py-2 ${loggedIn ? "" : "text-[#8e8e93]"}`}
           >
             {/* 자물쇠는 모서리에: 글자 폭(굵은 글씨 자리 확보)을 바꾸지 않게 */}
-            {!loggedIn && <LockMark className="absolute -right-0.5 -top-1" />}
+            {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
             살 수 있는 곳
           </button>
         </div>
@@ -1295,7 +1295,7 @@ export default function KoreaMap() {
           title={loggedIn ? "재리에게 물어보기" : "로그인 후 이용할 수 있습니다"}
           className={`hm-glass relative flex h-[46px] items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
         >
-          {!loggedIn && <LockMark className="absolute -right-0.5 -top-1" />}
+          {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
           </svg>
