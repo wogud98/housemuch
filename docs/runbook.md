@@ -25,8 +25,10 @@ brew install awscli hashicorp/tap/terraform
 ssh-keygen -t ed25519 -f ~/.ssh/housemuch -C housemuch-deploy   # 서버 접속 키
 openssl rand -hex 32                                              # ORIGIN_SECRET 값으로 쓸 무작위 문자열
 ```
-AWS 로그인: 콘솔 → IAM Identity Center(권장) 또는 IAM 사용자 → 터미널에서 `aws configure sso`(또는 `aws configure`).
-`aws sts get-caller-identity`가 내 계정 번호를 보여 주면 된다.
+AWS 로그인(2026-11-25 실제 구성): 관리 계정 콘솔을 연 상태에서 `aws login --profile housemuch --region ap-northeast-2`
+(콘솔 세션을 이어받는 임시 권한, 액세스 키 없음). 배포 계정은 profile `housemuch-prod`
+(`role_arn = arn:aws:iam::709782780128:role/OrganizationAccountAccessRole`, `source_profile = housemuch`).
+Terraform은 `eval "$(aws configure export-credentials --profile housemuch-prod --format env)"` 뒤에 실행한다.
 
 비용 확인(ADR-0001): 콘솔 → Billing → Credits에서 크레딧 잔액·만료일을 확인해 ADR-0001에 적는다.
 
@@ -48,7 +50,9 @@ terraform output    # 아래 GitHub 설정에 옮겨 적을 값
 상태 파일(`terraform.tfstate`)은 내 컴퓨터에만 있다(git 제외). 잃어버리지 않게 따로 보관한다.
 
 ### 2. 비밀값(SSM Parameter Store, SecureString)
-경로 `/housemuch/prod/` 아래, 이름은 환경변수 이름 그대로:
+경로 `/housemuch/prod/` 아래, 이름은 환경변수 이름 그대로.
+API 키는 `AWS_PROFILE=housemuch-prod scripts/deploy/env-to-ssm.sh`가 `backend/.env`에서 옮긴다(값은 출력하지 않음).
+나머지(DB 비밀번호·DATABASE_URL·ORIGIN_SECRET·LLM_TIER)는 직접:
 ```sh
 p() { aws ssm put-parameter --type SecureString --overwrite --name "/housemuch/prod/$1" --value "$2"; }
 p POSTGRES_PASSWORD "$(openssl rand -hex 24)"

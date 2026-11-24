@@ -16,6 +16,10 @@ resource "aws_lightsail_instance" "server" {
   tags = {
     Name = "housemuch"
   }
+  # user_data는 처음 켤 때만 쓰인다. 바꿔도 서버를 다시 만들지 않는다(바꾼 내용은 서버에 직접 적용하거나 새 서버에서)
+  lifecycle {
+    ignore_changes = [user_data]
+  }
 }
 
 # 고정 IP: 서버를 다시 만들어도 주소(=CloudFront가 찾아가는 이름)가 바뀌지 않게. 인스턴스에 붙어 있으면 무료
@@ -36,16 +40,25 @@ resource "aws_lightsail_instance_public_ports" "server" {
     protocol  = "tcp"
     from_port = 22
     to_port   = 22
+    # 기본값을 적어 둔다(안 적으면 매번 다시 만들자는 차이가 생김)
+    cidrs      = ["0.0.0.0/0"]
+    ipv6_cidrs = ["::/0"]
   }
   port_info {
     protocol  = "tcp"
     from_port = 80
     to_port   = 80
+    # 기본값을 적어 둔다(안 적으면 매번 다시 만들자는 차이가 생김)
+    cidrs      = ["0.0.0.0/0"]
+    ipv6_cidrs = ["::/0"]
   }
   port_info {
     protocol  = "tcp"
     from_port = 443
     to_port   = 443
+    # 기본값을 적어 둔다(안 적으면 매번 다시 만들자는 차이가 생김)
+    cidrs      = ["0.0.0.0/0"]
+    ipv6_cidrs = ["::/0"]
   }
 }
 
