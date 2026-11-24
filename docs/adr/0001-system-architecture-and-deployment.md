@@ -65,6 +65,11 @@
 - 도메인 없이 시작: 서버 이름은 고정 IP의 sslip.io 이름, 화면은 CloudFront 기본 주소. 도메인은 나중에 붙인다.
 - 비밀값: 서버가 SSM을 읽는 대신, 배포 작업(GitHub Actions, OIDC 임시 권한)이 SSM에서 읽어 서버 `.env`로 쓴다.
   Lightsail에는 IAM 역할을 붙일 수 없어, 서버에 오래 가는 AWS 키를 두지 않기 위해서다. 백업도 같은 방식.
+- AWS 계정 구조(2026-11-25): 새 가입 방식(프로젝트)으로 만든 계정이라 프로젝트 계정은 리전이 고정(한국 → 시드니)이고
+  서울을 쓸 수 없었다. 유료 전환 + 고급 기능 활성화로 조직(Organizations)을 직접 관리하게 하고, 배포는 조직 안의
+  별도 계정 `housemuch-prod`에 둔다(관리 계정은 조직·청구만). 조직 전체 리전 제한 SCP(AdvancedModeRegionRestriction…)의
+  허용 리전에 ap-northeast-2를 추가했다. 터미널: `aws login --profile housemuch`(관리 계정) → profile `housemuch-prod`
+  (OrganizationAccountAccessRole).
 - 절차: `docs/runbook.md`
 
 ## 검증과 후속

@@ -79,9 +79,11 @@ data "aws_cloudfront_cache_policy" "optimized" {
   name = "Managed-CachingOptimized"
 }
 
-# API는 서버가 보낸 Cache-Control만 따른다(시세 10분 public, 로그인·상담은 no-store → 저장 안 함)
-data "aws_cloudfront_cache_policy" "origin_headers" {
-  name = "Managed-UseOriginCacheControlHeaders-QueryStrings"
+# API는 CloudFront에서 저장하지 않는다(로그인·상담·예산별 응답). 캐시는 서버(Redis·DB)에서.
+# "UseOriginCacheControlHeaders" 정책은 Host 헤더를 캐시 키에 넣어 서버로 넘기므로 쓰지 않는다
+# (서버 Caddy는 자기 이름(ORIGIN_HOST)으로 온 요청만 받는다)
+data "aws_cloudfront_cache_policy" "disabled" {
+  name = "Managed-CachingDisabled"
 }
 
 # 쿠키·쿼리·헤더를 모두 서버로(Host만 빼고: 서버 인증서 이름으로 찾아가게)
@@ -140,7 +142,7 @@ resource "aws_cloudfront_distribution" "web" {
     viewer_protocol_policy   = "redirect-to-https"
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
     cached_methods           = ["GET", "HEAD"]
-    cache_policy_id          = data.aws_cloudfront_cache_policy.origin_headers.id
+    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
     compress                 = true
     function_association {
