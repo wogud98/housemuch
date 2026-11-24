@@ -1,0 +1,113 @@
+# 운영 runbook (AWS 배포)
+
+ADR-0001의 구성을 처음 만들고 운영하는 절차. 코드: `infra/terraform/`, `infra/docker-compose.prod.yml`,
+`infra/Caddyfile`, `.github/workflows/deploy.yml`·`backup.yml`, `scripts/deploy/`.
+
+## 구성 한눈에
+
+```
+브라우저 ── https://xxxx.cloudfront.net ──┬─ /*      → S3(화면 정적 파일, 지도 타일 /tiles)
+                                           └─ /api/* → (비밀 헤더 X-Origin-Verify) → 서버 Caddy(HTTPS) → api
+서버(Lightsail $7, 1GB + 스왑 2GB): Caddy · api · worker · PostgreSQL(PostGIS·pgvector) · Redis   ← Docker Compose
+GitHub Actions: deploy(손으로 실행) · backup(매일 04시 → S3 30일) — AWS 권한은 OIDC 임시 권한(키 없음)
+```
+
+- 화면과 API가 같은 주소라 로그인 쿠키가 같은 사이트 쿠키다(브라우저의 제3자 쿠키 차단과 무관).
+- 도메인이 없으면 서버 이름은 고정 IP로 만든 `3-35-1-2.sslip.io` 형식(무료 DNS 서비스)이다.
+  Caddy가 그 이름으로 Let's Encrypt 인증서를 받아 CloudFront ↔ 서버 구간도 HTTPS가 된다.
+- 서버에 AWS 키를 두지 않는다. 비밀값은 배포 작업이 SSM에서 읽어 서버의 `/opt/housemuch/.env`(권한 600)로 쓴다.
+
+## 처음 한 번
+
+### 0. 준비물(내 컴퓨터)
+```sh
+brew install awscli hashicorp/tap/terraform
+ssh-keygen -t ed25519 -f ~/.ssh/housemuch -C housemuch-deploy   # 서버 접속 키
+openssl rand -hex 32                                              # ORIGIN_SECRET 값으로 쓸 무작위 문자열
+```
+AWS 로그인(2026-11-25 실제 구성): 관리 계정 콘솔을 연 상태에서 `aws login --profile housemuch --region ap-northeast-2`
+(콘솔 세션을 이어받는 임시 권한, 액세스 키 없음). 배포 계정은 profile `housemuch-prod`
+(`role_arn = arn:aws:iam::709782780128:role/OrganizationAccountAccessRole`, `source_profile = housemuch`).
+Terraform은 `eval "$(aws configure export-credentials --profile housemuch-prod --format env)"` 뒤에 실행한다.
+
+비용 확인(ADR-0001): 콘솔 → Billing → Credits에서 크레딧 잔액·만료일을 확인해 ADR-0001에 적는다.
+
+### 1. AWS 자원 만들기(Terraform)
+`infra/terraform/terraform.tfvars`(git에 올리지 않음, `.gitignore`의 `*.tfvars`)를 만든다:
+```hcl
+ssh_public_key = "ssh-ed25519 AAAA... housemuch-deploy"   # ~/.ssh/housemuch.pub 내용
+origin_secret  = "0번에서 만든 무작위 문자열"
+alert_email    = "비용 알림 받을 이메일"
+# bundle_id    = "small_3_0"   # 1GB가 모자라면 2GB($12)
+```
+```sh
+cd infra/terraform
+terraform init
+terraform plan      # 만들 자원 목록 확인(서버 1·고정 IP·S3 2·CloudFront 1·IAM·Budgets)
+terraform apply
+terraform output    # 아래 GitHub 설정에 옮겨 적을 값
+```
+상태 파일(`terraform.tfstate`)은 내 컴퓨터에만 있다(git 제외). 잃어버리지 않게 따로 보관한다.
+
+### 2. 비밀값(SSM Parameter Store, SecureString)
+경로 `/housemuch/prod/` 아래, 이름은 환경변수 이름 그대로.
+API 키는 `AWS_PROFILE=housemuch-prod scripts/deploy/env-to-ssm.sh`가 `backend/.env`에서 옮긴다(값은 출력하지 않음).
+나머지(DB 비밀번호·DATABASE_URL·ORIGIN_SECRET·LLM_TIER)는 직접:
+```sh
+p() { aws ssm put-parameter --type SecureString --overwrite --name "/housemuch/prod/$1" --value "$2"; }
+p POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+p DATABASE_URL "postgresql+asyncpg://housemuch:<위 비밀번호>@db:5432/housemuch"
+p ORIGIN_SECRET "<terraform.tfvars의 origin_secret과 같은 값>"
+p LLM_TIER paid          # 운영은 유료 등급만 시작된다(ADR-0005, config.py 안전장치)
+p GEMINI_API_KEY ...     # 결제를 연결한 Google AI Studio 프로젝트의 키
+p DATA_GO_KR_SERVICE_KEY ...
+p VWORLD_API_KEY ...
+p ECOS_API_KEY ...
+p GOOGLE_OAUTH_CLIENT_ID ...
+p GOOGLE_OAUTH_CLIENT_SECRET ...
+p KAKAO_REST_API_KEY ...
+p KAKAO_CLIENT_SECRET ...
+```
+값에 줄바꿈·따옴표를 넣지 않는다(배포 작업이 `이름=값` 한 줄로 쓴다).
+
+### 3. GitHub 저장소 설정
+- Settings → Environments → `production` 만들기 → Deployment branches: `main`만.
+- Settings → Secrets and variables → Actions
+  - Variables: `AWS_ROLE_ARN`(deploy_role_arn), `PUBLIC_URL`(public_url), `DISTRIBUTION_ID`, `WEB_BUCKET`,
+    `BACKUP_BUCKET`, `SERVER_HOST`(server_ip), `ORIGIN_HOST`(origin_host)
+  - Secrets: `SSH_PRIVATE_KEY`(`~/.ssh/housemuch` 내용), `SSH_KNOWN_HOSTS`(`ssh-keyscan <server_ip>` 결과)
+    - 서버가 처음 켜진 뒤 몇 분 기다렸다가 `ssh-keyscan`을 돌린다(user_data가 끝나야 함).
+
+### 4. 로그인 제공자에 운영 주소 등록
+- Google Cloud 콘솔 → OAuth 클라이언트 → 승인된 리디렉션 URI: `<PUBLIC_URL>/api/auth/google/callback`
+- 카카오 개발자 → 앱 → 플랫폼 Web 사이트 도메인: `<PUBLIC_URL>`, Redirect URI: `<PUBLIC_URL>/api/auth/kakao/callback`
+
+### 5. 첫 배포와 데이터 옮기기
+1. GitHub → Actions → deploy → Run workflow(main). 이미지 빌드 → 화면 업로드 → 서버 시작 → `/api/health` 확인.
+2. 지도 타일: `WEB_BUCKET=… DISTRIBUTION_ID=… scripts/deploy/upload-tiles.sh`
+3. DB(실거래·경계·테두리·지식 색인): `SERVER_HOST=… scripts/deploy/db-push.sh` (운영 DB를 덮어씀, 사용자 없을 때만)
+4. 브라우저로 `<PUBLIC_URL>` 확인: 지도 색칠, 검색, 로그인(Google·카카오), 상담 1회.
+
+## 평소 운영
+- 배포: main에 합친 뒤 Actions → deploy → Run workflow. 롤백: 이전 커밋을 골라 다시 실행(이미지 태그 = 커밋).
+- 백업: 매일 04시 자동(`backup` 작업), S3 `db/YYYY-MM-DD.dump`, 30일 보관.
+- 서버 접속: `ssh -i ~/.ssh/housemuch ubuntu@<server_ip>` → `cd /opt/housemuch && docker compose -f docker-compose.prod.yml ps`
+- 메모리 확인: `free -h`, `docker stats --no-stream`. 스왑을 계속 많이 쓰면 `bundle_id = "small_3_0"`으로 바꾸고 `terraform apply`
+  (Lightsail은 묶음 변경 시 서버를 새로 만든다 → 먼저 백업, 새 서버에 db-push 또는 백업 복구).
+
+## 복구(백업 → 서버)
+```sh
+aws s3 cp s3://<BACKUP_BUCKET>/db/2026-12-01.dump /tmp/restore.dump
+scp /tmp/restore.dump ubuntu@<server_ip>:/tmp/
+ssh ubuntu@<server_ip> 'cd /opt/housemuch && docker compose -f docker-compose.prod.yml stop api worker \
+  && docker compose -f docker-compose.prod.yml exec -T db pg_restore -U housemuch -d housemuch --clean --if-exists --no-owner < /tmp/restore.dump; \
+  docker compose -f docker-compose.prod.yml up -d'
+```
+ADR-0001 후속 항목: 첫 배포 뒤 이 복구를 한 번 연습하고 결과를 여기에 적는다.
+
+## 중단(ADR-0001 "운영 기간")
+첫 화면 종료 안내 → 백업 내려받기 → 회원 정보 파기(처리방침) → `terraform destroy` → 콘솔에서 남은 과금 항목(S3·고정 IP·SSM) 확인.
+
+## 도메인을 정하면
+- ACM 인증서(us-east-1)를 만들고 CloudFront `aliases`·`viewer_certificate`에 연결, DNS에 CNAME.
+- `PUBLIC_URL`을 새 주소로 바꾸고 로그인 제공자 등록 주소도 바꾼다. 서버 쪽(ORIGIN_HOST)은 그대로 둬도 된다.

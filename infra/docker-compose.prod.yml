@@ -1,0 +1,96 @@
+# 하우스머치 운영 서버(Lightsail 1대, ADR-0001). 배포 작업(.github/workflows/deploy.yml)이 이 파일과 Caddyfile,
+# SSM에서 만든 .env를 서버의 /opt/housemuch에 올리고 `docker compose -f docker-compose.prod.yml up -d`로 띄운다.
+#
+# 1GB 서버에 맞춘 설정(2026-11-24 로컬 측정: db 477MB·api 175MB·worker 161MB·redis 19MB, 합계 약 830MB):
+# - PostgreSQL 메모리를 줄이고(shared_buffers 64MB, 연결 20개), 서버에 스왑 2GB를 둔다(terraform/user_data.sh).
+# - 컨테이너마다 mem_limit을 걸어 하나가 서버 전체를 잡아먹지 않게 한다.
+# 이 설정으로 모자라면 Lightsail 묶음을 $12(2GB)로 올린다(terraform 변수 bundle_id, 사용자 결정 2026-11-24).
+#
+# 이미지: GitHub Actions가 만들어 GHCR(ghcr.io)에 올린 것. IMAGE_TAG는 배포한 커밋.
+
+name: housemuch
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE}:${IMAGE_TAG}
+  env_file: [.env]
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" } # 로그가 디스크를 채우지 않게
+
+services:
+  db:
+    image: ${DB_IMAGE}:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: housemuch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: housemuch
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=20
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U housemuch -d housemuch"]
+      interval: 10s
+      retries: 10
+    mem_limit: 450m
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # 만료 시간이 있는 키(캐시·대화·질문 수)부터 지운다. 큐 작업은 만료가 없어 지우지 않는다(ADR-0007)
+    command: ["redis-server", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 10
+    mem_limit: 80m
+    logging: *logging
+
+  api:
+    <<: *backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      retries: 5
+    mem_limit: 260m
+
+  worker:
+    <<: *backend
+    command: ["arq", "app.workers.main.WorkerSettings"]
+    mem_limit: 260m
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${ORIGIN_HOST}
+      ORIGIN_SECRET: ${ORIGIN_SECRET}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [api]
+    mem_limit: 60m
+    logging: *logging
+
+volumes:
+  db-data:
+  caddy-data:

@@ -1,8 +1,12 @@
 # 운영용 리버스 프록시. Caddy가 Let's Encrypt 인증서를 자동으로 발급·갱신한다(HTTPS). (ADR-0001)
+#
+# 브라우저는 이 서버에 직접 오지 않는다. CloudFront가 https://{배포 주소}/api/* 요청을 이 서버로 넘기고,
+# 그때 비밀 헤더(X-Origin-Verify)를 붙인다. 헤더가 없거나 다르면 막는다(서버 IP로 바로 들어오는 요청 차단).
+# DOMAIN: 도메인이 없으면 고정 IP로 만든 sslip.io 이름(예: 3-35-1-2.sslip.io). 인증서 발급(80번 포트)은 Caddy가 따로 처리한다.
 {$DOMAIN} {
 	encode gzip
 
-	# 보안 헤더 (spec 7절). CSP는 프론트엔드 도메인이 정해지면 함께 조정한다.
+	# 보안 헤더 (spec 7절)
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -11,5 +15,11 @@
 		-Server
 	}
 
-	reverse_proxy api:8000
+	@notCloudFront not header X-Origin-Verify {$ORIGIN_SECRET}
+	respond @notCloudFront 403
+
+	# 상담 답(SSE)은 모아 두지 말고 바로 흘려보낸다
+	reverse_proxy api:8000 {
+		flush_interval -1
+	}
 }

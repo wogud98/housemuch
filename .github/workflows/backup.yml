@@ -1,0 +1,34 @@
+name: backup
+# 운영 DB 백업: 매일 새벽 4시(한국 시간) 서버에서 pg_dump → S3(30일 보관, infra/terraform/ops.tf). 손으로도 실행 가능.
+# 서버에는 AWS 키를 두지 않는다: GitHub이 SSH로 덤프를 받아 OIDC 임시 권한으로 S3에 올린다.
+on:
+  schedule:
+    - cron: "0 19 * * *" # UTC 19:00 = KST 04:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main' && vars.SERVER_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: dump and upload
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          name="db/$(TZ=Asia/Seoul date +%Y-%m-%d).dump"
+          ssh "ubuntu@${{ vars.SERVER_HOST }}" \
+            'cd /opt/housemuch && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U housemuch -Fc housemuch' \
+            > db.dump
+          test -s db.dump
+          aws s3 cp db.dump "s3://${{ vars.BACKUP_BUCKET }}/${name}" --only-show-errors
+          echo "백업: s3://${{ vars.BACKUP_BUCKET }}/${name} ($(du -h db.dump | cut -f1))"

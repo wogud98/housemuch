@@ -241,3 +241,20 @@ async def test_cancelled_question_is_not_counted(
     with pytest.raises(asyncio.CancelledError):
         await task
     assert sum(int(v) for k, v in kv.data.items() if k.startswith("chat:quota:user:x")) == 0
+
+
+async def test_stream_sends_heartbeat_while_waiting(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """답이 늦어도 빈 신호(SSE 주석)를 보내 중간 장비(CloudFront)가 연결을 끊지 않게 한다."""
+    from app.api.v1 import chat as chat_api
+
+    monkeypatch.setattr(chat_api, "HEARTBEAT_S", 0.05)
+
+    async def slow_write(req: WriteRequest) -> str:
+        await asyncio.sleep(0.3)
+        return "최대 2억 5,000만원입니다."
+
+    monkeypatch.setattr(llm_steps, "write", slow_write)
+    r = await client.post("/chat/stream", json={"question": "용산, 모은 돈 1억 5천, 연봉 7천"})
+    assert ": ping\n\n" in r.text and "event: result" in r.text

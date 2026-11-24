@@ -5,16 +5,18 @@
 ## 구성도
 ```
 브라우저 (Next.js 정적 페이지 + MapLibre)
-   │  정적 파일·경계 타일(PMTiles)       │  API (HTTPS, 세션 쿠키)
-   ▼                                    ▼
-CloudFront → S3                    서버 1대 (Docker Compose)
+   │  https://<CloudFront 주소>  (화면과 API가 같은 주소: 세션 쿠키가 같은 사이트 쿠키)
+   ▼
+CloudFront ─┬─ /*     → S3 (정적 파일·경계 타일 PMTiles)
+            └─ /api/* → 서버 1대 (Docker Compose, 비밀 헤더가 있어야 통과)
                                    ├─ proxy  : Caddy (HTTPS)
                                    ├─ api    : FastAPI ── LangGraph/LangChain ── Gemini API (개발: 무료 / 배포: 유료)
                                    ├─ worker : arq (수집·집계·색인 정기 작업) ── data.go.kr API
                                    ├─ redis  : arq 큐 · 질문 수 제한 · 캐시 · 대화 상태(TTL 1시간)
                                    └─ db     : PostgreSQL + PostGIS + pgvector (세션 포함)
                                          └─ 매일 백업 → S3
-비밀값: SSM Parameter Store · 인프라: Terraform · CI/CD: GitHub Actions · 오류: Sentry · 로그: CloudWatch
+비밀값: SSM Parameter Store(배포 작업이 읽어 서버 .env로) · 인프라: Terraform · CI/CD: GitHub Actions(OIDC) · 오류: Sentry
+운영 절차: docs/runbook.md
 ```
 
 지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계; 인디고 7단계, 기본은 보이는 지역 기준 분위수 — ADR-0003 보완)

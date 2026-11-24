@@ -17,9 +17,10 @@
   - 완료기준: 세 레이어가 칩으로 켜지고 꺼지며, 수집·변환 단위 테스트와 화면 점검 통과
   - 다음 단계 아이디어는 `docs/backlog.md`
   - 진행: [x] facilities 테이블 [x] 학교 12,004 [x] 병원 1,817 [x] 마트 956(좌표 없음 107 중 79곳 주소로 변환 `geocode-facilities`, 남은 28곳은 번지 없음 14·브이월드 못 찾음 14) [ ] 전통시장(키 반영 대기) [x] `/facilities` API [x] 지도 칩·마커 [x] 검증 에이전트 지적 5건 수정
-- [ ] T-009: AWS 배포(Terraform, multi-arch 이미지, Budgets 알림)
+- [ ] T-009: AWS 배포(Terraform, 이미지, Budgets 알림)
+  - 진행: [x] Terraform(Lightsail·S3·CloudFront·OIDC·Budgets) [x] 운영 compose·Caddy [x] deploy·backup 작업 [x] runbook [ ] 사용자 AWS 로그인 후 apply·첫 배포 [ ] 복구 연습
 - [ ] T-011: 대출 규정 재확인 — 2027-01 초 지방 스트레스 금리(0.75%, ~2026-12-31 '예고')·토지거래허가구역(~2026-12-31) 연장 여부를 금융위·국토부 자료로 확인해 `knowledge/loan/rules.json` 갱신. 스트레스 금리는 '수도권·규제지역 3.0% 이상', '그 밖 주담대는 산출 금리의 50%'라 반기(6월·12월) 산출값이 바뀌면 rules.json(3.0%·0.75%)과 knowledge/loan/loan-dsr-stress.md를 함께 고친다
-- [ ] 단지 좌표 나머지 변환: 2026-11-24 기준 120,935곳 중 71,693곳 좌표 없음. 브이월드 하루 한도 안에서 `geocode-complexes --limit 30000`을 날마다(거래 많은 단지부터, 이어 받기)
+- [ ] 단지 좌표 나머지 변환: 2026-11-25 기준 120,935곳 중 41,719곳 좌표 없음(11-24 실행: 성공 29,974·못 찾음 21·동 경계 밖 5). 브이월드 하루 한도 안에서 `geocode-complexes --limit 30000`을 날마다(거래 많은 단지부터, 이어 받기)
 
 ## 막힘
 

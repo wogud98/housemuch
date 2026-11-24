@@ -48,7 +48,8 @@ def _set_login_cookie(response: Response, state: str) -> None:
         httponly=True,
         samesite="lax",  # 제공자에서 돌아오는 주소 이동(GET)에는 실린다
         secure=get_settings().env is Environment.PRODUCTION,
-        path="/auth",
+        # 운영에서는 CloudFront 뒤 /api/auth/…로 열려 브라우저가 보는 경로가 달라서 전체 경로로 둔다(HttpOnly·10분)
+        path="/",
     )
 
 
@@ -99,7 +100,7 @@ async def callback(
                 status_code=302,
             )
             _set_cookie(res, result.token)
-    res.delete_cookie(svc.LOGIN_COOKIE, path="/auth")  # 한 번 쓰면 끝
+    res.delete_cookie(svc.LOGIN_COOKIE, path="/")  # 한 번 쓰면 끝
     return res
 
 
