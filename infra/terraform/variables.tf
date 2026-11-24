@@ -37,6 +37,16 @@ variable "github_repo" {
   default     = "wogud98/housemuch"
 }
 
+variable "github_repo_immutable" {
+  description = <<-EOT
+    GitHub OIDC 토큰의 sub 앞부분(불변 식별자 형식, "owner@소유자ID/repo@저장소ID").
+    이 저장소는 GitHub의 use_immutable_subject가 켜져 있어 sub가 이 형식으로 온다. 확인:
+    gh api repos/wogud98/housemuch/actions/oidc/customization/sub
+  EOT
+  type        = string
+  default     = "wogud98@73053644/housemuch@1462517153"
+}
+
 variable "alert_email" {
   description = "AWS 비용 알림(월 3달러·5달러)을 받을 이메일."
   type        = string
