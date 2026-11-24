@@ -131,6 +131,13 @@ def parse_geocode_response(text: str) -> tuple[float, float] | None:
 
 async def geocode_parcel(client: "VworldClient", address: str) -> tuple[float, float] | None:
     """지번 주소 → (경도, 위도). 실제 응답 형식 확인: 2026-11-19 "대전광역시 유성구 용계동 701"."""
+    return await geocode_address(client, address, "parcel")
+
+
+async def geocode_address(
+    client: "VworldClient", address: str, kind: str
+) -> tuple[float, float] | None:
+    """주소 → (경도, 위도). kind: "parcel"(지번) 또는 "road"(도로명)."""
     params = {
         "service": "address",
         "request": "getcoord",
@@ -140,7 +147,7 @@ async def geocode_parcel(client: "VworldClient", address: str) -> tuple[float, f
         "refine": "true",
         "simple": "true",  # 정제된 주소 상세는 필요 없다(응답을 작게)
         "format": "json",
-        "type": "parcel",  # 지번 주소
+        "type": kind,  # parcel: 지번, road: 도로명
         "key": client._key,
     }
     try:

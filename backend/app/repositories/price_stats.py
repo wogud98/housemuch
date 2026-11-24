@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.housing import HousingType, RegionLevel, code_range
@@ -165,3 +165,34 @@ async def list_region_stats(
         )  # fmt: skip
         for r in rows
     ]
+
+
+async def dong_prices(
+    session: AsyncSession,
+    *,
+    housing_type: HousingType,
+    base_ym: str,
+    min_area_m2: int | None = None,
+) -> dict[str, list[int]]:
+    """읍·면·동 코드 앞 8자리 → 최근 12개월 유효 거래 가격(원) 오름차순 목록("살 수 있는 곳" 재료).
+
+    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2가 있으면 그 면적 이상 거래만
+    (전용면적이 없는 단독·다가구는 연면적으로). 예산별 비율은 이 목록으로 서비스가 센다(services/stats.py).
+    """
+    dong = func.left(Trade.region_code, 8).label("dong")
+    stmt = (
+        select(dong, func.array_agg(aggregate_order_by(Trade.price_krw, Trade.price_krw)))
+        .where(
+            Trade.housing_type == housing_type,
+            Trade.canceled.is_(False),
+            Trade.deal_date >= window_start(base_ym),
+            Trade.deal_date < window_end_exclusive(base_ym),
+            *(
+                [func.coalesce(Trade.area_m2, Trade.total_floor_area_m2) >= min_area_m2]
+                if min_area_m2
+                else []
+            ),
+        )
+        .group_by(dong)
+    )
+    return {str(d): [int(p) for p in prices] for d, prices in (await session.execute(stmt)).all()}

@@ -2,33 +2,63 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, type ChatReply, postChat } from "@/lib/api";
+import LoginLink from "@/components/LoginLink";
+import ProviderLogo from "@/components/ProviderLogo";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
+import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
+import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
 
 type Msg = { role: "user"; text: string } | { role: "assistant"; reply: ChatReply } | { role: "system"; text: string };
 
-const SUGGESTIONS = ["서울 용산구, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
+const SUGGESTIONS = ["서울 용산구, 생애최초, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
+const STAGE_LABEL: Record<ChatStage, string> = {
+  classify: "질문을 이해하는 중",
+  calc: "대출을 계산하는 중",
+  retrieve: "근거 문서를 찾는 중",
+  write: "답변을 쓰는 중",
+};
+const CLIENT_TIMEOUT_MS = 100_000; // 서버는 90초에 멈추고 질문 수를 되돌린다. 화면은 그보다 조금 더 기다린다
 const BINDING: Record<string, string> = { ltv: "LTV 한도", cap: "대출 총액 한도", dsr: "DSR 한도", none: "대출 없이" };
 
 /**
  * 부동산 상담 패널(T-007, 시안 Chat). 반투명 패널을 오른쪽(기본)이나 왼쪽에 붙이고, 접을 수 있다.
- * 숫자는 서버 계산 결과만 보여 준다. 소득·자산은 저장하지 않으며 대화는 30분 뒤 지워진다.
+ * 숫자는 서버 계산 결과만 보여 준다. 소득·자산은 저장하지 않으며 대화는 1시간 뒤 지워진다.
  */
 export default function ChatPanel({
   side,
   onDock,
   onClose,
+  askRequest = null,
 }: {
   side: "left" | "right";
   onDock: (side: "left" | "right") => void;
   onClose: () => void;
+  askRequest?: { id: number; text: string } | null; // 재리 말풍선에서 바로 보낸 질문
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<ChatStage | null>(null);
+  // 재리(지도 단추 줄)에도 "답 만드는 중"을 알린다. 패널이 사라지면 멈춘 것으로
+  useEffect(() => {
+    setChatWorking(busy, busy ? stage : null);
+  }, [busy, stage]);
+  useEffect(() => () => setChatWorking(false, null), []);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const t = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(t);
+  }, [busy]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [dailyLimit, setDailyLimit] = useState<number | null>(null); // 서버가 첫 답과 함께 알려 준다
+  // 상담은 로그인·첫 동의를 마친 사용자만(사용자 결정 2026-11-24). 패널을 열 때 확인한다
+  const me = useMe() ?? null;
+  const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,20 +70,52 @@ export default function ChatPanel({
     if (!q || busy) return;
     setInput("");
     setMessages((m) => [...m, { role: "user", text: q }]);
+    markChatActivity();
     setBusy(true);
+    setStage(null);
+    setElapsed(0);
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => abort.abort(), CLIENT_TIMEOUT_MS);
     try {
-      const reply = await postChat(q, conversationId);
+      const reply = await postChatStream(q, conversationId, setStage, abort.signal);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
+      setDailyLimit(reply.daily_limit);
+      setChatRemaining(reply.remaining);
       setMessages((m) => [...m, { role: "assistant", reply }]);
+      markReplyArrived();
     } catch (e) {
-      const text = e instanceof ApiError || e instanceof Error ? e.message : "상담 응답을 받지 못했습니다.";
-      if (e instanceof ApiError && e.status === 429) setRemaining(0);
+      const text = abort.signal.aborted
+        ? "답이 너무 늦어 기다리기를 멈췄습니다. 잠시 뒤 다시 물어봐 주세요."
+        : e instanceof ApiError || e instanceof Error
+          ? e.message
+          : "상담 응답을 받지 못했습니다.";
+      if (e instanceof ApiError && e.status === 429) {
+        setRemaining(0);
+        setChatRemaining(0);
+      }
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) void refreshMe();
       setMessages((m) => [...m, { role: "system", text }]);
     } finally {
+      window.clearTimeout(timer);
       setBusy(false);
     }
   };
+
+  // 재리 말풍선에서 보낸 질문: 로그인 확인이 끝나면 한 번 보낸다
+  const handled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!askRequest || !ready || handled.current === askRequest.id) return;
+    // 보낸 표시는 실제로 보낼 때 한다. 효과가 다시 돌며 앞 타이머를 지워도(개발 모드 이중 실행 등) 질문이 사라지지 않게
+    const t = window.setTimeout(() => {
+      if (handled.current === askRequest.id) return;
+      handled.current = askRequest.id;
+      void send(askRequest.text);
+    }, 0);
+    return () => window.clearTimeout(t);
+    // send는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askRequest, ready]);
 
   return (
     <section
@@ -64,7 +126,7 @@ export default function ChatPanel({
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / 5
+            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
           </p>
         </div>
         <div className="flex gap-1">
@@ -94,9 +156,48 @@ export default function ChatPanel({
       </header>
 
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
-        {messages.length === 0 && (
+        {me !== null && !ready && (
+          <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+            <img src={poseSrc("wave")} alt={POSE_ALT.wave} className="h-[84px] w-auto self-center" />
+            <p className="font-semibold">{me.logged_in ? "첫 로그인 동의를 마쳐 주세요" : "상담은 로그인한 뒤 이용할 수 있습니다"}</p>
+            <p className="flex flex-col text-[13px] text-[#6e6e73]">
+              {(me.logged_in
+                ? ["화면 아래 동의 카드를 확인해 주세요.", "만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."]
+                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
+              ).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </p>
+            {!me.logged_in && (
+              <>
+                <LoginLink provider="google" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+                  <ProviderLogo provider="google" />
+                  Google로 계속하기
+                </LoginLink>
+                <LoginLink provider="kakao" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#fee500] text-[14px] font-medium text-black/85 hover:brightness-95">
+                  <ProviderLogo provider="kakao" />
+                  카카오로 계속하기
+                </LoginLink>
+              </>
+            )}
+          </div>
+        )}
+        {ready && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
-            <p>주택 구입 대출 한도와 임대차·대출 규정을 물어보세요. 숫자는 계산기가 만들고, 법령은 확인된 문서만 근거로 씁니다.</p>
+            <div className="flex items-end gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+              <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="h-[72px] w-auto" />
+              <p className="flex flex-col pb-1">
+                <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
+                <span>대출과 임대차·대출 규정을 물어보세요.</span>
+              </p>
+            </div>
+            <p className="flex flex-col text-[13px]">
+              <span>숫자는 계산기가 만들어요.</span>
+              <span>법령은 확인된 문서만 근거로 써요.</span>
+            </p>
+            <p className="text-[11px] text-[#8e8e93]">재리 그림은 AI 이미지 생성 도구(Gemini)로 만들었어요.</p>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTIONS.map((s) => (
                 <button
@@ -125,13 +226,20 @@ export default function ChatPanel({
           ),
         )}
         {busy && (
-          <p className="self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" aria-label="답변을 만드는 중">
-            <span className="inline-flex gap-1">
+          <div className="flex items-end gap-1.5 self-start">
+          {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+          <img key={poseForStage(stage)} src={poseSrc(poseForStage(stage))} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
+          <p className="flex items-center gap-2 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
+            <span className="inline-flex gap-1" aria-hidden="true">
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93]" />
             </span>
+            <span>
+              {stage ? STAGE_LABEL[stage] : "질문을 보내는 중"}… <span className="tabular-nums text-[#8e8e93]">{elapsed}초</span>
+            </span>
           </p>
+          </div>
         )}
       </div>
 
@@ -147,13 +255,14 @@ export default function ChatPanel({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={500}
-            placeholder="대출, 전세, 임대차법 등을 물어보세요"
+            placeholder={ready ? "대출, 전세, 임대차법 등을 물어보세요" : "로그인하면 물어볼 수 있습니다"}
+            disabled={!ready}
             aria-label="질문 입력"
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           />
           <button
             type="submit"
-            disabled={busy || !input.trim() || remaining === 0}
+            disabled={!ready || busy || !input.trim() || remaining === 0}
             aria-label="보내기"
             className="grid size-9 flex-none place-items-center rounded-full bg-[#0071e3] text-white disabled:bg-[#c7c7cc]"
           >
@@ -163,16 +272,26 @@ export default function ChatPanel({
             </svg>
           </button>
         </label>
-        <p className="mt-1.5 px-1 text-[11px] text-[#6e6e73]">소득·자산은 저장하지 않으며, 대화는 30분 뒤 지워집니다.</p>
+        <p className="mt-1.5 flex items-center gap-1 px-1 text-[12px] font-semibold text-[#0066cc]">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          소득·자산은 저장하지 않으며, 대화는 1시간 뒤 지워집니다.
+        </p>
       </form>
     </section>
   );
 }
 
 function Answer({ reply }: { reply: ChatReply }) {
-  const c = reply.calc;
+  const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
+  const pose = poseForReply(reply.kind);
   return (
-    <div className="flex max-w-[92%] flex-col gap-2.5 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
+    <div className="flex items-end gap-1.5 self-start">
+    {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+    <img src={poseSrc(pose)} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
+    <div className="flex max-w-[86%] flex-col gap-2.5 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
       <p className="whitespace-pre-wrap">
         {parseAnswer(reply.answer).map((p, i) =>
           p.kind === "bold" ? (
@@ -180,38 +299,21 @@ function Answer({ reply }: { reply: ChatReply }) {
               {p.text}
             </strong>
           ) : p.kind === "cite" ? (
-            <sup key={i} className="ml-0.5 text-[11px] font-semibold text-[#0071e3]" title={reply.sources[p.n - 1]?.title}>
-              {p.n}
+            <sup
+              key={i}
+              className="ml-0.5 text-[11px] font-semibold text-[#0071e3]"
+              title={p.ns.map((n) => reply.sources[n - 1]?.title).filter(Boolean).join(", ")}
+            >
+              {p.ns.join(",")}
             </sup>
           ) : (
             <span key={i}>{p.text}</span>
           ),
         )}
       </p>
-      {c && c.max_price != null && c.loan != null && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
-          {c.region && (
-            <>
-              <dt className="text-[#3a3a3c]">지역</dt>
-              <dd className="text-right">{c.region}</dd>
-            </>
-          )}
-          <dt className="text-[#3a3a3c]">살 수 있는 최대 집값</dt>
-          <dd className="text-right font-semibold tabular-nums">{formatKrwExact(c.max_price)}원</dd>
-          <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
-          <dd className="text-right tabular-nums">{formatKrwExact(c.loan)}원</dd>
-          <dt className="text-[#3a3a3c]">걸린 한도</dt>
-          <dd className="text-right">{BINDING[String(c.binding)] ?? c.binding}</dd>
-          {c.rate != null && (
-            <>
-              <dt className="text-[#3a3a3c]">금리 · 기준일</dt>
-              <dd className="text-right tabular-nums">
-                {(c.rate * 100).toFixed(2)}% · {c.as_of}
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
+      {calcs.map((c, i) => (
+        <CalcCard key={c.region ?? i} c={c} />
+      ))}
       {reply.notices.map((n) => (
         <p key={n} className="text-[12px] text-[#8a4b00]">
           {n}
@@ -227,7 +329,56 @@ function Answer({ reply }: { reply: ChatReply }) {
           </ol>
         </details>
       )}
-      {c && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
+      {(calcs.length > 0 || reply.kind === "answer") && (
+        <p className="flex items-start gap-1.5 text-[12px] text-[#6e6e73]">
+          <CautionIcon />
+          <span className="flex flex-col">
+            {calcs.length > 0 && <span>숫자는 계산기가 만들었습니다.</span>}
+            {calcs.length > 0 && <span>실제 대출은 금융기관 심사로 정해집니다.</span>}
+            <span>재리의 답변은 참고용으로만 활용해 주세요.</span>
+          </span>
+        </p>
+      )}
     </div>
+    </div>
+  );
+}
+
+/** 노란 주의 삼각형(답변 아래 안내 앞) */
+function CautionIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="mt-px flex-none">
+      <path d="M12 2.5 1.5 21h21L12 2.5z" fill="#ffcc00" stroke="#1d1d1f" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 9v6" stroke="#1d1d1f" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="12" cy="18" r="1.3" fill="#1d1d1f" />
+    </svg>
+  );
+}
+
+function CalcCard({ c }: { c: ChatCalc }) {
+  if (c.max_price == null || c.loan == null) return null;
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
+      {c.region && (
+        <>
+          <dt className="text-[#3a3a3c]">지역</dt>
+          <dd className="text-right font-semibold">{c.region}</dd>
+        </>
+      )}
+      <dt className="text-[#3a3a3c]">살 수 있는 최대 집값</dt>
+      <dd className="text-right font-semibold tabular-nums">{formatKrwExact(c.max_price)}원</dd>
+      <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
+      <dd className="text-right tabular-nums">{formatKrwExact(c.loan)}원</dd>
+      <dt className="text-[#3a3a3c]">걸린 한도</dt>
+      <dd className="text-right">{BINDING[String(c.binding)] ?? c.binding}</dd>
+      {c.rate != null && (
+        <>
+          <dt className="text-[#3a3a3c]">금리 · 기준일</dt>
+          <dd className="text-right tabular-nums">
+            {(c.rate * 100).toFixed(2)}% · {c.as_of}
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }

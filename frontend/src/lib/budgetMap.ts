@@ -1,15 +1,22 @@
 /**
- * "살 수 있는 곳" 지도 색칠: 동네 시세(대표 면적 기준 집값)가 그 동네에 적용되는 최대 집값 안이면 초록, 넘으면 회색.
- * 같은 예산이라도 규제지역(LTV 40%)·수도권·지방(LTV 70%)의 최대 집값이 달라서, 동네마다 자기 구분의 값과 비교한다.
+ * "살 수 있는 곳" 히트맵(사용자 결정 2026-11-24): 지역마다 최근 12개월 거래 중 내 최대 집값 이하로 거래된 비율로 칠한다.
+ * 지역 중위값 하나로 판정하면 축소해 볼 때 안쪽의 살 수 있는 동네가 가려져서, 어느 단계든 같은 기준(거래 비율)을 쓴다.
+ * 같은 예산이라도 규제지역(LTV 40%)·수도권·지방(LTV 70%)의 최대 집값이 달라서, 서버가 거래마다 자기 구분의 값과 비교한다.
  */
-import type { MapStats, RegulatedArea } from "@/lib/api";
+import type { AffordableStats, RegulatedArea } from "@/lib/api";
 import { NO_DATA_COLOR } from "@/lib/colors";
 
 export type AreaClass = "regulated" | "capital" | "local";
 
-export const AFFORDABLE_COLOR = "#30a46c"; // 예산 안(초록)
-export const OVER_BUDGET_COLOR = "#c7c7cc"; // 예산을 넘음(회색)
+export const OVER_BUDGET_COLOR = "#c7c7cc"; // 예산 안 거래 없음(회색)
 
+/** 예산 안 거래 비율 단계(이상 → 색). 연한 초록에서 진한 초록으로 */
+export const SHARE_STEPS: readonly { from: number; color: string; label: string }[] = [
+  { from: 0.0001, color: "#c4e8d1", label: "25% 미만" },
+  { from: 0.25, color: "#86cfa2", label: "25%~" },
+  { from: 0.5, color: "#3fae6f", label: "50%~" },
+  { from: 0.75, color: "#1d8a52", label: "75%~" },
+];
 /** 구분별 대표 지역 코드(최대 집값을 구분마다 한 번씩 계산할 때 쓴다). 인천·부산은 규제지역이 아니다(규칙 파일 기준) */
 export const CLASS_SAMPLE_CODE: Record<AreaClass, string> = {
   regulated: "1100000000",
@@ -26,31 +33,28 @@ export function areaClassOf(code: string, regulated: readonly Pick<RegulatedArea
   return "local";
 }
 
-/** 동네 대표 집값: ㎡당 중위가 x 면적, 단독·다가구는 거래가 중위값 그대로 */
-export function representativePrice(value: number, metric: MapStats["metric"], areaM2: number): number {
-  return metric === "median_per_m2" ? value * areaM2 : value;
-}
-
 export interface Affordability {
   maxByClass: Record<AreaClass, number>;
-  areaM2: number;
+  minAreaM2: number | null; // 이 면적 이상 거래만(null = 전체)
 }
 
-/** MapLibre fill-color 식 + 예산 안 지역 수(범례용) */
-export function buildAffordableExpression(
-  stats: Pick<MapStats, "items" | "metric">,
-  regulated: readonly Pick<RegulatedArea, "prefix">[],
-  a: Affordability,
-): { expression: unknown[]; inside: number; total: number } {
-  if (stats.items.length === 0) return { expression: ["literal", NO_DATA_COLOR], inside: 0, total: 0 };
+/** 비율 → 색. 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로) */
+export function shareColor(share: number | null): string {
+  if (share === null) return NO_DATA_COLOR;
+  let color = OVER_BUDGET_COLOR;
+  for (const step of SHARE_STEPS) if (share >= step.from) color = step.color;
+  return color;
+}
+
+/** MapLibre fill-color 식 + 예산 안 거래가 있는 지역 수(범례용) */
+export function buildShareExpression(stats: Pick<AffordableStats, "items">): { expression: unknown[]; inside: number; total: number } {
   let inside = 0;
   let total = 0;
   const pairs = stats.items.flatMap((item) => {
-    if (item.value === null) return []; // 거래가 적어 시세가 없는 곳은 칠하지 않는다(빗금 그대로)
+    if (item.share === null) return [];
     total += 1;
-    const ok = representativePrice(item.value, stats.metric, a.areaM2) <= a.maxByClass[areaClassOf(item.code, regulated)];
-    if (ok) inside += 1;
-    return [item.code, ok ? AFFORDABLE_COLOR : OVER_BUDGET_COLOR];
+    if (item.share > 0) inside += 1;
+    return [item.code, shareColor(item.share)];
   });
   if (pairs.length === 0) return { expression: ["literal", NO_DATA_COLOR], inside, total };
   return { expression: ["match", ["get", "code"], ...pairs, NO_DATA_COLOR], inside, total };

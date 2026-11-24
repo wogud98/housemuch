@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.chat_graph import RegionNotFoundError
 from app.domain.attest import Receipt, make_receipt
 from app.domain.loan_calc import Buyer
 from app.schemas.chat import LoanCalcArgs
@@ -23,8 +24,8 @@ _OUTPUT_KEYS = (
 )  # fmt: skip
 
 
-class RegionNotResolvedError(LookupError):
-    pass
+class RegionNotResolvedError(RegionNotFoundError):
+    """대화 흐름(app.ai)이 잡아서 "다시 알려 달라"고 되묻는다(이미 받은 다른 값은 유지)."""
 
 
 @dataclass(frozen=True)
@@ -34,12 +35,14 @@ class ResolvedRegion:
 
 
 async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
-    """지역 이름 → 가장 잘 맞는 시도·시군구·읍면동(지도 검색과 같은 순위)."""
-    res = await search(session, name, limit=3)
-    region = next((i for i in res.items if i.kind == "region"), None)
+    """지역 이름 → 가장 잘 맞는 시도·시군구·읍면동(지도 검색과 같은 순위).
+
+    "경기도 구리"처럼 여러 단어면 마지막 단어("구리" → 구리시)로 찾고 앞 단어가 상위 지역에 들어 있는지 본다.
+    전체 글로 먼저 찾으면 "경기도 구리시 갈매동"처럼 전체 이름에 걸리는 동이 먼저 나와서 순서를 이렇게 둔다.
+    """
     tokens = name.split()
-    if region is None and len(tokens) > 1:
-        # "서울 용산구"처럼 줄여 말한 상위 지역: 마지막 단어로 찾고, 앞 단어가 상위 지역 이름에 들어 있는 후보를 고른다
+    region = None
+    if len(tokens) > 1:
         res = await search(session, tokens[-1], limit=8)
         region = next(
             (
@@ -49,6 +52,12 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
             ),
             None,
         )
+    if region is None:
+        res = await search(session, name, limit=3)
+        region = next((i for i in res.items if i.kind == "region"), None)
+    if region is None and len(name) > 2 and name.endswith("로"):
+        # "구리로"처럼 조사 "로"가 붙은 채 온 이름: 뗀 이름으로 한 번 더(종로·구로는 위에서 이미 찾힘)
+        return await resolve_region(session, name[:-1])
     if region is None:
         raise RegionNotResolvedError(name)
     full = f"{region.subtitle} {region.name}".strip()

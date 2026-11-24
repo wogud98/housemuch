@@ -11,7 +11,7 @@ CloudFront → S3                    서버 1대 (Docker Compose)
                                    ├─ proxy  : Caddy (HTTPS)
                                    ├─ api    : FastAPI ── LangGraph/LangChain ── Gemini API (개발: 무료 / 배포: 유료)
                                    ├─ worker : arq (수집·집계·색인 정기 작업) ── data.go.kr API
-                                   ├─ redis  : arq 큐 · 질문 수 제한 · 캐시 · 대화 상태(TTL 30분)
+                                   ├─ redis  : arq 큐 · 질문 수 제한 · 캐시 · 대화 상태(TTL 1시간)
                                    └─ db     : PostgreSQL + PostGIS + pgvector (세션 포함)
                                          └─ 매일 백업 → S3
 비밀값: SSM Parameter Store · 인프라: Terraform · CI/CD: GitHub Actions · 오류: Sentry · 로그: CloudWatch
@@ -44,9 +44,14 @@ infra/      Terraform, docker-compose, Caddyfile
 | 메서드·경로 | 설명 | 로그인 |
 |---|---|---|
 | `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
-| `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
+| `GET /stats/affordable` | 살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 구분별(규제지역·수도권·지방) 최대 집값 이하 비율(`share`, 거래 5건 미만은 null). `min_area_m2`로 작은 평형 거르기. 소득·자산은 받지 않음(최대 집값만). 동별 정렬된 거래 가격을 유형·기준 월·면적마다 Redis에 6시간 두고 예산별로 이분 탐색(예산이 사람마다 달라도 DB를 다시 훑지 않음) — 구현됨 | — |
+| `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). 단 z0의 닫기가 섬 사이 바다까지 감싸 실제 면적의 1.25배를 넘는 섬 지역(신안·완도·진도·통영 등)은 z0 대신 z9 벌. lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
 | `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
 | `GET /loan/regulated-areas` | 대출 규제지역 목록(지정 종류·지정일·출처)과 합친 바깥 경계(GeoJSON 선, 약 31KB). 계산기와 같은 규칙 파일, 하루 단위로 서버 메모리에 저장. 캐시 1시간 — 구현됨 | 불필요 |
+| `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 로그인·첫 동의를 마친 사용자만(아니면 401·403), 계정당 하루 10회(테스트용, 응답의 `remaining`·`daily_limit`). 여러 지역(최대 3곳)은 지역마다 계산(`calcs`). 90초가 지나면 멈추고 질문 수를 되돌림. 대화 상태 Redis 1시간 — 구현됨 | 선택(질문 수 기준) |
+| `POST /chat/stream` | `/chat`과 같고 진행 단계(질문 이해·계산·근거 찾기·답변 쓰기)를 Server-Sent Events로 먼저 보냄. 화면이 쓰는 주소 — 구현됨 | 필요 |
+| `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
+| `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 30건) — 구현됨 | 불필요 |

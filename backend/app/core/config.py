@@ -47,14 +47,22 @@ class Settings(BaseSettings):
     vworld_api_key: SecretStr | None = None
     # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
     ecos_api_key: SecretStr | None = None
-    # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 전 IP 기준, 테스트용 5회)
+    # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 계정 기준, 테스트용 10회 — 사용자 결정 2026-11-24)
     # 앞 모델이 몰리면(503) 다음 모델로 넘어간다(무료 등급은 자주 몰림, 2026-11-23 실측)
     gemini_chat_models: list[str] = [
         "gemini-flash-latest",
         "gemini-3-flash-preview",
         "gemini-flash-lite-latest",
     ]
-    chat_daily_limit: int = 5
+    chat_daily_limit: int = 10
+    # 로그인(ADR-0006): Google·카카오 OAuth. 콜백 주소는 이 API의 /auth/{google|kakao}/callback
+    # (쿠키가 화면과 같은 사이트로 전달되도록 로컬은 localhost로 통일한다. 127.0.0.1과 localhost는 다른 사이트다)
+    auth_public_base_url: str = "http://localhost:8000"
+    auth_frontend_url: str = "http://localhost:3000"
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    kakao_rest_api_key: str | None = None  # 카카오 앱의 REST API 키(= client_id)
+    kakao_client_secret: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
 
     @model_validator(mode="after")

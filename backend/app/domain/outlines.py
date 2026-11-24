@@ -24,15 +24,23 @@ class OutlineLod:
     close_m: float = 0
     post_simplify_m: float = 0
     original: bool = False  # True면 원본 경계를 그대로 따라 그린다(약 5m 단순화, 섬·구멍 경계 모두)
+    # 섬 지역 대신 쓸 벌: 닫기가 섬 사이 바다까지 메워 실제 면적보다 ISLAND_AREA_RATIO배 넘게 커지면 이 벌로 바꾼다
+    island_fallback: str | None = None
 
 
 # 확대(읍·면·동이 보이는 10단계부터)는 처음 방식대로 원본 경계를 따라 그리고,
 # 축소(시·도·시·군·구 단계)만 닫기로 정리한 바깥 경계를 쓴다(사용자 결정, 2026-11-23).
 OUTLINE_LODS: tuple[OutlineLod, ...] = (
-    OutlineLod("z0", 0, pre_simplify_m=200, close_m=2000, post_simplify_m=300),
+    OutlineLod(
+        "z0", 0, pre_simplify_m=200, close_m=2000, post_simplify_m=300, island_fallback="z9"
+    ),
     OutlineLod("z9", 9, pre_simplify_m=25, close_m=300, post_simplify_m=40),
     OutlineLod("orig", 10, original=True),
 )
+
+# 섬 지역 판정(사용자 요청 2026-11-24): 2km 닫기가 신안군을 실제 651㎢ → 1,464㎢(2.2배)로 바다까지 감싸 "전체를 선택한"
+# 것처럼 보였다. 육지 지역은 1.05배 안팎(서울 1.05, 경남 1.11)이라 1.25배를 넘는 곳만 한 단계 세밀한 벌로 바꾼다.
+ISLAND_AREA_RATIO = 1.25
 
 # 원본 경계 단순화 허용 오차(도). 약 5m: 처음 방식과 같다.
 ORIGINAL_TOLERANCE_DEG = 0.00005

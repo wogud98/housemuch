@@ -13,6 +13,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli build-outlines
   uv run python -m app.workers.cli index-knowledge
   uv run python -m app.workers.cli export-redevelopment --shp <UPIS_C_UQ120.shp> --out ../build/redevelopment.geojsonl
+  uv run python -m app.workers.cli export-redevelopment --national-dir <연속주제도 폴더> --out ../build/redevelopment-national.geojsonl
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -38,7 +39,7 @@ from app.services.backfill import backfill, recent_months
 from app.services.boundaries import export_boundaries, export_subway, load_boundaries
 from app.services.facilities_import import SOURCES as FACILITY_SOURCES
 from app.services.facilities_import import import_source
-from app.services.geocoding import geocode_complexes
+from app.services.geocoding import geocode_complexes, geocode_facilities
 from app.services.ingest import ingest_month, sync_regions
 from app.services.knowledge_index import index_knowledge, knowledge_root
 from app.services.price_stats import recompute_price_stats
@@ -106,7 +107,14 @@ async def _run(args: argparse.Namespace) -> None:
                 f"지식 색인: 문서 {ki.docs}, 조각 {ki.chunks}, 새로 임베딩 {ki.embedded}, 지움 {ki.deleted}"
             )
         elif args.command == "export-redevelopment":
-            n = await export_redevelopment(session, Path(args.shp), Path(args.out))
+            if not args.shp and not args.national_dir:
+                raise SystemExit("--shp 또는 --national-dir 중 하나는 필요합니다")
+            n = await export_redevelopment(
+                session,
+                Path(args.out),
+                shp_path=Path(args.shp) if args.shp else None,
+                national_dir=Path(args.national_dir) if args.national_dir else None,
+            )
             print(f"정비구역 {n}곳 저장 → {args.out}")
         elif args.command == "build-outlines":
             n = await build_all_outlines(session, missing_only=args.missing_only)
@@ -117,6 +125,9 @@ async def _run(args: argparse.Namespace) -> None:
                 f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
                 f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
             )
+        elif args.command == "geocode-facilities":
+            fc = await geocode_facilities(session, _vworld_client(http))
+            print("시설 좌표 변환:", dict(fc))
         elif args.command == "geocode-complexes":
             geo = await geocode_complexes(session, _vworld_client(http), limit=args.limit)
             print("좌표 변환:", dict(geo))
@@ -165,9 +176,14 @@ def main() -> None:
         help="knowledge/ 지식 번들을 조각내 임베딩해 knowledge_chunks에 저장(바뀐 것만)",
     )
     rd = sub.add_parser(
-        "export-redevelopment", help="서울 정비구역 SHP(서울플랜+ UQ120) → GeoJSON 줄 파일"
+        "export-redevelopment",
+        help="정비구역 SHP(서울플랜+ UQ120, 서울 밖 연속주제도) → GeoJSON 줄 파일",
     )
-    rd.add_argument("--shp", required=True, help="UPIS_C_UQ120.shp 경로")
+    rd.add_argument("--shp", help="서울: UPIS_C_UQ120.shp 경로")
+    rd.add_argument(
+        "--national-dir",
+        help="서울 밖: LSMD_CONT_UD602·UD603 시·도별 압축을 푼 폴더(하위 폴더까지 찾음)",
+    )
     rd.add_argument("--out", required=True)
     bo = sub.add_parser(
         "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"
@@ -175,6 +191,7 @@ def main() -> None:
     bo.add_argument("--missing-only", action="store_true", help="아직 계산 안 된 지역만")
     fi = sub.add_parser("import-facilities", help="생활 시설(학교·병원·마트) 수집 → facilities")
     fi.add_argument("--source", required=True, choices=[s.value for s in FACILITY_SOURCES])
+    sub.add_parser("geocode-facilities", help="좌표가 없는 생활 시설(마트 등) 주소 → 좌표")
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")

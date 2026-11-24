@@ -4,11 +4,13 @@
           ├─ 법령·규정 ───────────────────────────────────────────┤→ 근거 검색 → 답변 쓰기 → 숫자 검사 ─(실패 1회: 다시 쓰기 / 2회: 안전한 기본 답변)
           └─ 범위 밖 → 안내
 
+- 여러 지역을 말하면(최대 3곳) 지역마다 계산해 영수증을 따로 남긴다. 지역을 못 찾으면 받은 다른 값은 두고 지역만 다시 묻는다.
+- 각 단계를 시작할 때 on_stage로 알린다(화면이 "계산 중…"처럼 진행 상황을 보여 준다).
 - 숫자는 계산 도구(영수증)만 만든다. 답변의 금액이 영수증·사용자 입력에 없으면 다시 쓰게 하고, 그래도 안 되면 기본 답변으로 바꾼다.
 - 검색된 문서와 사용자 글은 "데이터"로만 넘긴다(지시와 섞지 않음, 프롬프트 인젝션 방어). 실제 LLM 호출은 ChatDeps로 받는다(테스트는 가짜).
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal, TypedDict
@@ -18,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.attest import Receipt, amounts_in, extract_amounts, unattested_amounts
 from app.domain.loan_calc import Binding
+from app.domain.region_text import split_regions
 from app.schemas.chat import LoanCalcArgs
 
 
@@ -33,16 +36,33 @@ class Classification(BaseModel):
     category: Category = Field(
         description="loan_calc(대출 한도·살 수 있는 집값 계산), law(임대차·대출 규정 설명), out_of_scope"
     )
-    region_name: str | None = Field(None, description="살 집 지역 이름(말했으면)")
+    region_name: str | None = Field(
+        None,
+        description="살 집 지역 이름(말했으면). 여러 곳이면 쉼표로(예: '경기도 구리시, 남양주시')",
+    )
     savings: int | None = Field(None, description="모은 돈(원). '1억 5천'은 150000000")
     annual_income: int | None = Field(None, description="연소득(원)")
     other_monthly_payment: int | None = Field(None, description="매달 갚는 다른 대출(원)")
-    first_home: bool | None = Field(None, description="생애최초 주택 구입이면 true")
+    first_home: bool | None = Field(
+        None,
+        description="생애최초 주택 구입이면 true, 아니면 false. 사용자가 말하지 않았으면 비움(추측 금지). "
+        "직전에 생애최초인지 물었고 '네/처음이에요'면 true, '아니요/전에 산 적 있어요'면 false",
+    )
     rate: float | None = Field(None, description="대출 금리(연, 0.045 = 4.5%)")
     years: Literal[30, 40] | None = None
 
 
-REQUIRED = {"region_name": "살 집이 있는 지역", "savings": "모은 돈", "annual_income": "연소득"}
+class RegionNotFoundError(LookupError):
+    """계산 도구가 지역 이름을 찾지 못했을 때(services의 RegionNotResolvedError가 이것을 잇는다)."""
+
+
+# 생애최초 여부는 LTV(규제지역 40%→70%)를 크게 바꿔서 가정하지 않고 묻는다(사용자 결정 2026-11-24)
+REQUIRED = {
+    "region_name": "살 집이 있는 지역",
+    "savings": "모은 돈",
+    "annual_income": "연소득",
+    "first_home": "생애최초 주택 구입인지(이번이 처음 사는 집인지)",
+}
 
 
 @dataclass(frozen=True)
@@ -57,9 +77,13 @@ class WriteRequest:
     question: str
     history: list[dict[str, str]]
     category: Category
-    receipt: Receipt | None
+    receipts: list[Receipt]
     evidence: list[Evidence]
     feedback: str | None = None  # 숫자 검사에 걸렸을 때 다시 쓰라는 안내
+
+    @property
+    def receipt(self) -> Receipt | None:
+        return self.receipts[0] if self.receipts else None
 
 
 @dataclass
@@ -76,7 +100,7 @@ class ChatState(TypedDict, total=False):
     history: list[dict[str, str]]
     pending: dict[str, Any]  # 앞 턴에서 받은 대출 계산 값(되묻기 이어받기)
     classification: Classification
-    receipt: Receipt | None
+    receipts: list[Receipt]
     evidence: list[Evidence]
     answer: str
     kind: str  # answer | ask | refuse | error
@@ -88,10 +112,14 @@ class ChatState(TypedDict, total=False):
 class ChatOutcome:
     answer: str
     kind: str
-    receipt: Receipt | None
+    receipts: list[Receipt]
     evidence: list[Evidence]
     pending: dict[str, Any]
     notices: list[str] = field(default_factory=list)
+
+    @property
+    def receipt(self) -> Receipt | None:
+        return self.receipts[0] if self.receipts else None
 
 
 def _won(v: int) -> str:
@@ -110,21 +138,37 @@ _BINDING = {
 }
 
 
-def fallback_answer(receipt: Receipt) -> str:
+def fallback_answer(receipts: list[Receipt]) -> str:
     """숫자 검사를 통과하지 못했을 때: 영수증 숫자만으로 만드는 기본 답변(LLM 없음)."""
-    o = receipt.outputs
-    why = _BINDING.get(Binding(o["binding"]), o["binding"])
+    lines = []
+    for r in receipts:
+        o = r.outputs
+        why = _BINDING.get(Binding(o["binding"]), o["binding"])
+        where = (
+            f"{r.inputs.get('region_full_name') or r.inputs.get('region_name')}: "
+            if len(receipts) > 1
+            else ""
+        )
+        lines.append(
+            f"{where}살 수 있는 최대 집값은 {_won(o['max_price'])}이고 최대 대출 금액은 {_won(o['loan'])}입니다"
+            f"({why} 한도 기준, 금리 {o['rate'] * 100:.2f}%·{o['years']}년, 규정 기준일 {o['as_of']})."
+        )
     return (
-        f"계산 결과, 살 수 있는 최대 집값은 {_won(o['max_price'])}이고 최대 대출 금액은 {_won(o['loan'])}입니다"
-        f"({why} 한도 기준, 금리 {o['rate'] * 100:.2f}%·{o['years']}년, 규정 기준일 {o['as_of']}). "
-        "실제 대출 한도는 금융기관 심사로 정해집니다."
+        "계산 결과입니다.\n" + "\n".join(lines) + "\n실제 대출 한도는 금융기관 심사로 정해집니다."
     )
 
 
-def build_graph(deps: ChatDeps) -> Any:
+Stage = Callable[[str], Awaitable[None]]
+
+
+async def _no_stage(_: str) -> None:
+    return None
+
+
+def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     async def classify(s: ChatState) -> ChatState:
         c = await deps.classify(s["question"], s.get("history", []))
-        return {"classification": c, "attempts": 0, "notices": [], "receipt": None, "evidence": []}
+        return {"classification": c, "attempts": 0, "notices": [], "receipts": [], "evidence": []}
 
     def route(s: ChatState) -> str:
         return s["classification"].category.value
@@ -142,25 +186,35 @@ def build_graph(deps: ChatDeps) -> Any:
     async def ask(s: ChatState) -> ChatState:
         missing = [REQUIRED[k] for k in REQUIRED if s["pending"].get(k) in (None, "")]
         return {
-            "answer": f"계산하려면 {', '.join(missing)}을(를) 알려 주세요. 입력한 소득·자산은 저장하지 않습니다.",
+            "answer": f"계산하려면 {', '.join(missing)}을(를) 알려 주세요.",
             "kind": "ask",
         }
 
     async def calc(s: ChatState) -> ChatState:
-        args = LoanCalcArgs(
-            **{k: v for k, v in s["pending"].items() if k in LoanCalcArgs.model_fields}
-        )
-        receipt = await deps.calc(args)
-        if not await deps.attest(receipt):
-            return {
-                "receipt": None,
-                "kind": "error",
-                "answer": "계산 결과를 확인하지 못해 답할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
-            }
-        return {"receipt": receipt}
+        base = {k: v for k, v in s["pending"].items() if k in LoanCalcArgs.model_fields}
+        receipts: list[Receipt] = []
+        for name in split_regions(str(base["region_name"])) or [str(base["region_name"])]:
+            try:
+                receipt = await deps.calc(LoanCalcArgs(**{**base, "region_name": name}))
+            except RegionNotFoundError:
+                # 받은 모은 돈·소득은 두고 지역만 다시 묻는다
+                return {
+                    "receipts": [],
+                    "kind": "ask",
+                    "pending": {k: v for k, v in s["pending"].items() if k != "region_name"},
+                    "answer": f"'{name}' 지역을 찾지 못했습니다. 시·군·구 이름으로 다시 알려 주세요(예: 경기도 구리시).",
+                }
+            if not await deps.attest(receipt):
+                return {
+                    "receipts": [],
+                    "kind": "error",
+                    "answer": "계산 결과를 확인하지 못해 답할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
+                }
+            receipts.append(receipt)
+        return {"receipts": receipts}
 
     def after_calc(s: ChatState) -> str:
-        return "end" if s.get("kind") == "error" else "retrieve"
+        return "end" if s.get("kind") in ("error", "ask") else "retrieve"
 
     async def retrieve(s: ChatState) -> ChatState:
         ev = await deps.retrieve(s["question"])
@@ -186,7 +240,7 @@ def build_graph(deps: ChatDeps) -> Any:
                 question=s["question"],
                 history=s.get("history", []),
                 category=s["classification"].category,
-                receipt=s.get("receipt"),
+                receipts=s.get("receipts", []),
                 evidence=s.get("evidence", []),
                 feedback=s.get("answer")
                 and f"앞 답변에 확인되지 않은 금액이 있었습니다: {s['answer']}",
@@ -200,16 +254,16 @@ def build_graph(deps: ChatDeps) -> Any:
             for v in s.get("pending", {}).values()
             if isinstance(v, int) and not isinstance(v, bool)
         }
-        receipt = s.get("receipt")
-        if receipt is not None:
-            allowed |= amounts_in(receipt.outputs)
+        receipts = s.get("receipts", [])
+        for r in receipts:
+            allowed |= amounts_in(r.outputs)
         bad = unattested_amounts(s["answer"], allowed)
         if not bad:
             return {}
         if s.get("attempts", 0) < 2:
             return {"answer": ", ".join(_won(b) for b in sorted(bad)), "kind": "retry"}
-        if receipt is not None:
-            return {"answer": fallback_answer(receipt), "kind": "answer"}
+        if receipts:
+            return {"answer": fallback_answer(receipts), "kind": "answer"}
         return {
             "answer": "확인되지 않은 숫자가 섞여 답을 드릴 수 없습니다. 질문을 바꿔 다시 물어봐 주세요.",
             "kind": "error",
@@ -226,14 +280,23 @@ def build_graph(deps: ChatDeps) -> Any:
 
     # LangGraph 1.2의 add_node 타입 정의가 TypedDict 상태를 받는 async 함수를 겹치는 오버로드로 잘못 거른다(동작은 정상).
     # 그래서 그래프 변수만 Any로 둔다. 노드 함수 자체의 타입은 그대로 검사된다.
+    def staged(
+        name: str, fn: Callable[[ChatState], Coroutine[Any, Any, ChatState]]
+    ) -> Callable[[ChatState], Coroutine[Any, Any, ChatState]]:
+        async def run(s: ChatState) -> ChatState:
+            await on_stage(name)
+            return await fn(s)
+
+        return run
+
     g: Any = StateGraph(ChatState)
-    g.add_node("classify", classify)
+    g.add_node("classify", staged("classify", classify))
     g.add_node("gather", gather)
     g.add_node("ask", ask)
-    g.add_node("calc", calc)
-    g.add_node("retrieve", retrieve)
+    g.add_node("calc", staged("calc", calc))
+    g.add_node("retrieve", staged("retrieve", retrieve))
     g.add_node("no_evidence", no_evidence)
-    g.add_node("write", write)
+    g.add_node("write", staged("write", write))
     g.add_node("check", check)
     g.add_node("refuse", refuse)
     g.add_edge(START, "classify")
@@ -259,20 +322,23 @@ def build_graph(deps: ChatDeps) -> Any:
 
 
 async def run_chat(
-    deps: ChatDeps, question: str, history: list[dict[str, str]], pending: dict[str, Any]
+    deps: ChatDeps,
+    question: str,
+    history: list[dict[str, str]],
+    pending: dict[str, Any],
+    on_stage: Stage | None = None,
 ) -> ChatOutcome:
     """question은 개인정보를 이미 지운 글이어야 한다(services.chat이 지운다)."""
-    graph = build_graph(deps)
+    graph = build_graph(deps, on_stage or _no_stage)
     s: ChatState = await graph.ainvoke(
         {"question": question, "history": history, "pending": pending}
     )
-    pending_out = (
-        {} if s.get("receipt") else s.get("pending", {})
-    )  # 계산을 마치면 이어받을 값은 비운다
+    receipts = s.get("receipts", [])
+    pending_out = {} if receipts else s.get("pending", {})  # 계산을 마치면 이어받을 값은 비운다
     return ChatOutcome(
         answer=s["answer"],
         kind=s.get("kind", "answer"),
-        receipt=s.get("receipt"),
+        receipts=receipts,
         evidence=s.get("evidence", []),
         pending=pending_out,
         notices=s.get("notices", []),

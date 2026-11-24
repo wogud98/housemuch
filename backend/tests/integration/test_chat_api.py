@@ -1,7 +1,9 @@
 """POST /chat: 되묻기 → 계산, 하루 질문 수 제한, 저장되는 대화에 개인정보 없음(Redis·LLM은 가짜)."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -13,9 +15,14 @@ from app.ai.chat_graph import Category, Classification, WriteRequest
 from app.core.config import Settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
+from app.domain.auth_tokens import new_session_token, token_hash
 from app.domain.housing import RegionLevel
 from app.main import create_app
 from app.models import Region
+from app.repositories import auth as auth_repo
+from app.schemas.chat import ChatRequest
+from app.services import auth as auth_svc
+from app.services import chat as chat_svc
 
 
 class FakeKV:
@@ -39,6 +46,15 @@ class FakeKV:
         self.data[key] = int(self.data.get(key, 0)) - 1
         return int(self.data[key])
 
+    async def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+    async def getdel(self, key: str) -> Any:
+        return self.data.pop(key, None)
+
+
+LIMIT = Settings().chat_daily_limit  # 하루 질문 수(설정값을 따른다)
+
 
 @pytest.fixture
 def kv() -> FakeKV:
@@ -57,6 +73,7 @@ async def client(
             c.region_name = "용산구"
         if "1억 5천" in q:
             c.savings, c.annual_income = 150_000_000, 70_000_000
+            c.first_home = False
         return c
 
     async def write(req: WriteRequest) -> str:
@@ -92,7 +109,17 @@ async def client(
 
     app.dependency_overrides[get_session] = s_override
     app.dependency_overrides[redis_dep] = kv_override
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    # 상담은 로그인·동의를 마친 사용자만: 계정과 세션을 만들어 쿠키를 붙인다
+    user = await auth_repo.find_or_create_user(session, "google", "sub-1", "테스터")
+    user_id = user.id  # 동의 처리가 커밋하면 객체 값이 만료되므로 먼저 받아 둔다
+    await auth_svc.give_consent(session, user)
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), user_id, datetime.now(UTC) + timedelta(days=1)
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", cookies={"hm_session": token}
+    ) as c:
         yield c
 
 
@@ -102,7 +129,7 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
     )
     assert r1.status_code == 200 and r1.headers["cache-control"] == "no-store"
     b1 = r1.json()
-    assert b1["kind"] == "ask" and b1["remaining"] == 4
+    assert b1["kind"] == "ask" and b1["remaining"] == LIMIT - 1 and b1["daily_limit"] == LIMIT
     stored = kv.data[f"chat:conv:{b1['conversation_id']}"]
     assert "5678" not in stored and "[전화번호]" in stored  # 개인정보는 지운 뒤 저장
     assert json.loads(stored)["pending"]["region_name"] == "용산구"
@@ -122,10 +149,12 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
 
 
 async def test_daily_limit_and_scope(client: AsyncClient) -> None:
-    for i in range(5):
+    for i in range(LIMIT):
         r = await client.post("/chat", json={"question": "주식 추천"})
         assert (
-            r.status_code == 200 and r.json()["kind"] == "refuse" and r.json()["remaining"] == 4 - i
+            r.status_code == 200
+            and r.json()["kind"] == "refuse"
+            and r.json()["remaining"] == LIMIT - 1 - i
         )
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 429
@@ -148,3 +177,67 @@ async def test_llm_outage_returns_503_and_refunds_quota(
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 503 and "차감되지 않았습니다" in r.json()["detail"]
     monkeypatch.undo()
+
+
+async def test_requires_login_and_consent(client: AsyncClient, session: AsyncSession) -> None:
+    client.cookies.set("hm_session", "nope")
+    anon = await client.post("/chat", json={"question": "주식 추천"})
+    assert anon.status_code == 401
+    user = await auth_repo.find_or_create_user(session, "kakao", "k-1", "동의전")
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), user.id, datetime.now(UTC) + timedelta(days=1)
+    )
+    client.cookies.set("hm_session", token)
+    pending = await client.post("/chat", json={"question": "주식 추천"})
+    assert pending.status_code == 403  # 첫 동의 전
+
+
+async def test_stream_sends_stages_then_result(client: AsyncClient) -> None:
+    r = await client.post("/chat/stream", json={"question": "용산, 모은 돈 1억 5천, 연봉 7천"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = [
+        (
+            b.split("\n")[0].removeprefix("event: "),
+            json.loads(b.split("\n")[1].removeprefix("data: ")),
+        )
+        for b in r.text.strip().split("\n\n")
+    ]
+    assert [e for e, _ in events] == ["stage", "stage", "stage", "stage", "result"]
+    assert [d["stage"] for e, d in events if e == "stage"] == [
+        "classify",
+        "calc",
+        "retrieve",
+        "write",
+    ]
+    result = events[-1][1]
+    assert result["calc"]["max_price"] == 250_000_000 and len(result["calcs"]) == 1
+
+
+async def test_stream_reports_quota_and_requires_login(client: AsyncClient) -> None:
+    for _ in range(LIMIT):
+        await client.post("/chat", json={"question": "주식 추천"})
+    r = await client.post("/chat/stream", json={"question": "주식 추천"})
+    assert "event: error" in r.text and '"status": 429' in r.text
+    client.cookies.set("hm_session", "nope")
+    assert (await client.post("/chat/stream", json={"question": "주식 추천"})).status_code == 401
+
+
+async def test_cancelled_question_is_not_counted(
+    client: AsyncClient, kv: FakeKV, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """답을 기다리다 연결이 끊겨(패널·탭 닫기) 작업이 취소되면 질문 수를 되돌린다."""
+    started = asyncio.Event()
+
+    async def slow(q: str, h: list[dict[str, str]]) -> Classification:
+        started.set()
+        await asyncio.sleep(30)
+        raise AssertionError("취소돼야 한다")
+
+    monkeypatch.setattr(llm_steps, "classify", slow)
+    task = asyncio.create_task(chat_svc.ask(session, kv, "user:x", ChatRequest(question="구리")))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sum(int(v) for k, v in kv.data.items() if k.startswith("chat:quota:user:x")) == 0

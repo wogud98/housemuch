@@ -1,7 +1,7 @@
 """상담 챗봇 서비스(T-007): 질문 수 제한 → 개인정보 지우기 → 대화 흐름 → 대화 상태 저장.
 
-- 질문 수: 로그인 전이라 IP 기준 하루 chat_daily_limit회(테스트용 5회), 한국 시간 자정에 초기화. Redis 카운터.
-- 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 30분. DB에는 저장하지 않는다.
+- 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(테스트용 10회), 한국 시간 자정에 초기화. Redis 카운터.
+- 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 1시간(사용자 결정 2026-11-24). DB에는 저장하지 않는다.
 - 대화 흐름(app.ai)에 실제 LLM 단계·계산 도구·근거 검색을 넣어 준다(계층: services → ai).
 """
 
@@ -15,19 +15,20 @@ from typing import Any, Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import llm_steps
-from app.ai.chat_graph import ChatDeps, Evidence, run_chat
+from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
 from app.core.config import get_settings
 from app.domain.attest import Receipt
 from app.domain.pii import scrub
 from app.repositories import knowledge as knowledge_repo
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
-from app.services.chat_tools import RegionNotResolvedError, attest_receipt, loan_calc
+from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9), name="KST")
-STATE_TTL_S = 30 * 60
+STATE_TTL_S = 60 * 60
 HISTORY_KEEP = 6
+ANSWER_TIMEOUT_S = 90  # 이보다 오래 걸리면 멈추고 질문 수를 되돌린다
 
 
 class KV(Protocol):
@@ -36,6 +37,8 @@ class KV(Protocol):
     async def incr(self, key: str) -> int: ...
     async def expire(self, key: str, seconds: int) -> Any: ...
     async def decr(self, key: str) -> int: ...
+    async def delete(self, key: str) -> Any: ...
+    async def getdel(self, key: str) -> Any: ...
 
 
 class QuotaExceededError(Exception):
@@ -63,24 +66,32 @@ async def refund_quota(kv: KV, client: str) -> None:
     await kv.decr(f"chat:quota:{client}:{_today().isoformat()}")
 
 
-async def ask(session: AsyncSession, kv: KV, client: str, req: ChatRequest) -> ChatResponse:
+async def ask(
+    session: AsyncSession, kv: KV, client: str, req: ChatRequest, on_stage: Stage | None = None
+) -> ChatResponse:
     remaining = await consume_quota(kv, client)
     try:
-        return await _ask(session, kv, req, remaining)
+        async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
+            return await _ask(session, kv, req, remaining, on_stage)
     except ProviderNotConfiguredError:
         await refund_quota(kv, client)
         raise
-    except (RegionNotResolvedError, QuotaExceededError):
+    except QuotaExceededError:
         raise
     except (
-        Exception
-    ) as e:  # LLM 제공자 오류(503·429 등): 사용자 탓이 아니니 질문 수를 되돌리고 잠시 뒤 다시
+        asyncio.CancelledError
+    ):  # 사용자가 패널·탭을 닫거나 화면 쪽 제한 시간에 걸려 연결이 끊김: 답을 못 줬으니 되돌림
+        await asyncio.shield(refund_quota(kv, client))
+        raise
+    except Exception as e:  # LLM 제공자 오류(503·429 등)·시간 초과: 사용자 탓이 아니니 질문 수를 되돌리고 잠시 뒤 다시
         await refund_quota(kv, client)
         logger.warning("상담 LLM 호출 실패: %s", type(e).__name__)
         raise ProviderUnavailableError from e
 
 
-async def _ask(session: AsyncSession, kv: KV, req: ChatRequest, remaining: int) -> ChatResponse:
+async def _ask(
+    session: AsyncSession, kv: KV, req: ChatRequest, remaining: int, on_stage: Stage | None
+) -> ChatResponse:
     conv_id = req.conversation_id or uuid.uuid4().hex
     key = f"chat:conv:{conv_id}"
     raw = await kv.get(key)
@@ -102,16 +113,14 @@ async def _ask(session: AsyncSession, kv: KV, req: ChatRequest, remaining: int) 
         retrieve=retrieve,
         write=llm_steps.write,
     )
-    try:
-        out = await run_chat(deps, question, state.get("history", []), state.get("pending", {}))
-        kind, answer, pending = out.kind, out.answer, out.pending
-    except RegionNotResolvedError as e:
-        kind, answer, pending, out = (
-            "ask",
-            f"'{e}' 지역을 찾지 못했습니다. 시·구·동 이름으로 다시 알려 주세요.",
-            {},
-            None,
-        )
+    out = await run_chat(
+        deps,
+        question,
+        state.get("history", []),
+        state.get("pending", {}),
+        on_stage=on_stage,
+    )
+    kind, answer, pending = out.kind, out.answer, out.pending
 
     history = [
         *state.get("history", []),
@@ -124,12 +133,12 @@ async def _ask(session: AsyncSession, kv: KV, req: ChatRequest, remaining: int) 
         ex=STATE_TTL_S,
     )
 
-    calc_out: dict[str, object] | None = None
-    if out is not None and out.receipt is not None:
-        calc_out = {**out.receipt.outputs, "region": out.receipt.inputs.get("region_full_name")}
+    calcs: list[dict[str, object]] = [
+        {**r.outputs, "region": r.inputs.get("region_full_name")} for r in out.receipts
+    ]
     seen: set[str] = set()
     sources = []
-    for ev in out.evidence if out is not None else []:
+    for ev in out.evidence:
         if ev.doc_path not in seen:
             seen.add(ev.doc_path)
             sources.append(ChatSource(title=ev.title, doc_path=ev.doc_path))
@@ -137,8 +146,10 @@ async def _ask(session: AsyncSession, kv: KV, req: ChatRequest, remaining: int) 
         conversation_id=conv_id,
         kind=kind if kind in ("answer", "ask", "refuse", "error") else "answer",
         answer=answer,
-        calc=calc_out,
+        calc=calcs[0] if calcs else None,
+        calcs=calcs,
         sources=sources,
-        notices=out.notices if out is not None else [],
+        notices=out.notices,
         remaining=remaining,
+        daily_limit=get_settings().chat_daily_limit,
     )

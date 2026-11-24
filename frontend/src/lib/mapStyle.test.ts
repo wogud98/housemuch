@@ -137,8 +137,8 @@ describe("선택 테두리 위치 (노선과 겹쳐도 두 색이 다 보이게)
   });
 
   it("노선 굵기 식은 기준값 그대로, 흰 테두리는 2px 더 굵다", () => {
-    expect(subwayWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 1.2, 12, 2.5, 16, 5]);
-    expect(subwayCasingWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.5, 16, 7]);
+    expect(subwayWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 0.6, 12, 1.25, 16, 2.5]);
+    expect(subwayCasingWidth()).toEqual(["interpolate", ["linear"], ["zoom"], 8, 2.6, 12, 3.25, 16, 4.5]);
   });
 });
 

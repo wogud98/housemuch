@@ -6,7 +6,8 @@ import InfoNote from "@/components/InfoNote";
 import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
-import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE } from "@/lib/budgetMap";
+import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
+import { loadBudgetInputs, saveBudgetInputs } from "@/lib/budgetInputs";
 import { formatKrwExact } from "@/lib/colors";
 import type { TermKey } from "@/lib/glossary";
 import { explainLoan, type LimitBar } from "@/lib/loanExplain";
@@ -53,14 +54,20 @@ export default function BudgetPanel({
   onAffordability?: (a: Affordability | null) => void; // 지도 색칠용: 구분별 최대 집값 + 면적
   mapCount?: { inside: number; total: number; level: string } | null; // 지도에서 예산 안 지역 수
 }) {
-  const [savings, setSavings] = useState("15000");
-  const [income, setIncome] = useState("7000");
-  const [other, setOther] = useState("0");
-  const [buyer, setBuyer] = useState<LoanBuyer>("no_home");
-  const [rateInput, setRateInput] = useState(""); // 비우면 서버 기본 금리
-  const [product, setProduct] = useState<LoanProduct>("variable");
-  const [years, setYears] = useState<30 | 40>(30);
-  const [areaM2, setAreaM2] = useState<59 | 84 | 114>(84);
+  // 처음 값: 로그인해 있는 동안 이 브라우저에 남긴 입력(없으면 기본값). 이 패널은 로그인 뒤에만 열린다
+  const [initial] = useState(loadBudgetInputs);
+  const [savings, setSavings] = useState(initial.savings);
+  const [income, setIncome] = useState(initial.income);
+  const [other, setOther] = useState(initial.other);
+  const [buyer, setBuyer] = useState<LoanBuyer>(initial.buyer);
+  const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
+  const [product, setProduct] = useState<LoanProduct>(initial.product);
+  const [years, setYears] = useState<30 | 40>(initial.years);
+  // 지도 히트맵에서 셀 거래의 최소 면적(0 = 전체). 원룸·소형 거래로 비율이 부풀려지는 것을 거를 때
+  const [minArea, setMinArea] = useState<0 | 59 | 84>(initial.minArea);
+  useEffect(() => {
+    saveBudgetInputs({ savings, income, other, buyer, rateInput, product, years, minArea });
+  }, [savings, income, other, buyer, rateInput, product, years, minArea]);
   // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
   const [collapsed, setCollapsed] = useState(false);
   const [result, setResult] = useState<LoanEstimate | null>(null);
@@ -98,7 +105,7 @@ export default function BudgetPanel({
       Promise.all(classes.map((c) => req(CLASS_SAMPLE_CODE[c])))
         .then((rs) => {
           const maxByClass = Object.fromEntries(classes.map((c, i) => [c, rs[i].max_price])) as Record<AreaClass, number>;
-          onAffordabilityRef.current?.({ maxByClass, areaM2 });
+          onAffordabilityRef.current?.({ maxByClass, minAreaM2: minArea || null });
         })
         .catch(() => {
           if (!controller.signal.aborted) onAffordabilityRef.current?.(null);
@@ -117,7 +124,7 @@ export default function BudgetPanel({
       controller.abort();
       window.clearTimeout(t);
     };
-  }, [regionCode, savings, income, other, buyer, rateInput, product, years, areaM2]);
+  }, [regionCode, savings, income, other, buyer, rateInput, product, years, minArea]);
 
   const provisional = result?.notes.filter((n) => n.includes("예고")) ?? [];
   const stressSources = result?.sources.filter((s) => s.title.includes("스트레스")) ?? [];
@@ -153,7 +160,10 @@ export default function BudgetPanel({
       <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
         <div>
           <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
-          <p className="mt-0.5 text-[13px] text-[#6e6e73]">입력한 소득·자산은 저장하지 않습니다</p>
+          <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
+            <span>입력값은 서버에 저장하지 않습니다.</span>
+            <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
+          </p>
         </div>
         <button
           type="button"
@@ -221,16 +231,16 @@ export default function BudgetPanel({
             />
           </div>
           <div className="flex items-center justify-between gap-2 px-4 py-2 text-[15px]">
-            <span>원하는 면적</span>
+            <span>지도 면적</span>
             <Segment
               options={[
-                { key: 59, label: "59㎡" },
-                { key: 84, label: "84㎡" },
-                { key: 114, label: "114㎡" },
+                { key: 0, label: "전체" },
+                { key: 59, label: "59㎡+" },
+                { key: 84, label: "84㎡+" },
               ]}
-              value={areaM2}
-              onChange={setAreaM2}
-              label="원하는 면적"
+              value={minArea}
+              onChange={setMinArea}
+              label="지도에 셀 거래의 최소 면적"
             />
           </div>
         </div>
@@ -307,19 +317,31 @@ export default function BudgetPanel({
             </>
           )}
         </div>
-        {mapCount && (
-          <p className="flex items-center gap-2 px-1 text-[13px] text-[#1d1d1f]">
-            <span aria-hidden="true" className="inline-block size-3 rounded-sm bg-[#30a46c]" />
-            지도: 예산 안 {mapCount.level} <b className="tabular-nums">{mapCount.inside.toLocaleString("ko-KR")}</b>곳 /{" "}
-            {mapCount.total.toLocaleString("ko-KR")}곳
-            <span aria-hidden="true" className="ml-1 inline-block size-3 rounded-sm bg-[#c7c7cc]" />
-            <span className="text-[#6e6e73]">넘음</span>
-          </p>
-        )}
-        <p className="px-1 text-[12px] text-[#6e6e73]">
-          지도 색: 동네 시세(평당·㎡당 중위가 × {areaM2}㎡)가 그 지역 규정으로 계산한 최대 집값 안이면 초록. 지도에서
-          동네를 누르면 그 지역 규정으로 다시 계산합니다.
-        </p>
+        <div className="flex flex-col gap-1.5 px-1 text-[12px] text-[#3a3a3c]">
+          <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="flex items-center gap-1">
+              <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: OVER_BUDGET_COLOR }} />
+              없음
+            </span>
+            {SHARE_STEPS.map((st) => (
+              <span key={st.label} className="flex items-center gap-1">
+                <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: st.color }} />
+                {st.label}
+              </span>
+            ))}
+          </span>
+          {mapCount && (
+            <span className="text-[13px] text-[#1d1d1f]">
+              예산 안 거래가 있는 {mapCount.level} <b className="tabular-nums">{mapCount.inside.toLocaleString("ko-KR")}</b>곳 /{" "}
+              {mapCount.total.toLocaleString("ko-KR")}곳
+            </span>
+          )}
+          <span className="text-[#6e6e73]">
+            규제지역·수도권·지방마다 그 규정으로 계산한 최대 집값과 비교합니다. 거래가 5건 미만인 곳은 칠하지 않습니다. 지도에서
+            동네를 누르면 그 지역 규정으로 다시 계산합니다.
+          </span>
+        </div>
       </form>
       </section>
     </div>

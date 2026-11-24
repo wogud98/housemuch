@@ -25,3 +25,22 @@ class MapStatsResponse(BaseModel):
     breaks: list[int] = Field(description="색 단계 경계값(오름차순). 비어 있으면 한 가지 색")
     items: list[RegionValue]
     source: str = "국토교통부 실거래가 공개시스템(공공데이터포털)"
+
+
+class AffordableValue(BaseModel):
+    code: str = Field(description="법정동 코드 10자리(요청한 단계)")
+    n: int = Field(description="최근 12개월 유효 거래 수")
+    inside: int = Field(description="그중 최대 집값 이하로 거래된 수")
+    share: float | None = Field(description="inside / n. 거래가 적으면(MIN_TRADES 미만) null")
+
+
+class AffordableResponse(BaseModel):
+    """GET /stats/affordable: "살 수 있는 곳" 히트맵. 지역마다 최근 거래 중 내 예산 안 거래 비율."""
+
+    base_ym: str
+    level: RegionLevel
+    housing_type: HousingType
+    period_months: int = 12
+    min_trades: int = Field(description="비율을 보여 주는 최소 거래 수")
+    items: list[AffordableValue]
+    source: str = "국토교통부 실거래가 공개시스템(공공데이터포털)"

@@ -1,5 +1,4 @@
 import type { MapStats } from "@/lib/api";
-import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import {
   type ColorScope,
@@ -8,7 +7,7 @@ import {
   perPyeong,
 } from "@/lib/colors";
 import { LEVEL_LABEL } from "@/lib/levels";
-import { REDEV_STAGES } from "@/lib/mapStyle";
+import { REDEV_STAGES, REDEV_UNKNOWN } from "@/lib/mapStyle";
 
 /** 단계 경계값을 사람이 읽는 단위로: ㎡당 가격은 평당(만 원), 단독·다가구는 거래가(억·만). */
 function label(value: number, metric: MapStats["metric"]): string {
@@ -21,28 +20,20 @@ function ymLabel(ym: string): string {
   return `${ym.slice(0, 4)}년 ${Number(ym.slice(4))}월`;
 }
 
-const SCOPES: { value: ColorScope; label: string }[] = [
-  { value: "view", label: "보이는 지역" },
-  { value: "nation", label: "전국" },
-];
-
 /**
- * 범례. scale = 지도가 지금 실제로 쓰는 경계값과 기준(보이는 지역/전국).
+ * 범례. scale = 지도가 지금 실제로 쓰는 경계값. 색 기준은 늘 "보이는 지역"(전국 토글은 확대 단계마다 비교 대상이 바뀌어
+ * 의미가 약해 없앴다, 사용자 결정 2026-11-24). 보이는 지역이 너무 적으면 전국 기준으로 대신 칠하고 그 사실을 적는다.
  * 보이는 지역 기준이면 화면을 옮길 때마다 같은 색이 뜻하는 가격이 바뀌므로 그 사실을 함께 적는다.
  */
 export default function Legend({
   stats,
   scale,
-  requested,
-  onScopeChange,
   ramp,
   regulated = false,
   redevelopment = false,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
-  requested: ColorScope;
-  onScopeChange: (s: ColorScope) => void;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
   redevelopment?: boolean; // 재개발·재건축 구역을 그리고 있으면 단계별 색
@@ -50,7 +41,7 @@ export default function Legend({
   if (!stats) return null;
   const { metric } = stats;
   const breaks = scale?.breaks ?? stats.breaks;
-  const fellBack = requested === "view" && scale?.scope === "nation";
+  const fellBack = scale?.scope === "nation";
   const unit = metric === "median_per_m2" ? "평당 중위가" : "거래가 중위값";
 
   return (
@@ -62,22 +53,6 @@ export default function Legend({
         <p className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
         </p>
-        <div role="radiogroup" aria-label="색 기준" className="hm-seg hm-seg-slide">
-          <SegIndicator watch={requested} />
-          {SCOPES.map((s) => (
-            <button
-              key={s.value}
-              type="button"
-              role="radio"
-              aria-checked={requested === s.value}
-              onClick={() => onScopeChange(s.value)}
-              data-label={s.label}
-              className="hm-seg-item px-2.5 py-1 text-[12px]"
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
       </div>
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"
@@ -112,6 +87,10 @@ export default function Legend({
               {s.label}
             </span>
           ))}
+          <span className="flex items-center gap-1">
+            <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: REDEV_UNKNOWN.color }} />
+            {REDEV_UNKNOWN.label}
+          </span>
         </p>
       )}
       {regulated && (
@@ -121,11 +100,7 @@ export default function Legend({
         </p>
       )}
       <p className="mt-1 text-[12px] text-[#6e6e73]">
-        {fellBack
-          ? "보이는 지역이 적어 전국 기준으로 칠했습니다"
-          : requested === "view"
-            ? "지금 보이는 지역끼리 비교한 색입니다"
-            : "전국 지역끼리 비교한 색입니다"}
+        {fellBack ? "보이는 지역이 적어 전국 기준으로 칠했습니다" : "지금 보이는 지역끼리 비교한 색입니다"}
       </p>
       <p className="mt-0.5 text-[11px] text-[#6e6e73]">
         {ymLabel(stats.base_ym)} 기준 · 국토교통부 실거래가

@@ -4,7 +4,20 @@ import { useEffect, useState } from "react";
 
 import SlidePresence from "@/components/SlidePresence";
 
-const KEY = "hm.gestureHintSeen";
+export const GESTURE_HINT_KEY = "hm.gestureHintSeen";
+const KEY = GESTURE_HINT_KEY;
+/** 사용법 카드를 닫으면 알린다(재리 첫 인사가 카드와 겹치지 않게 그 뒤에 뜬다) */
+export const GESTURE_HINT_CLOSED = "hm:gesture-hint-closed";
+
+/** 이 기기에서 사용법 카드가 뜰 차례인가(마우스가 있고 아직 안 봄) */
+export function gestureHintPending(): boolean {
+  if (!window.matchMedia("(pointer: fine)").matches) return false;
+  try {
+    return !window.localStorage.getItem(KEY);
+  } catch {
+    return true;
+  }
+}
 
 /**
  * 처음 온 사람에게 한 번만 보여 주는 마우스 사용법(오른쪽 여러 번 클릭은 알아채기 어렵다).
@@ -34,6 +47,7 @@ export default function GestureHint() {
     } catch {
       // 무시
     }
+    window.dispatchEvent(new Event(GESTURE_HINT_CLOSED));
   };
 
   return (

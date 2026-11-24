@@ -30,7 +30,7 @@ class LoanCalcArgs(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """POST /chat. 소득·자산은 저장하지 않는다(대화 상태는 개인정보를 지운 글로 Redis에 30분만)."""
+    """POST /chat. 소득·자산은 저장하지 않는다(대화 상태는 개인정보를 지운 글로 Redis에 1시간만)."""
 
     conversation_id: str | None = Field(
         None, pattern=r"^[0-9a-f]{32}$", description="이어지는 대화면 앞 응답의 값"
@@ -48,8 +48,14 @@ class ChatResponse(BaseModel):
     kind: Literal["answer", "ask", "refuse", "error"]
     answer: str
     calc: dict[str, object] | None = Field(
-        None, description="대출 계산 결과(확인을 통과한 영수증의 결과)"
+        None, description="대출 계산 결과(확인을 통과한 영수증의 결과). 여러 지역이면 첫 지역"
+    )
+    calcs: list[dict[str, object]] = Field(
+        default_factory=list, description="지역마다의 계산 결과(여러 지역을 말했을 때 최대 3곳)"
     )
     sources: list[ChatSource] = Field(default_factory=list)
     notices: list[str] = Field(default_factory=list)
     remaining: int = Field(description="오늘 남은 질문 수")
+    daily_limit: int = Field(
+        description="하루 질문 수(설정 chat_daily_limit, 화면의 'N / 한도' 표시용)"
+    )

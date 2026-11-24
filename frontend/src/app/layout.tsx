@@ -6,13 +6,22 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "하우스머치",
+  title: "HOWs MUCH · 하우스머치",
   description: "우리 동네 집값을 지도에서 한눈에",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className="h-full antialiased">
+    // suppressHydrationWarning: 아래 스크립트가 그리기 전에 <html>에 표시를 붙인다(이 탭에서 로딩 화면을 이미 봤으면 다시 안 띄움)
+    <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script
+          // 스크립트 번들보다 먼저 실행돼야 큰 로딩 화면이 번쩍이지 않는다. 내용은 고정된 글(사용자 입력 없음)
+          dangerouslySetInnerHTML={{
+            __html: `try{if(sessionStorage.getItem("hm.seenSplash")==="1")document.documentElement.dataset.hmSeen="1"}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-full">{children}</body>
     </html>
   );
