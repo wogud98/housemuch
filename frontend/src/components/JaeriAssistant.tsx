@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
-import { assistantPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
+import { assistantPose, type JaeriPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
 
 // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
 // 지도 사용법 카드가 뜨는 기기는 카드를 닫은 뒤에 띄운다(같은 아래 가운데라 겹침)
@@ -15,6 +15,13 @@ const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값
 const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
 // 잠든 재리는 눕혀 그려 키가 62px라, 말풍선을 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다
 const SLEEP_BUBBLE_BOTTOM = "bottom-[72px]";
+// 오른쪽 클릭 놀이(사용자 요청 2026-11-24): 잠깐 다른 그림과 소품, 한마디를 보여 주고 원래대로
+type Treat = "churu" | "play";
+const TREAT_MS = 2800;
+const TREATS: Record<Treat, { label: string; pose: JaeriPose; say: string }> = {
+  churu: { label: "츄르 주기", pose: "sit", say: "냠냠… 츄르 최고다냥!" },
+  play: { label: "놀아 주기", pose: "wave", say: "냥냥! 잡았다냥!" },
+};
 const EXAMPLE = "경기도 구리시, 생애최초, 모은 돈 1억 5천, 연봉 8천이면?";
 
 function readFlag(storage: () => Storage, key: string): boolean {
@@ -43,6 +50,26 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
+  const [menu, setMenu] = useState(false); // 오른쪽 클릭 메뉴
+  const [treat, setTreat] = useState<{ kind: Treat; at: number } | null>(null);
+  useEffect(() => {
+    if (!treat) return;
+    const t = window.setTimeout(() => setTreat(null), TREAT_MS);
+    return () => window.clearTimeout(t);
+  }, [treat]);
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
+      setMenu(false);
+    };
+    window.addEventListener("pointerdown", off);
+    window.addEventListener("keydown", off);
+    return () => {
+      window.removeEventListener("pointerdown", off);
+      window.removeEventListener("keydown", off);
+    };
+  }, [menu]);
   // 로그인 전에 재리를 누르면 큰 말풍선 대신 잠깐 뜨는 작은 말풍선(첫 인사만 큰 말풍선)
   const [nudge, setNudge] = useState(0);
   useEffect(() => {
@@ -84,7 +111,8 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
     return () => window.clearInterval(t);
   }, []);
 
-  const pose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
+  const restPose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
+  const pose: JaeriPose = treat ? TREATS[treat.kind].pose : restPose;
   // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다. 로그인 전에는 늘 자고 있으니 잠꼬대 말풍선은 그대로 둔다
   const asleep = pose === "sleep" && loggedIn;
   useEffect(() => {
@@ -115,6 +143,14 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
   const wake = () => {
     markChatActivity();
     setNow(Date.now());
+  };
+  const give = (kind: Treat) => {
+    setMenu(false);
+    setOpen(false);
+    setNudge(0);
+    if (loggedIn) markChatActivity(); // 로그인 전에는 잠깐 깨서 먹고/놀고 다시 잔다
+    setNow(() => Date.now());
+    setTreat((t) => ({ kind, at: (t?.at ?? 0) + 1 }));
   };
   const close = () => {
     setOpen(false);
@@ -207,7 +243,30 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           </button>
         </section>
       )}
-      {nudge > 0 && !open && (
+      {menu && (
+        <div
+          role="menu"
+          aria-label="재리와 놀기"
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`hm-sheet-enter hm-retro-bubble absolute -left-4 flex flex-col gap-1 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
+        >
+          {(Object.keys(TREATS) as Treat[]).map((k) => (
+            <button key={k} type="button" role="menuitem" onClick={() => give(k)} className="hm-retro-btn justify-start whitespace-nowrap">
+              {TREATS[k].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {treat && !open && !menu && (
+        <p
+          key={treat.at}
+          role="status"
+          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
+        >
+          {TREATS[treat.kind].say}
+        </p>
+      )}
+      {nudge > 0 && !open && !treat && (
         <p
           key={nudge}
           role="status"
@@ -224,6 +283,12 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           else if (!loggedIn) setNudge(Date.now());
           else setOpen(true);
         }}
+        onContextMenu={(e) => {
+          e.preventDefault(); // 브라우저 메뉴 대신 재리 놀이 메뉴
+          setOpen(false);
+          setNudge(0);
+          setMenu((m) => !m);
+        }}
         aria-expanded={open}
         aria-label={pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
@@ -235,8 +300,10 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           src={poseSrc(pose)}
           alt={POSE_ALT[pose]}
           draggable={false}
-          className={`hm-jaeri pointer-events-none object-contain ${pose === "sleep" ? "h-[62px] w-[150px]" : "h-[110px] w-[96px]"} drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1`}
+          className={`hm-jaeri pointer-events-none object-contain ${pose === "sleep" ? "h-[62px] w-[150px]" : "h-[110px] w-[96px]"} drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
         />
+        {treat?.kind === "churu" && <ChuruStick />}
+        {treat?.kind === "play" && <FeatherToy />}
         {pose === "sleep" && (
           <span aria-hidden="true" className="hm-zzz absolute -top-3 right-3 text-[13px] font-extrabold text-[#8e8e93]">
             Z<span className="text-[10px]">z</span>
@@ -247,3 +314,43 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
   );
 }
 
+
+/** 츄르(짜 먹는 간식) 픽셀 소품: 재리 입가 오른쪽 */
+function ChuruStick() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="34"
+      height="16"
+      viewBox="0 0 17 8"
+      shapeRendering="crispEdges"
+      className="hm-treat pointer-events-none absolute right-[-22px] top-[44px] origin-left"
+    >
+      <path d="M0 3h2v2H0z" fill="#ffb347" />
+      <path d="M2 1h13v6H2z" fill="#1d1d1f" />
+      <path d="M3 2h11v4H3z" fill="#fff8e1" />
+      <path d="M5 3h5v2H5z" fill="#ff7a2f" />
+      <path d="M15 2h2v4h-2z" fill="#c2ff2e" />
+    </svg>
+  );
+}
+
+/** 낚싯대 깃털 장난감 픽셀 소품: 재리 오른쪽 위에서 흔들림 */
+function FeatherToy() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="44"
+      height="56"
+      viewBox="0 0 11 14"
+      shapeRendering="crispEdges"
+      className="hm-toy pointer-events-none absolute right-[-34px] top-[-6px]"
+    >
+      <path d="M10 0h1v1h-1zM9 1h1v1H9zM8 2h1v1H8z" fill="#8e5a2b" />
+      <path d="M7 3h1v5H7z" fill="#6e6e73" />
+      <path d="M5 8h4v1H5zM4 9h6v2H4zM5 11h4v1H5zM6 12h2v2H6z" fill="#1d1d1f" />
+      <path d="M5 9h4v2H5zM6 11h2v1H6z" fill="#c2ff2e" />
+      <path d="M6 12h1v1H6z" fill="#ff7a2f" />
+    </svg>
+  );
+}

@@ -319,9 +319,44 @@ body {
     transform: translateY(-3px);
   }
 }
+/* 오른쪽 클릭 놀이: 츄르는 입가에서 살짝 끄덕, 장난감은 낚싯대 끝이 흔들림, 재리는 통통 뜀 */
+.hm-treat {
+  animation: hm-treat 0.5s ease-in-out infinite alternate;
+}
+@keyframes hm-treat {
+  from {
+    transform: rotate(-8deg) translateY(0);
+  }
+  to {
+    transform: rotate(4deg) translateY(2px);
+  }
+}
+.hm-toy {
+  transform-origin: 100% 0;
+  animation: hm-toy 0.7s ease-in-out infinite alternate;
+}
+@keyframes hm-toy {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+.hm-hop {
+  animation: hm-hop 0.42s ease-in-out infinite alternate;
+}
+@keyframes hm-hop {
+  to {
+    transform: translateY(-6px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hm-jaeri,
-  .hm-zzz {
+  .hm-zzz,
+  .hm-treat,
+  .hm-toy,
+  .hm-hop {
     animation: none;
   }
 }
