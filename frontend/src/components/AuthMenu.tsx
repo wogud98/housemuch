@@ -102,7 +102,10 @@ export default function AuthMenu() {
           triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-4 text-[14px] font-medium text-[#1d1d1f]"
         >
           <span className="block text-[13px] font-semibold">로그인</span>
-          <span className="mt-0.5 block text-[12px] text-[#6e6e73]">지도·시세·계산은 로그인 없이 쓸 수 있습니다. 상담은 로그인한 뒤 이용할 수 있습니다.</span>
+          <span className="mt-0.5 flex flex-col text-[12px] text-[#6e6e73]">
+            <span>지도·시세·계산은 로그인 없이 됩니다.</span>
+            <span>상담은 로그인 후 이용할 수 있습니다.</span>
+          </span>
           <a href={loginUrl("google")} className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
             Google로 계속하기
           </a>
@@ -133,9 +136,13 @@ function ConsentCard({ me, onDone }: { me: Me; onDone: () => void }) {
   const [policy, setPolicy] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
-    <section aria-label="가입 동의" className="hm-sheet w-[22rem] p-5 text-[14px] text-[#1d1d1f]">
+    <section aria-label="가입 동의" className="hm-sheet w-[min(24rem,calc(100vw-2rem))] p-5 text-[14px] text-[#1d1d1f]">
       <h2 className="text-[18px] font-bold">{me.nickname}님, 반갑습니다</h2>
-      <p className="mt-1 text-[13px] text-[#6e6e73]">처음 로그인하셨습니다. 아래 두 가지에 동의해야 로그인 기능을 쓸 수 있습니다.</p>
+      {/* 문장마다 한 줄(문장 중간에서 줄이 바뀌지 않게) */}
+      <p className="mt-1 flex flex-col text-[13px] text-[#6e6e73]">
+        <span>처음 로그인하셨네요.</span>
+        <span>아래 두 가지에 동의하면 바로 시작합니다.</span>
+      </p>
       <label className="mt-3 flex items-center gap-2">
         <input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} className="size-4 accent-[#0071e3]" />
         만 14세 이상입니다
@@ -162,7 +169,10 @@ function ConsentCard({ me, onDone }: { me: Me; onDone: () => void }) {
       >
         동의하고 시작하기
       </button>
-      <p className="mt-2 text-[11px] text-[#6e6e73]">동의하지 않으려면 계정 메뉴에서 탈퇴할 수 있습니다. 이메일은 받지 않습니다.</p>
+      <p className="mt-2.5 flex flex-col gap-0.5 text-[12px] text-[#6e6e73]">
+        <span>이메일은 받지 않습니다.</span>
+        <span>동의하지 않으면 계정 메뉴에서 탈퇴할 수 있습니다.</span>
+      </p>
     </section>
   );
 }

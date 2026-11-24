@@ -134,10 +134,13 @@ export default function ChatPanel({
         {me !== null && !ready && (
           <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
             <p className="font-semibold">{me.logged_in ? "첫 로그인 동의를 마쳐 주세요" : "상담은 로그인한 뒤 이용할 수 있습니다"}</p>
-            <p className="text-[13px] text-[#6e6e73]">
-              {me.logged_in
-                ? "화면 아래 동의 카드에서 만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."
-                : "지도·시세·대출 계산은 로그인 없이 쓸 수 있습니다. 상담은 계정당 하루 질문 수가 정해져 있습니다."}
+            <p className="flex flex-col text-[13px] text-[#6e6e73]">
+              {(me.logged_in
+                ? ["화면 아래 동의 카드를 확인해 주세요.", "만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."]
+                : ["지도·시세·대출 계산은 로그인 없이 됩니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
+              ).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </p>
             {!me.logged_in && (
               <>
