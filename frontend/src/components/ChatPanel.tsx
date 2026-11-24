@@ -26,6 +26,9 @@ const BINDING: Record<string, string> = { ltv: "LTV 한도", cap: "대출 총액
  * 부동산 상담 패널(T-007, 시안 Chat). 반투명 패널을 오른쪽(기본)이나 왼쪽에 붙이고, 접을 수 있다.
  * 숫자는 서버 계산 결과만 보여 준다. 소득·자산은 저장하지 않으며 대화는 30분 뒤 지워진다.
  */
+// 하루 질문 수: 서버 설정 chat_daily_limit과 같게 둔다(backend/app/core/config.py)
+const DAILY_LIMIT = 10;
+
 export default function ChatPanel({
   side,
   onDock,
@@ -124,7 +127,7 @@ export default function ChatPanel({
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / 5
+            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {DAILY_LIMIT}
           </p>
         </div>
         <div className="flex gap-1">

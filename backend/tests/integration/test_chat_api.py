@@ -44,6 +44,9 @@ class FakeKV:
         return int(self.data[key])
 
 
+LIMIT = Settings().chat_daily_limit  # 하루 질문 수(설정값을 따른다)
+
+
 @pytest.fixture
 def kv() -> FakeKV:
     return FakeKV()
@@ -117,7 +120,7 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
     )
     assert r1.status_code == 200 and r1.headers["cache-control"] == "no-store"
     b1 = r1.json()
-    assert b1["kind"] == "ask" and b1["remaining"] == 4
+    assert b1["kind"] == "ask" and b1["remaining"] == LIMIT - 1
     stored = kv.data[f"chat:conv:{b1['conversation_id']}"]
     assert "5678" not in stored and "[전화번호]" in stored  # 개인정보는 지운 뒤 저장
     assert json.loads(stored)["pending"]["region_name"] == "용산구"
@@ -137,10 +140,12 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
 
 
 async def test_daily_limit_and_scope(client: AsyncClient) -> None:
-    for i in range(5):
+    for i in range(LIMIT):
         r = await client.post("/chat", json={"question": "주식 추천"})
         assert (
-            r.status_code == 200 and r.json()["kind"] == "refuse" and r.json()["remaining"] == 4 - i
+            r.status_code == 200
+            and r.json()["kind"] == "refuse"
+            and r.json()["remaining"] == LIMIT - 1 - i
         )
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 429
@@ -201,7 +206,7 @@ async def test_stream_sends_stages_then_result(client: AsyncClient) -> None:
 
 
 async def test_stream_reports_quota_and_requires_login(client: AsyncClient) -> None:
-    for _ in range(5):
+    for _ in range(LIMIT):
         await client.post("/chat", json={"question": "주식 추천"})
     r = await client.post("/chat/stream", json={"question": "주식 추천"})
     assert "event: error" in r.text and '"status": 429' in r.text
