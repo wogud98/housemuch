@@ -6,7 +6,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "하우스머치",
+  title: "HOWs MUCH · 하우스머치",
   description: "우리 동네 집값을 지도에서 한눈에",
 };
 

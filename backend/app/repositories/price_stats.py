@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 from datetime import date
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, false, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.housing import HousingType, RegionLevel, code_range
+from app.domain.housing import HousingType, RegionLevel, code_range, prefix_length
 from app.domain.price_stats import PERIOD_STEPS_MONTHS, RegionStat, TradeForStats, parse_base_ym
 from app.models import PriceStat, Trade
 
@@ -165,3 +166,52 @@ async def list_region_stats(
         )  # fmt: skip
         for r in rows
     ]
+
+
+async def count_affordable(
+    session: AsyncSession,
+    *,
+    level: RegionLevel,
+    housing_type: HousingType,
+    base_ym: str,
+    regulated_prefixes: Sequence[str],
+    capital_prefixes: Sequence[str],
+    max_price: dict[str, int],
+    min_area_m2: int | None = None,
+) -> list[tuple[str, int, int]]:
+    """지역마다 (코드, 최근 12개월 유효 거래 수, 그중 최대 집값 이하 거래 수).
+
+    최대 집값은 거래가 난 동네의 구분(규제지역·수도권·지방, loan_calc.classify_area와 같은 판정)으로 고른다.
+    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2가 있으면 그 면적 이상 거래만 센다
+    (전용면적이 없는 단독·다가구는 연면적으로).
+    """
+
+    def starts(prefixes: Sequence[str]) -> Any:
+        return or_(false(), *[Trade.region_code.startswith(p) for p in prefixes])
+
+    limit = case(
+        (starts(regulated_prefixes), max_price["regulated"]),
+        (starts(capital_prefixes), max_price["capital"]),
+        else_=max_price["local"],
+    )
+    code = func.rpad(func.left(Trade.region_code, prefix_length(level)), 10, "0").label("code")
+    stmt = (
+        select(
+            code,
+            func.count(),
+            func.count().filter(Trade.price_krw <= limit),
+        )
+        .where(
+            Trade.housing_type == housing_type,
+            Trade.canceled.is_(False),
+            Trade.deal_date >= window_start(base_ym),
+            Trade.deal_date < window_end_exclusive(base_ym),
+            *(
+                [func.coalesce(Trade.area_m2, Trade.total_floor_area_m2) >= min_area_m2]
+                if min_area_m2
+                else []
+            ),
+        )
+        .group_by(code)
+    )
+    return [(str(c), int(n), int(i)) for c, n, i in (await session.execute(stmt)).all()]

@@ -3,6 +3,7 @@
 상태를 바꾸는 요청(동의·로그아웃·탈퇴)은 X-Requested-With: housemuch 헤더가 있어야 한다(CSRF 방지).
 """
 
+import logging
 from typing import Annotated, Literal
 
 import httpx
@@ -18,6 +19,7 @@ from app.services import auth as svc
 from app.services.chat import KV
 
 router = APIRouter(tags=["auth"])
+logger = logging.getLogger(__name__)
 Provider = Literal["google", "kakao"]
 
 
@@ -65,7 +67,8 @@ async def callback(
     try:
         async with httpx.AsyncClient() as http:
             result = await svc.finish_login(session, kv, http, provider, code, state)
-    except svc.AuthError:
+    except svc.AuthError as e:
+        logger.warning("로그인 실패(%s): %s", provider, e)  # 제공자 오류 코드만(시크릿·코드 없음)
         return RedirectResponse(_front("login=failed"), status_code=302)
     res = RedirectResponse(
         _front("login=consent" if result.needs_consent else "login=ok"), status_code=302

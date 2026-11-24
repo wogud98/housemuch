@@ -63,6 +63,18 @@ def authorize_url(
     return f"{cfg.authorize_url}?{urlencode(params)}"
 
 
+def _error_code(res: httpx.Response) -> str:
+    """제공자 오류 응답에서 코드만 꺼낸다(예: invalid_grant, KOE320). 토큰·시크릿은 응답에 없다."""
+    try:
+        body = res.json()
+    except ValueError:
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    parts = [str(body.get(k)) for k in ("error", "error_code", "code") if body.get(k)]
+    return " ".join(parts)[:80]
+
+
 async def exchange_code(
     http: httpx.AsyncClient,
     cfg: ProviderConfig,
@@ -83,12 +95,14 @@ async def exchange_code(
     }
     try:
         res = await http.post(cfg.token_url, data=data, timeout=10)
-        res.raise_for_status()
+    except httpx.HTTPError as e:
+        raise OAuthError(f"{cfg.name}: 토큰 교환 연결 실패({type(e).__name__})") from None
+    if res.is_error:  # 요청 본문(시크릿)은 남기지 않고, 제공자의 오류 코드만 남긴다
+        raise OAuthError(f"{cfg.name}: 토큰 교환 실패 HTTP {res.status_code} {_error_code(res)}")
+    try:
         token = res.json().get("access_token")
-    except (httpx.HTTPError, ValueError):
-        raise OAuthError(
-            f"{cfg.name}: 토큰 교환 실패"
-        ) from None  # 요청 본문(시크릿)이 예외에 남지 않게
+    except ValueError:
+        raise OAuthError(f"{cfg.name}: 토큰 응답 형식 오류") from None
     if not token:
         raise OAuthError(f"{cfg.name}: 토큰 없음")
     return str(token)
@@ -99,10 +113,14 @@ async def fetch_profile(http: httpx.AsyncClient, cfg: ProviderConfig, access_tok
         res = await http.get(
             cfg.profile_url, headers={"Authorization": f"Bearer {access_token}"}, timeout=10
         )
-        res.raise_for_status()
+    except httpx.HTTPError as e:
+        raise OAuthError(f"{cfg.name}: 프로필 연결 실패({type(e).__name__})") from None
+    if res.is_error:
+        raise OAuthError(f"{cfg.name}: 프로필 조회 실패 HTTP {res.status_code} {_error_code(res)}")
+    try:
         data = res.json()
-    except (httpx.HTTPError, ValueError):
-        raise OAuthError(f"{cfg.name}: 프로필 조회 실패") from None
+    except ValueError:
+        raise OAuthError(f"{cfg.name}: 프로필 응답 형식 오류") from None
     if cfg.name == "google":
         uid, nick = data.get("sub"), data.get("name") or data.get("given_name")
     else:

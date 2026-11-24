@@ -45,6 +45,11 @@ def validate_region_code(code: str) -> str:
     return code
 
 
+def prefix_length(level: RegionLevel) -> int:
+    """이 단계의 지역 코드에서 의미 있는 앞자리 수(시·도 2, 시·군·구 5, 읍·면·동 8)."""
+    return _PREFIX_LENGTH[level]
+
+
 def region_code_at(code: str, level: RegionLevel) -> str:
     """법정동 코드를 원하는 단계의 지역 코드로 바꾼다.
 

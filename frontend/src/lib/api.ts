@@ -449,3 +449,34 @@ export function parseSseEvent(block: string): { event: string; data: unknown } |
     return null;
   }
 }
+
+/** 살 수 있는 곳 히트맵(GET /stats/affordable): 지역마다 최근 12개월 거래 중 최대 집값 이하 비율 */
+export interface AffordableStats {
+  base_ym: string;
+  level: RegionLevel;
+  housing_type: HousingType;
+  period_months: number;
+  min_trades: number;
+  items: { code: string; n: number; inside: number; share: number | null }[];
+}
+
+export function affordableUrl(
+  p: { level: RegionLevel; type: HousingType; maxByClass: Record<"regulated" | "capital" | "local", number>; minAreaM2: number | null },
+  base = getApiBaseUrl(),
+): string {
+  const q = new URLSearchParams({
+    level: p.level,
+    type: p.type,
+    max_regulated: String(Math.floor(p.maxByClass.regulated)),
+    max_capital: String(Math.floor(p.maxByClass.capital)),
+    max_local: String(Math.floor(p.maxByClass.local)),
+  });
+  if (p.minAreaM2) q.set("min_area_m2", String(p.minAreaM2));
+  return `${base}/stats/affordable?${q.toString()}`;
+}
+
+export async function fetchAffordable(url: string, init?: RequestInit): Promise<AffordableStats> {
+  const res = await fetch(url, init);
+  if (!res.ok) throw new ApiError(res.status, `살 수 있는 곳을 계산하지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as AffordableStats;
+}

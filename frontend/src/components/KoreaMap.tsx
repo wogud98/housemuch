@@ -30,6 +30,9 @@ import {
   fetchFacilityMarkers,
   fetchRegionOutline,
   fetchMapStats,
+  affordableUrl,
+  type AffordableStats,
+  fetchAffordable,
   type FacilityKind,
   type OutlineLod,
   type HousingType,
@@ -100,7 +103,7 @@ import {
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
-import { type Affordability, buildAffordableExpression } from "@/lib/budgetMap";
+import { type Affordability, buildShareExpression } from "@/lib/budgetMap";
 import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
@@ -179,13 +182,25 @@ export default function KoreaMap() {
   const [chatMounted, setChatMounted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSide, setChatSide] = useState<"left" | "right">("right");
-  // 살 수 있는 곳 모드에서만: 동네마다 자기 구분(규제지역·수도권·지방)의 최대 집값과 비교한 색과 예산 안 지역 수
+  // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
+  const [affordable, setAffordable] = useState<AffordableStats | null>(null);
+  useEffect(() => {
+    if (mode !== "budget" || !affordability || !stats) return;
+    const controller = new AbortController();
+    const url = affordableUrl({ level: stats.level, type: housingType, ...affordability });
+    fetchAffordable(url, { signal: controller.signal })
+      .then(setAffordable)
+      .catch(() => {
+        if (!controller.signal.aborted) setAffordable(null);
+      });
+    return () => controller.abort();
+  }, [mode, affordability, stats, housingType]);
   const budgetColoring = useMemo(
     () =>
-      mode === "budget" && affordability && stats && regulated
-        ? buildAffordableExpression(stats, regulated.items, affordability)
+      mode === "budget" && affordable && stats && affordable.level === stats.level && affordable.housing_type === housingType
+        ? buildShareExpression(affordable)
         : null,
-    [mode, affordability, stats, regulated],
+    [mode, affordable, stats, housingType],
   );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
@@ -1112,7 +1127,11 @@ export default function KoreaMap() {
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번) */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
         <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
-          <h1 className="shrink-0 text-[17px] font-semibold tracking-[-0.02em]">하우스머치</h1>
+          {/* 워드마크: 본문과 같은 Pretendard(추가 글꼴 없음)를 아주 굵게, 자간을 좁혀서. 소문자 s만 강조색 */}
+          <h1 className="shrink-0 select-none whitespace-nowrap text-[18px] font-extrabold leading-none tracking-[-0.035em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
+            HOW<span className="text-[#0071e3]">s</span>
+            <span className="ml-[0.28em]">MUCH</span>
+          </h1>
           <SearchBox onSelect={onSearchSelect} />
         </div>
         <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex gap-0.5 rounded-xl p-[3px] text-[14px]">

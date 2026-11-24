@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { complexesUrl, markersToGeoJSON, parseSseEvent, regionUrl, regulatedAreaFor, searchUrl, statsUrl } from "./api";
+import { affordableUrl, complexesUrl, markersToGeoJSON, parseSseEvent, regionUrl, regulatedAreaFor, searchUrl, statsUrl } from "./api";
 
 describe("statsUrl", () => {
   it("단계·유형을 쿼리로 붙인다", () => {
@@ -72,5 +72,18 @@ describe("parseSseEvent (상담 진행 단계 스트림)", () => {
   it("data가 없거나 JSON이 아니면 null", () => {
     expect(parseSseEvent("event: stage")).toBeNull();
     expect(parseSseEvent("event: x\ndata: {oops")).toBeNull();
+  });
+});
+
+describe("affordableUrl (살 수 있는 곳 히트맵)", () => {
+  it("구분별 최대 집값과 최소 면적을 쿼리로", () => {
+    const url = affordableUrl(
+      { level: "sigungu", type: "apartment", maxByClass: { regulated: 250_000_000.7, capital: 4e8, local: 5e8 }, minAreaM2: 59 },
+      "http://api",
+    );
+    expect(url).toBe(
+      "http://api/stats/affordable?level=sigungu&type=apartment&max_regulated=250000000&max_capital=400000000&max_local=500000000&min_area_m2=59",
+    );
+    expect(affordableUrl({ level: "dong", type: "officetel", maxByClass: { regulated: 1, capital: 2, local: 3 }, minAreaM2: null }, "http://api")).not.toContain("min_area");
   });
 });

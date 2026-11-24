@@ -90,6 +90,13 @@ def _active(rule: dict[str, Any], on: date) -> bool:
     return (start is None or start <= on) and (end is None or on <= end)
 
 
+def area_prefixes(rules: dict[str, Any], on: date) -> tuple[list[str], list[str]]:
+    """(그날 효력이 있는 규제지역 코드 앞자리, 수도권 코드 앞자리). classify_area와 같은 판정을 DB에서 할 때 쓴다."""
+    areas = rules["areas"]
+    regulated = [str(r["prefix"]) for r in areas["regulated"] if _active(r, on)]
+    return regulated, [str(p) for p in areas["capital_code_prefixes"]]
+
+
 def classify_area(rules: dict[str, Any], region_code: str, on: date) -> tuple[Area, str | None]:
     """규제지역 → 수도권 → 지방 순으로 판정한다(규제지역 목록은 코드 앞자리로 맞춘다)."""
     areas = rules["areas"]
