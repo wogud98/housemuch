@@ -190,12 +190,13 @@ async def test_outline_is_precomputed_and_islands_merge_when_zoomed_out(
         )
     )
     await session.flush()
-    # 섬 두 개(약 900m 떨어짐)
+    # 아주 가까운 섬 두 개(약 90m 떨어짐): 합쳐도 바다를 거의 감싸지 않아 축소 때 한 덩어리로.
+    # 멀리 떨어진 섬(바다까지 감싸 면적이 1.25배 넘게 커짐)은 섬마다 그린다: test_outlines_db.py
     await session.execute(
         text(
             "UPDATE regions SET geom = ST_Multi(ST_Union("
             "ST_MakeEnvelope(126.000, 34.800, 126.010, 34.810, 4326),"
-            "ST_MakeEnvelope(126.020, 34.800, 126.030, 34.810, 4326)))"
+            "ST_MakeEnvelope(126.011, 34.800, 126.021, 34.810, 4326)))"
             " WHERE code = '4691000000'"
         )
     )

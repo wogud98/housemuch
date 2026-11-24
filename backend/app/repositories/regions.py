@@ -3,13 +3,13 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import cast, exists, func, literal, select, update
+from sqlalchemy import case, cast, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.domain.housing import RegionLevel
-from app.domain.outlines import ORIGINAL_TOLERANCE_DEG, OUTLINE_LODS
+from app.domain.outlines import ISLAND_AREA_RATIO, ORIGINAL_TOLERANCE_DEG, OUTLINE_LODS
 from app.domain.regions import RegionIndex, RegionRow
 from app.models import Region
 
@@ -115,8 +115,9 @@ async def upsert_region_geoms(
 
 
 def _outline_object() -> Any:
-    """네 벌을 한 JSON으로: {"z0": GeoJSON 선, "z9": …}. 수치는 domain/outlines.py, 계산은 DB 함수 hm_outline."""
-    args: list[Any] = []
+    """네 벌을 한 JSON으로: {"z0": GeoJSON 선, "z9": …}. 수치는 domain/outlines.py, 계산은 DB 함수 hm_outline.
+    섬 지역(닫은 테두리가 실제 면적의 ISLAND_AREA_RATIO배 초과)은 island_fallback 벌을 대신 넣는다."""
+    lines: dict[str, Any] = {}
     for lod in OUTLINE_LODS:
         if lod.original:
             # 처음 방식: 원본 경계를 그대로 따라 그림(섬·구멍 경계 모두). 고리 방향만 통일(경위도 기준 반시계)
@@ -129,7 +130,20 @@ def _outline_object() -> Any:
             line = func.hm_outline(
                 Region.geom, lod.pre_simplify_m, lod.close_m, lod.post_simplify_m
             )
-        args += [literal(lod.name), cast(func.ST_AsGeoJSON(line, 5), JSONB)]
+        lines[lod.name] = line
+    args: list[Any] = []
+    for lod in OUTLINE_LODS:
+        chosen: Any = lines[lod.name]
+        if lod.island_fallback:
+            enclosed = func.ST_Area(func.ST_BuildArea(chosen))
+            chosen = case(
+                (
+                    enclosed > func.ST_Area(Region.geom) * ISLAND_AREA_RATIO,
+                    lines[lod.island_fallback],
+                ),
+                else_=chosen,
+            )
+        args += [literal(lod.name), cast(func.ST_AsGeoJSON(chosen, 5), JSONB)]
     return func.jsonb_build_object(*args)
 
 
