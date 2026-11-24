@@ -18,6 +18,8 @@ from app.services import auth as auth_svc
 from app.services.chat import KV, QuotaExceededError, ask
 
 router = APIRouter(tags=["chat"])
+# 답을 쓰는 동안 이 간격으로 빈 신호를 보낸다. 운영의 CloudFront는 응답 사이가 60초 넘게 비면 연결을 끊는다
+HEARTBEAT_S = 15.0
 logger = logging.getLogger(__name__)
 
 
@@ -109,7 +111,14 @@ async def chat_stream(
 
         task = asyncio.create_task(work())
         try:
-            while (item := await queue.get()) is not None:
+            while True:
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
+                except TimeoutError:
+                    yield ": ping\n\n"  # SSE 주석: 화면은 무시. CloudFront가 조용한 연결을 끊지 않게
+                    continue
+                if item is None:
+                    break
                 yield item
         finally:
             if not task.done():  # 사용자가 창을 닫는 등 연결이 끊기면 작업도 멈춘다

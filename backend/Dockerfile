@@ -15,6 +15,9 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY backend/app ./app
+# 운영 서버에서 배포할 때 DB 마이그레이션을 적용한다(alembic upgrade head)
+COPY backend/alembic.ini ./alembic.ini
+COPY backend/migrations ./migrations
 # 대출 규정 등 지식 번들(규칙 파일은 코드와 함께 배포한다, ADR-0004)
 COPY knowledge ./knowledge
 

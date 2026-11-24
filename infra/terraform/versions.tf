@@ -1,4 +1,4 @@
-# Terraform 뼈대. 실제 리소스(S3, CloudFront, 서버, SSM, Budgets)는 배포 작업에서 추가한다. (ADR-0001)
+# 하우스머치 AWS 구성(ADR-0001): server.tf(Lightsail) · web.tf(S3+CloudFront) · ops.tf(백업·배포 권한·비용 알림). 절차는 docs/runbook.md
 terraform {
   required_version = ">= 1.9"
 

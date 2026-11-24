@@ -1,0 +1,168 @@
+# 화면(정적 파일·지도 타일)은 S3 + CloudFront, API는 같은 CloudFront 주소의 /api/* → 서버(Caddy).
+# 화면과 API가 같은 주소라 로그인 쿠키가 "같은 사이트" 쿠키가 된다(브라우저의 제3자 쿠키 차단과 무관). (ADR-0001)
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket" "web" {
+  bucket = "housemuch-web-${data.aws_caller_identity.current.account_id}"
+}
+
+resource "aws_s3_bucket_public_access_block" "web" {
+  bucket                  = aws_s3_bucket.web.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# CloudFront만 읽을 수 있게(Origin Access Control). 버킷 자체는 비공개
+resource "aws_cloudfront_origin_access_control" "web" {
+  name                              = "housemuch-web"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+data "aws_iam_policy_document" "web_bucket" {
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.web.arn}/*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.web.arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "web" {
+  bucket = aws_s3_bucket.web.id
+  policy = data.aws_iam_policy_document.web_bucket.json
+}
+
+# 정적 내보내기 주소 맞추기: /privacy → /privacy.html (S3는 확장자 없는 주소를 모른다)
+resource "aws_cloudfront_function" "pages" {
+  name    = "housemuch-pages"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var r = event.request;
+      var last = r.uri.split("/").pop();
+      if (r.uri !== "/" && last.indexOf(".") === -1) {
+        r.uri = r.uri.replace(/\/$/, "") + ".html";
+      }
+      return r;
+    }
+  JS
+}
+
+# /api/health → 서버의 /health (서버 라우트에는 /api가 없다)
+resource "aws_cloudfront_function" "api_prefix" {
+  name    = "housemuch-api-prefix"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var r = event.request;
+      r.uri = r.uri.substring(4) || "/";
+      return r;
+    }
+  JS
+}
+
+data "aws_cloudfront_cache_policy" "optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+# API는 서버가 보낸 Cache-Control만 따른다(시세 10분 public, 로그인·상담은 no-store → 저장 안 함)
+data "aws_cloudfront_cache_policy" "origin_headers" {
+  name = "Managed-UseOriginCacheControlHeaders-QueryStrings"
+}
+
+# 쿠키·쿼리·헤더를 모두 서버로(Host만 빼고: 서버 인증서 이름으로 찾아가게)
+data "aws_cloudfront_origin_request_policy" "all_viewer" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
+resource "aws_cloudfront_distribution" "web" {
+  enabled             = true
+  comment             = "housemuch"
+  default_root_object = "index.html"
+  http_version        = "http2and3"
+  # 한국 포함 가격 등급(PriceClass_100은 아시아 제외)
+  price_class = "PriceClass_200"
+
+  origin {
+    origin_id                = "web"
+    domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.web.id
+  }
+
+  origin {
+    origin_id   = "api"
+    domain_name = local.origin_host
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      # 상담 답(SSE)은 15초마다 빈 신호를 보내므로 60초 안에 늘 무언가 온다(app/api/v1/chat.py HEARTBEAT_S)
+      origin_read_timeout      = 60
+      origin_keepalive_timeout = 5
+    }
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = var.origin_secret
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id       = "web"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
+    compress               = true
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.pages.arn
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern             = "/api/*"
+    target_origin_id         = "api"
+    viewer_protocol_policy   = "redirect-to-https"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.origin_headers.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
+    compress                 = true
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.api_prefix.arn
+    }
+  }
+
+  custom_error_response {
+    error_code         = 403 # S3에 없는 파일(OAC는 404 대신 403)
+    response_code      = 404
+    response_page_path = "/404.html"
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  # 도메인을 정하면 ACM 인증서(us-east-1)와 aliases를 추가한다(docs/runbook.md)
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+}

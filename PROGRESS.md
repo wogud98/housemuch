@@ -5,7 +5,7 @@
 ## 현재 상태
 - 마지막 갱신: 2026-11-24, Claude Code
 - 브랜치: `feat/t008-auth`
-- 목표: T-008 로그인 + 상담·지도 기능 다듬기
+- 목표: T-008 로그인 + 상담·지도 기능 다듬기(PR #15), T-009 AWS 배포 코드(`feat/t009-deploy`)
 - 상태: ready-for-review — Google·카카오 팝업 로그인(새로고침 없음)·첫 동의·처리방침 초안. 상담·살 수 있는 곳·지도 설정은 로그인 후. 살 수 있는 곳 히트맵(예산 안 거래 비율), 재리 도우미, C안 커서, 로딩 화면·화면 복원, 섬 지역 테두리
 
 ## 검증된 사실
@@ -34,6 +34,7 @@
   - 상담 실제 Gemini: 구리·남양주 두 지역을 따로 계산 — 근거: 로컬 실호출
   - 섬 지역 테두리: 5,339곳 중 156곳이 z9 벌로(신안 1,464→726㎢, 실제 651) — 근거: build-outlines 후 PostGIS 측정
   - `/stats/affordable`: 동별 가격 목록을 유형·월·면적마다 Redis에 6시간 캐시 → 첫 요청 1.25초, 이후 어떤 예산이든 0.07~0.11초 — 근거: curl 측정
+  - 배포 코드(T-009): `terraform validate` 통과(Docker 이미지 hashicorp/terraform:1.10), actionlint 통과, 운영 compose·Caddyfile 검증 통과, backend 이미지 안 `alembic current` = head. 실제 AWS 생성은 사용자 AWS 로그인 뒤(docs/runbook.md) — 근거: 명령 출력
   - `./scripts/verify.sh` 통과
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토
@@ -46,6 +47,7 @@
   - 처리방침은 법률 검토 전 초안
 
 ## 다음 한 단계
+0. 배포: 사용자가 aws·terraform 설치와 AWS 로그인 → docs/runbook.md 1~5단계(운영은 Gemini 유료 등급 필요, LLM_TIER=paid)
 1. 사용자가 knowledge/lease/ 7개 요지 최종 확인 → verified: human, status: stable → index-knowledge
 2. Gemini가 덜 붐빌 때 계산 턴까지 실제 확인(또는 유료 등급 전환 검토)
 3. 2027-01 초 대출 규정 재확인(T-011)

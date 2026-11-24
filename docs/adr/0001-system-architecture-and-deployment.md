@@ -55,6 +55,18 @@
   - 크레딧이 끝난 뒤 실제 월 비용은 서울 리전 가격표로 다시 계산해야 한다. 상한 5달러를 넘을 수 있다.
 - 롤백: Docker 이미지 태그를 하나 이전 버전으로 되돌려 재배포한다.
 
+## 구현 메모 (2026-11-25, 배포 코드 작성)
+- 서버: Lightsail `micro_3_0`(월 $7, 1GB)로 시작하고 모자라면 `small_3_0`($12, 2GB)(사용자 결정 2026-11-24).
+  로컬 측정(2026-11-24): db 477MB·api 175MB·worker 161MB·redis 19MB, 합계 약 830MB → 스왑 2GB, PostgreSQL
+  shared_buffers 64MB·연결 20개, 컨테이너별 mem_limit(`infra/docker-compose.prod.yml`).
+- Lightsail은 x86_64라 이미지는 amd64만 빌드한다(위 "arm64 확인" 대신).
+- 주소: 화면과 API를 CloudFront 한 주소로(`/api/*` → 서버). 로그인 쿠키가 같은 사이트 쿠키가 되어 브라우저의
+  제3자 쿠키 차단을 피한다. 서버는 CloudFront가 붙이는 비밀 헤더가 없으면 403(Caddy).
+- 도메인 없이 시작: 서버 이름은 고정 IP의 sslip.io 이름, 화면은 CloudFront 기본 주소. 도메인은 나중에 붙인다.
+- 비밀값: 서버가 SSM을 읽는 대신, 배포 작업(GitHub Actions, OIDC 임시 권한)이 SSM에서 읽어 서버 `.env`로 쓴다.
+  Lightsail에는 IAM 역할을 붙일 수 없어, 서버에 오래 가는 AWS 키를 두지 않기 위해서다. 백업도 같은 방식.
+- 절차: `docs/runbook.md`
+
 ## 검증과 후속
 - [x] 월 비용 표를 이 ADR에 추가했다(2026-11-18, 제3자 집계 기준). 서버를 만들기 전에 공식 가격으로 다시 확인한다
 - [ ] 콘솔의 Billing → Credits에서 실제 크레딧 만료일을 확인해 이 ADR에 적고, 만료 1개월 전 계속할지 중단할지 정한다
