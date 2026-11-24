@@ -34,7 +34,7 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
-      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-6.5rem)] sm:w-[23.75rem]"
+      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[23.75rem]"
     >
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
