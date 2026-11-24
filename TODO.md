@@ -20,7 +20,7 @@
 - [ ] T-009: AWS 배포(Terraform, 이미지, Budgets 알림)
   - 진행: [x] Terraform(Lightsail·S3·CloudFront·OIDC·Budgets) [x] 운영 compose·Caddy [x] deploy·backup 작업 [x] runbook [ ] 사용자 AWS 로그인 후 apply·첫 배포 [ ] 복구 연습
 - [ ] T-011: 대출 규정 재확인 — 2027-01 초 지방 스트레스 금리(0.75%, ~2026-12-31 '예고')·토지거래허가구역(~2026-12-31) 연장 여부를 금융위·국토부 자료로 확인해 `knowledge/loan/rules.json` 갱신. 스트레스 금리는 '수도권·규제지역 3.0% 이상', '그 밖 주담대는 산출 금리의 50%'라 반기(6월·12월) 산출값이 바뀌면 rules.json(3.0%·0.75%)과 knowledge/loan/loan-dsr-stress.md를 함께 고친다
-- [ ] 단지 좌표 나머지 변환: 2026-11-24 기준 120,935곳 중 71,693곳 좌표 없음. 브이월드 하루 한도 안에서 `geocode-complexes --limit 30000`을 날마다(거래 많은 단지부터, 이어 받기)
+- [ ] 단지 좌표 나머지 변환: 2026-11-25 기준 120,935곳 중 41,719곳 좌표 없음(11-24 실행: 성공 29,974·못 찾음 21·동 경계 밖 5). 브이월드 하루 한도 안에서 `geocode-complexes --limit 30000`을 날마다(거래 많은 단지부터, 이어 받기)
 
 ## 막힘
 
