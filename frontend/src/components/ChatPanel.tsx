@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import LoginLink from "@/components/LoginLink";
+import ProviderLogo from "@/components/ProviderLogo";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
 import { markChatActivity, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
@@ -162,10 +163,12 @@ export default function ChatPanel({
             </p>
             {!me.logged_in && (
               <>
-                <LoginLink provider="google" className="flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+                <LoginLink provider="google" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+                  <ProviderLogo provider="google" />
                   Google로 계속하기
                 </LoginLink>
-                <LoginLink provider="kakao" className="flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+                <LoginLink provider="kakao" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#fee500] text-[14px] font-medium text-black/85 hover:brightness-95">
+                  <ProviderLogo provider="kakao" />
                   카카오로 계속하기
                 </LoginLink>
               </>

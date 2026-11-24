@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
+import ProviderLogo from "@/components/ProviderLogo";
 import { assistantPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
 
 // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
@@ -150,10 +151,12 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
                 <span>대출 한도, 전세, 살 수 있는 집값을 물어보세요.</span>
               </p>
               <div className="mt-2.5 flex justify-end gap-2">
-                <LoginLink provider="google" className="hm-retro-btn">
+                <LoginLink provider="google" className="hm-retro-btn hm-retro-btn-google">
+                  <ProviderLogo provider="google" size={14} />
                   Google
                 </LoginLink>
-                <LoginLink provider="kakao" className="hm-retro-btn hm-retro-btn-go">
+                <LoginLink provider="kakao" className="hm-retro-btn hm-retro-btn-kakao">
+                  <ProviderLogo provider="kakao" size={14} />
                   카카오
                 </LoginLink>
               </div>

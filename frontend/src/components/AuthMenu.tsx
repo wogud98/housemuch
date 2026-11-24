@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
 import LoginLink from "@/components/LoginLink";
+import ProviderLogo from "@/components/ProviderLogo";
 import Popover from "@/components/Popover";
 import SlidePresence from "@/components/SlidePresence";
 import { deleteAccount, logout, type Me, postConsent } from "@/lib/api";
@@ -119,10 +120,12 @@ export default function AuthMenu() {
             <span>지도·시세는 로그인 없이 볼 수 있습니다.</span>
             <span>상담·예산·지도 설정은 로그인 후 됩니다.</span>
           </span>
-          <LoginLink provider="google" className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+          <LoginLink provider="google" className="mt-2.5 flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+            <ProviderLogo provider="google" />
             Google로 계속하기
           </LoginLink>
-          <LoginLink provider="kakao" className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+          <LoginLink provider="kakao" className="mt-1.5 flex h-10 items-center justify-center gap-2 rounded-lg bg-[#fee500] text-[14px] font-medium text-black/85 hover:brightness-95">
+            <ProviderLogo provider="kakao" />
             카카오로 계속하기
           </LoginLink>
           <Link href="/privacy" className="mt-2 block text-center text-[12px] text-[#0066cc] hover:underline">
