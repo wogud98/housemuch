@@ -1,0 +1,133 @@
+"""로그인 API(ADR-0006): Google·카카오 → 서버 세션 쿠키(HttpOnly; SameSite=Lax; 운영은 Secure).
+
+상태를 바꾸는 요청(동의·로그아웃·탈퇴)은 X-Requested-With: housemuch 헤더가 있어야 한다(CSRF 방지).
+"""
+
+from typing import Annotated, Literal
+
+import httpx
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Environment, get_settings
+from app.db.redis import redis_dep
+from app.db.session import get_session
+from app.schemas.auth import ConsentRequest, MeResponse
+from app.services import auth as svc
+from app.services.chat import KV
+
+router = APIRouter(tags=["auth"])
+Provider = Literal["google", "kakao"]
+
+
+def _require_csrf_header(x_requested_with: Annotated[str | None, Header()] = None) -> None:
+    if x_requested_with != "housemuch":
+        raise HTTPException(status_code=403, detail="잘못된 요청입니다")
+
+
+def _set_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        svc.SESSION_COOKIE,
+        token,
+        max_age=svc.SESSION_DAYS * 24 * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=get_settings().env is Environment.PRODUCTION,
+        path="/",
+    )
+
+
+def _front(query: str) -> str:
+    return f"{get_settings().auth_frontend_url.rstrip('/')}/?{query}"
+
+
+@router.get("/auth/{provider}/login")
+async def login(provider: Provider, kv: Annotated[KV, Depends(redis_dep)]) -> RedirectResponse:
+    try:
+        url = await svc.start_login(kv, provider)
+    except svc.ProviderNotConfiguredError as e:
+        raise HTTPException(
+            status_code=503, detail="이 로그인 방식은 아직 준비되지 않았습니다"
+        ) from e
+    return RedirectResponse(url, status_code=302)
+
+
+@router.get("/auth/{provider}/callback")
+async def callback(
+    provider: Provider,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    kv: Annotated[KV, Depends(redis_dep)],
+    code: str | None = None,
+    state: str | None = None,
+) -> RedirectResponse:
+    if not code or not state:  # 사용자가 동의 화면에서 취소한 경우 등
+        return RedirectResponse(_front("login=cancelled"), status_code=302)
+    try:
+        async with httpx.AsyncClient() as http:
+            result = await svc.finish_login(session, kv, http, provider, code, state)
+    except svc.AuthError:
+        return RedirectResponse(_front("login=failed"), status_code=302)
+    res = RedirectResponse(
+        _front("login=consent" if result.needs_consent else "login=ok"), status_code=302
+    )
+    _set_cookie(res, result.token)
+    return res
+
+
+@router.get("/auth/me", response_model=MeResponse)
+async def me(
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    hm_session: Annotated[str | None, Cookie()] = None,
+) -> MeResponse:
+    response.headers["Cache-Control"] = "no-store"
+    user = await svc.current_user(session, hm_session)
+    if user is None:
+        return MeResponse(logged_in=False, policy_version=svc.POLICY_VERSION)
+    return MeResponse(
+        logged_in=True,
+        nickname=user.nickname,
+        provider=await svc.provider_of(session, user),
+        needs_consent=svc.needs_consent(user),
+        policy_version=svc.POLICY_VERSION,
+    )
+
+
+@router.post("/auth/consent", status_code=204, dependencies=[Depends(_require_csrf_header)])
+async def consent(
+    _: ConsentRequest,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    hm_session: Annotated[str | None, Cookie()] = None,
+) -> Response:
+    user = await svc.current_user(session, hm_session)
+    if user is None:
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다")
+    await svc.give_consent(session, user)
+    return Response(status_code=204)
+
+
+@router.post("/auth/logout", status_code=204, dependencies=[Depends(_require_csrf_header)])
+async def logout(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    hm_session: Annotated[str | None, Cookie()] = None,
+) -> Response:
+    if hm_session:
+        await svc.logout(session, hm_session)
+    res = Response(status_code=204)
+    res.delete_cookie(svc.SESSION_COOKIE, path="/")
+    return res
+
+
+@router.delete("/auth/account", status_code=204, dependencies=[Depends(_require_csrf_header)])
+async def delete_account(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    hm_session: Annotated[str | None, Cookie()] = None,
+) -> Response:
+    user = await svc.current_user(session, hm_session)
+    if user is None:
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다")
+    await svc.delete_account(session, user)
+    res = Response(status_code=204)
+    res.delete_cookie(svc.SESSION_COOKIE, path="/")
+    return res

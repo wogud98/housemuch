@@ -35,9 +35,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],  # POST: 대출 계산(/loan/estimate)
-        allow_headers=["Content-Type"],
-        allow_credentials=False,  # 로그인(T-008)을 붙일 때 다시 정한다
+        allow_methods=[
+            "GET",
+            "POST",
+            "DELETE",
+        ],  # POST: 대출 계산·상담·로그인 동의/로그아웃, DELETE: 탈퇴
+        # X-Requested-With: 상태를 바꾸는 로그인 요청의 CSRF 확인 헤더(다른 사이트의 폼 전송으로는 붙일 수 없다)
+        allow_headers=["Content-Type", "X-Requested-With"],
+        allow_credentials=True,  # 세션 쿠키(ADR-0006). 허용 출처는 cors_origins 목록만
     )
     app.include_router(v1_router)
     return app
