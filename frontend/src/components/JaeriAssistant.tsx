@@ -332,6 +332,7 @@ export default function JaeriAssistant({
             onOpenChat();
           } else if (open) close();
           else if (!loggedIn) setNudge(Date.now());
+          else if (remaining === 0) onOpenChat(); // 오늘 질문을 다 써 잠든 재리: 상담 패널(지난 대화·남은 수)을 연다
           else setOpen(true);
         }}
         onContextMenu={(e) => {
