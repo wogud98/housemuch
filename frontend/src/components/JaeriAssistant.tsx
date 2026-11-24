@@ -5,7 +5,15 @@ import { useEffect, useState } from "react";
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
-import { assistantPose, type JaeriPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
+import {
+  assistantPose,
+  clearUnreadReply,
+  type JaeriPose,
+  markChatActivity,
+  POSE_ALT,
+  poseSrc,
+  useChatActivity,
+} from "@/lib/assistant";
 
 // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
 // 지도 사용법 카드가 뜨는 기기는 카드를 닫은 뒤에 띄운다(같은 아래 가운데라 겹침)
@@ -44,8 +52,22 @@ function writeFlag(storage: () => Storage, key: string): void {
  * 누르면 레트로 말풍선이 열리고, 말풍선에 바로 질문을 쓰면 상담 패널이 열리며 이어서 답한다.
  * 재리를 누르지 않고 상담도 쓰지 않은 채 3분이 지나면 잠든다(누르면 깨고, 다시 3분 뒤 잠듦).
  */
-export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean; onAsk: (question: string) => void }) {
-  const { lastActivity, remaining } = useChatActivity();
+export default function JaeriAssistant({
+  loggedIn,
+  chatOpen,
+  onAsk,
+  onOpenChat,
+}: {
+  loggedIn: boolean;
+  chatOpen: boolean; // 상담 패널이 보이는 중이면 새 답을 바로 본 것으로 친다
+  onAsk: (question: string) => void;
+  onOpenChat: () => void; // 느낌표가 떠 있을 때 재리를 누르면 상담 패널로
+}) {
+  const { lastActivity, remaining, unread } = useChatActivity();
+  useEffect(() => {
+    if (chatOpen && unread) clearUnreadReply();
+  }, [chatOpen, unread]);
+  const alert = unread && !chatOpen && loggedIn;
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
@@ -279,7 +301,10 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
         type="button"
         onClick={() => {
           wake();
-          if (open) close();
+          if (alert) {
+            setOpen(false);
+            onOpenChat();
+          } else if (open) close();
           else if (!loggedIn) setNudge(Date.now());
           else setOpen(true);
         }}
@@ -290,7 +315,7 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
           setMenu((m) => !m);
         }}
         aria-expanded={open}
-        aria-label={pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
+        aria-label={alert ? "상담 답이 왔어요. 상담 열기" : pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
         className="group absolute bottom-0 right-0 block select-none"
       >
@@ -304,6 +329,14 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
         />
         {treat?.kind === "churu" && <ChuruStick />}
         {treat?.kind === "play" && <FeatherToy />}
+        {alert && (
+          <span
+            aria-hidden="true"
+            className={`hm-alert absolute left-1/2 grid h-7 w-5 -translate-x-1/2 place-items-center rounded-[5px] border-2 border-[#1d1d1f] bg-[#ff3b30] text-[17px] font-black leading-none text-white shadow-[2px_2px_0_rgba(0,0,0,0.25)] ${pose === "sleep" ? "-top-12" : "-top-8"}`}
+          >
+            !
+          </span>
+        )}
         {pose === "sleep" && (
           <span aria-hidden="true" className="hm-zzz absolute -top-3 right-3 text-[13px] font-extrabold text-[#8e8e93]">
             Z<span className="text-[10px]">z</span>

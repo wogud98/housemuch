@@ -351,7 +351,32 @@ body {
     transform: translateY(-6px);
   }
 }
+/* 상담 답 도착 알림: 재리 머리 위 빨간 느낌표가 볼 때까지 부르르 떨림(잠깐 멈췄다 다시) */
+.hm-alert {
+  animation: hm-alert 1.1s ease-in-out infinite;
+}
+@keyframes hm-alert {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0);
+  }
+  5%,
+  15%,
+  25%,
+  35% {
+    transform: rotate(-14deg);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(14deg);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .hm-alert {
+    animation: none;
+  }
   .hm-jaeri,
   .hm-zzz,
   .hm-treat,

@@ -48,7 +48,8 @@ export function assistantPose(s: { loggedIn: boolean; remaining: number | null; 
 }
 
 // 상담 활동(질문 보냄·패널 열기·재리 누르기) 시각과 오늘 남은 질문 수. 상담 패널과 도우미가 함께 본다
-let state = { lastActivity: Date.now(), remaining: null as number | null };
+// unread: 상담 답이 왔는데 아직 상담 패널을 안 봄(재리 위 빨간 느낌표, 사용자 요청 2026-11-24)
+let state = { lastActivity: Date.now(), remaining: null as number | null, unread: false };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -63,11 +64,23 @@ export function setChatRemaining(remaining: number | null): void {
   emit();
 }
 
+/** 상담 답이 도착했다(패널이 열려 있으면 재리가 바로 읽음 처리) */
+export function markReplyArrived(): void {
+  state = { ...state, unread: true, lastActivity: Date.now() };
+  emit();
+}
+
+export function clearUnreadReply(): void {
+  if (!state.unread) return;
+  state = { ...state, unread: false };
+  emit();
+}
+
 // 서버에서 그리는 첫 화면은 늘 "깨어 있음"(서버 프로그램이 켜진 시각을 활동 시각으로 쓰면 첫 화면이 잠든 그림이 되어
 // 브라우저 화면과 어긋난다). 브라우저에서 화면이 뜬 뒤 실제 시각으로 맞춘다
-const SERVER_STATE = { lastActivity: 0, remaining: null as number | null };
+const SERVER_STATE = { lastActivity: 0, remaining: null as number | null, unread: false };
 
-export function useChatActivity(): { lastActivity: number; remaining: number | null } {
+export function useChatActivity(): { lastActivity: number; remaining: number | null; unread: boolean } {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);

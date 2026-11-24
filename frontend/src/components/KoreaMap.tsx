@@ -1337,6 +1337,11 @@ export default function KoreaMap() {
         {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}
         <JaeriAssistant
           loggedIn={loggedIn}
+          chatOpen={chatOpen}
+          onOpenChat={() => {
+            setChatMounted(true);
+            setChatOpen(true);
+          }}
           onAsk={(text) => {
             setChatMounted(true);
             setChatOpen(true);

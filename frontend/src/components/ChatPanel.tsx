@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
-import { markChatActivity, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
+import { markChatActivity, markReplyArrived, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -76,6 +76,7 @@ export default function ChatPanel({
       setRemaining(reply.remaining);
       setChatRemaining(reply.remaining);
       setMessages((m) => [...m, { role: "assistant", reply }]);
+      markReplyArrived();
     } catch (e) {
       const text = abort.signal.aborted
         ? "답이 너무 늦어 기다리기를 멈췄습니다. 잠시 뒤 다시 물어봐 주세요."
@@ -321,9 +322,29 @@ function Answer({ reply }: { reply: ChatReply }) {
           </ol>
         </details>
       )}
-      {calcs.length > 0 && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
+      {(calcs.length > 0 || reply.kind === "answer") && (
+        <p className="flex items-start gap-1.5 text-[12px] text-[#6e6e73]">
+          <CautionIcon />
+          <span className="flex flex-col">
+            {calcs.length > 0 && <span>숫자는 계산기가 만들었습니다.</span>}
+            {calcs.length > 0 && <span>실제 대출은 금융기관 심사로 정해집니다.</span>}
+            <span>재리의 답변은 참고용으로만 활용해 주세요.</span>
+          </span>
+        </p>
+      )}
     </div>
     </div>
+  );
+}
+
+/** 노란 주의 삼각형(답변 아래 안내 앞) */
+function CautionIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="mt-px flex-none">
+      <path d="M12 2.5 1.5 21h21L12 2.5z" fill="#ffcc00" stroke="#1d1d1f" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 9v6" stroke="#1d1d1f" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="12" cy="18" r="1.3" fill="#1d1d1f" />
+    </svg>
   );
 }
 
