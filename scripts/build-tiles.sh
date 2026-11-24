@@ -39,13 +39,25 @@ tippecanoe -o frontend/public/tiles/subway.pmtiles --force -Z8 -z15 -P \
   build/subway.geojsonl
 ls -lh frontend/public/tiles/subway.pmtiles
 
-# 5) 서울 재개발·재건축 등 정비구역(서울시 도시계획사업 「서울플랜+」 UQ120, 열린데이터광장 OA-22712, 반기 갱신)
-#    SHP는 사람이 받아 REDEV_SHP에 경로를 준다(로그인 없이 파일 다운로드). 없으면 이 단계는 건너뛴다.
+# 5) 재개발·재건축 등 정비구역. 파일은 사람이 받아 경로를 준다. 둘 다 없으면 이 단계는 건너뛴다.
+#    서울: 서울시 도시계획사업 「서울플랜+」 UQ120(열린데이터광장 OA-22712, 반기 갱신, 단계 정보 있음) → REDEV_SHP
+#    서울 밖: 국토부 연속주제도(브이월드) LSMD_CONT_UD602 정비구역·UD603 재정비촉진지구 시·도별 압축을 푼 폴더
+#             → REDEV_NATIONAL_DIR (단계 정보 없음)
+#    이미 만든 줄 파일(build/redevelopment*.geojsonl)이 있으면 그것도 함께 타일에 넣는다.
 if [[ -n "${REDEV_SHP:-}" ]]; then
   (cd backend && uv run python -m app.workers.cli export-redevelopment --shp "$REDEV_SHP" --out ../build/redevelopment.geojsonl)
-  tippecanoe -o frontend/public/tiles/redevelopment.pmtiles --force -Z10 -z15 -P -l zones \
-    --name "housemuch redevelopment" --attribution '서울특별시 도시계획사업(서울플랜+)' \
-    build/redevelopment.geojsonl
+fi
+if [[ -n "${REDEV_NATIONAL_DIR:-}" ]]; then
+  (cd backend && uv run python -m app.workers.cli export-redevelopment --national-dir "$REDEV_NATIONAL_DIR" --out ../build/redevelopment-national.geojsonl)
+fi
+if [[ -n "${REDEV_SHP:-}${REDEV_NATIONAL_DIR:-}" ]]; then
+  shopt -s nullglob
+  redev_files=(build/redevelopment*.geojsonl)
+  shopt -u nullglob
+  tippecanoe -q -o frontend/public/tiles/redevelopment.pmtiles --force -Z10 -z15 -P -l zones \
+    --name "housemuch redevelopment" \
+    --attribution '서울특별시 도시계획사업(서울플랜+) · 국토교통부 연속주제도' \
+    "${redev_files[@]}"
   ls -lh frontend/public/tiles/redevelopment.pmtiles
 fi
 

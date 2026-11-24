@@ -18,7 +18,7 @@ export interface MapView {
   ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
   regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
   subway: boolean; // 지하철 노선(처음엔 켜짐)
-  redevelopment: boolean; // 서울 재개발·재건축 구역(처음엔 꺼짐)
+  redevelopment: boolean; // 재개발·재건축 구역(서울은 단계별, 그 밖은 한 색. 처음엔 꺼짐)
 }
 
 /**
@@ -195,7 +195,7 @@ export default function MapControls({
               }
             />
             <SwitchRow
-              label="재개발·재건축 구역 (서울)"
+              label="재개발·재건축 구역"
               checked={value.redevelopment}
               onChange={(on) => set({ redevelopment: on })}
               icon={

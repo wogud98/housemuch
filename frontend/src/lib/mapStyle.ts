@@ -227,7 +227,7 @@ export function outlineLodFor(zoom: number): string {
   return name;
 }
 
-/** 서울 재개발·재건축 등 정비구역(서울플랜+). scripts/build-tiles.sh 5단계가 만든다 */
+/** 재개발·재건축 등 정비구역: 서울은 서울플랜+(단계 있음), 서울 밖은 국토부 연속주제도(단계 없음). scripts/build-tiles.sh 5단계 */
 export const REDEVELOPMENT_TILES_PATH = "/tiles/redevelopment.pmtiles";
 
 /** 정비구역 추진 단계(네 묶음) 색: 시세 색(갈색·회색·파랑)·예산 색(초록)·규제지역(보라)과 겹치지 않게 */
@@ -238,7 +238,10 @@ export const REDEV_STAGES = [
   { key: "construction", label: "공사 중", color: "#a2845e" },
 ] as const;
 
+/** 서울 밖 정비구역(연속주제도에는 추진 단계가 없다): 단계 색과 겹치지 않는 자주색 한 가지 */
+export const REDEV_UNKNOWN = { key: "unknown", label: "서울 밖(단계 정보 없음)", color: "#bf3fd6" } as const;
+
 /** MapLibre 색 식: stage_group 속성 → 색 */
 export function redevColorExpression(): unknown[] {
-  return ["match", ["get", "stage_group"], ...REDEV_STAGES.flatMap((s) => [s.key, s.color]), "#8e8e93"];
+  return ["match", ["get", "stage_group"], ...REDEV_STAGES.flatMap((s) => [s.key, s.color]), REDEV_UNKNOWN.key, REDEV_UNKNOWN.color, "#8e8e93"];
 }

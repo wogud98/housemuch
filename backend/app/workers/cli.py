@@ -13,6 +13,7 @@ backend 폴더에서:
   uv run python -m app.workers.cli build-outlines
   uv run python -m app.workers.cli index-knowledge
   uv run python -m app.workers.cli export-redevelopment --shp <UPIS_C_UQ120.shp> --out ../build/redevelopment.geojsonl
+  uv run python -m app.workers.cli export-redevelopment --national-dir <연속주제도 폴더> --out ../build/redevelopment-national.geojsonl
   uv run python -m app.workers.cli refresh   # 매일 새벽 정기 작업과 같은 일(최근 3개월 재수집 + 재계산)
 
 정기 실행은 arq worker가 맡는다(app/workers/main.py).
@@ -106,7 +107,14 @@ async def _run(args: argparse.Namespace) -> None:
                 f"지식 색인: 문서 {ki.docs}, 조각 {ki.chunks}, 새로 임베딩 {ki.embedded}, 지움 {ki.deleted}"
             )
         elif args.command == "export-redevelopment":
-            n = await export_redevelopment(session, Path(args.shp), Path(args.out))
+            if not args.shp and not args.national_dir:
+                raise SystemExit("--shp 또는 --national-dir 중 하나는 필요합니다")
+            n = await export_redevelopment(
+                session,
+                Path(args.out),
+                shp_path=Path(args.shp) if args.shp else None,
+                national_dir=Path(args.national_dir) if args.national_dir else None,
+            )
             print(f"정비구역 {n}곳 저장 → {args.out}")
         elif args.command == "build-outlines":
             n = await build_all_outlines(session, missing_only=args.missing_only)
@@ -165,9 +173,14 @@ def main() -> None:
         help="knowledge/ 지식 번들을 조각내 임베딩해 knowledge_chunks에 저장(바뀐 것만)",
     )
     rd = sub.add_parser(
-        "export-redevelopment", help="서울 정비구역 SHP(서울플랜+ UQ120) → GeoJSON 줄 파일"
+        "export-redevelopment",
+        help="정비구역 SHP(서울플랜+ UQ120, 서울 밖 연속주제도) → GeoJSON 줄 파일",
     )
-    rd.add_argument("--shp", required=True, help="UPIS_C_UQ120.shp 경로")
+    rd.add_argument("--shp", help="서울: UPIS_C_UQ120.shp 경로")
+    rd.add_argument(
+        "--national-dir",
+        help="서울 밖: LSMD_CONT_UD602·UD603 시·도별 압축을 푼 폴더(하위 폴더까지 찾음)",
+    )
     rd.add_argument("--out", required=True)
     bo = sub.add_parser(
         "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"

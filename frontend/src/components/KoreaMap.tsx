@@ -597,11 +597,11 @@ export default function KoreaMap() {
       });
       // 지하철·광역철도 노선: 호선별 공식 색(OpenStreetMap 노선 정보, scripts/build-tiles.sh 4단계).
       // 배경 지도에는 노선 색이 없어 따로 만든 타일을 쓴다. 흰 테두리를 먼저 깔아 시세 색 위에서도 또렷하게 보이게 한다.
-      // 서울 재개발·재건축 등 정비구역(처음엔 숨김, 지도 설정에서 켬). 단계별 색 면 + 테두리
+      // 재개발·재건축 등 정비구역(처음엔 숨김, 지도 설정에서 켬). 서울은 단계별 색, 서울 밖은 한 색. 면 + 테두리
       map.addSource("redevelopment", {
         type: "vector",
         url: `pmtiles://${window.location.origin}${REDEVELOPMENT_TILES_PATH}`,
-        attribution: "서울특별시 도시계획사업(서울플랜+)",
+        attribution: "서울특별시 도시계획사업(서울플랜+) · 국토교통부 연속주제도",
       });
       map.addLayer({
         id: "hm-redev-fill",

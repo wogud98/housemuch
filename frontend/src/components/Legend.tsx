@@ -7,7 +7,7 @@ import {
   perPyeong,
 } from "@/lib/colors";
 import { LEVEL_LABEL } from "@/lib/levels";
-import { REDEV_STAGES } from "@/lib/mapStyle";
+import { REDEV_STAGES, REDEV_UNKNOWN } from "@/lib/mapStyle";
 
 /** 단계 경계값을 사람이 읽는 단위로: ㎡당 가격은 평당(만 원), 단독·다가구는 거래가(억·만). */
 function label(value: number, metric: MapStats["metric"]): string {
@@ -87,6 +87,10 @@ export default function Legend({
               {s.label}
             </span>
           ))}
+          <span className="flex items-center gap-1">
+            <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: REDEV_UNKNOWN.color }} />
+            {REDEV_UNKNOWN.label}
+          </span>
         </p>
       )}
       {regulated && (
