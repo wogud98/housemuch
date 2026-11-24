@@ -110,6 +110,7 @@ import { stripePattern } from "@/lib/pattern";
 import { type Affordability, buildShareExpression } from "@/lib/budgetMap";
 import { markChatActivity } from "@/lib/assistant";
 import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
+import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
@@ -175,7 +176,6 @@ export default function KoreaMap() {
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
-  const [colorScope, setColorScope] = useState<ColorScope>("view");
   const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -263,17 +263,33 @@ export default function KoreaMap() {
     if (!containerRef.current) return;
     initMapLibre();
 
+    // 새로고침이면 이 탭에서 보던 화면 그대로(sessionStorage)
+    const saved = loadSavedView();
     const map = new MapLibreMap({
       container: containerRef.current,
       style: BASEMAP_URL,
-      center: KOREA_INITIAL_VIEW.center,
-      zoom: KOREA_INITIAL_VIEW.zoom,
+      center: saved?.center ?? KOREA_INITIAL_VIEW.center,
+      zoom: saved?.zoom ?? KOREA_INITIAL_VIEW.zoom,
+      bearing: saved?.bearing ?? 0,
+      pitch: saved?.pitch ?? 0,
       maxBounds: KOREA_MAX_BOUNDS,
       // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
       dragPan: MOUSE_MOTION.dragPan,
       doubleClickZoom: false,
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
+    if (saved) {
+      map.once("load", () => setLevel(levelForZoom(map.getZoom())));
+      // 고른 지역·모드·주택 유형도 되살린다(살 수 있는 곳은 로그인 확인 뒤 아니면 시세로 돌아간다)
+      window.setTimeout(() => {
+        setHousingType(saved.housingType);
+        setMode(saved.mode);
+        if (saved.code) {
+          setSelectedCode(saved.code);
+          setSelectedName(saved.name);
+        }
+      }, 0);
+    }
     // 더블클릭: 누른 곳을 중심으로 한 단계 확대(Shift면 축소), 가속 후 감속
     // 더블클릭: 지역 위면 그 지역이 화면에 꽉 차게(이전 화면은 기록), 아니면 누른 곳 중심으로 한 단계 확대(Shift면 축소)
     map.on("dblclick", (e) => {
@@ -844,13 +860,9 @@ export default function KoreaMap() {
     const recolor = () => {
       const layer = `hm-fill-${stats.level}`;
       if (!map.getLayer(layer)) return;
-      let next: { breaks: number[]; scope: ColorScope };
-      if (colorScope === "nation") {
-        next = { breaks: stats.breaks, scope: "nation" };
-      } else {
-        const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
-        next = viewBreaks(stats.items, visible, stats.breaks);
-      }
+      // 색 기준은 늘 보이는 지역(너무 적으면 viewBreaks가 전국 기준으로 대신한다)
+      const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
+      const next: { breaks: number[]; scope: ColorScope } = viewBreaks(stats.items, visible, stats.breaks);
       const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}|${ramp.join(",")}`;
       if (key === last) return;
       last = key;
@@ -870,7 +882,7 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, colorScope, ramp, budgetColoring]);
+  }, [mapReady, stats, ramp, budgetColoring]);
 
   // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다
   useEffect(() => {
@@ -1006,6 +1018,33 @@ export default function KoreaMap() {
   }, []);
   const loadStage: LoadStage =
     firstPaint || error || loaderTimedOut ? "done" : !mapReady ? "map" : !stats ? "data" : "draw";
+
+  // 20) 보던 화면을 이 탭에 기억(새로고침하면 그대로). 지도를 다 옮긴 뒤와 선택·모드·유형이 바뀔 때
+  const viewStateRef = useRef({ selectedCode, selectedName, mode, housingType });
+  useEffect(() => {
+    viewStateRef.current = { selectedCode, selectedName, mode, housingType };
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const save = () => {
+      const c = map.getCenter();
+      const st = viewStateRef.current;
+      saveView({
+        center: [c.lng, c.lat],
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        code: st.selectedCode,
+        name: st.selectedName,
+        mode: st.mode,
+        housingType: st.housingType,
+      });
+    };
+    save();
+    map.on("moveend", save);
+    return () => {
+      map.off("moveend", save);
+    };
+  }, [mapReady, selectedCode, selectedName, mode, housingType]);
 
   // 18) 커서 크기(지도 설정 슬라이더)
   useEffect(() => {
@@ -1289,7 +1328,7 @@ export default function KoreaMap() {
         />
       </div>
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
+        <Legend stats={stats} scale={scale} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div

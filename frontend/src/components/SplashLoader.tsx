@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
+
 export type LoadStage = "map" | "data" | "draw" | "done";
 
 const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number }> = {
@@ -22,13 +24,18 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
   const shownAt = useRef(0);
+  // 이 탭에서 이미 봤으면 큰 화면 대신 위쪽 작은 표시(큰 화면은 layout의 스크립트+CSS가 처음부터 숨김)
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     shownAt.current = Date.now();
+    const t = window.setTimeout(() => setCompact(hasSeenSplash()), 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
     if (stage !== "done") return;
+    markSplashSeen();
     const wait = Math.max(0, MIN_SHOW_MS - (Date.now() - shownAt.current));
     const t1 = window.setTimeout(() => setLeaving(true), wait);
     const t2 = window.setTimeout(() => setGone(true), wait + FADE_MS + 50);
@@ -40,6 +47,13 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
 
   if (gone) return null;
   const s = stage === "done" ? { text: "거의 다 됐어요", progress: 100 } : STAGE[stage];
+  if (compact)
+    return (
+      <p role="status" className={`hm-loader-mini hm-glass ${leaving ? "hm-loader-mini-done" : ""}`}>
+        <span className="hm-loader-mini-spin" aria-hidden="true" />
+        {s.text}…
+      </p>
+    );
 
   return (
     <div className={`hm-loader ${leaving ? "hm-loader-done" : ""}`} role="status" aria-live="polite" aria-busy={!leaving} aria-label="지도를 불러오는 중">
