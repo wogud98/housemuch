@@ -48,7 +48,10 @@ class ChatResponse(BaseModel):
     kind: Literal["answer", "ask", "refuse", "error"]
     answer: str
     calc: dict[str, object] | None = Field(
-        None, description="대출 계산 결과(확인을 통과한 영수증의 결과)"
+        None, description="대출 계산 결과(확인을 통과한 영수증의 결과). 여러 지역이면 첫 지역"
+    )
+    calcs: list[dict[str, object]] = Field(
+        default_factory=list, description="지역마다의 계산 결과(여러 지역을 말했을 때 최대 3곳)"
     )
     sources: list[ChatSource] = Field(default_factory=list)
     notices: list[str] = Field(default_factory=list)

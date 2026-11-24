@@ -2,13 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, type ChatReply, fetchMe, loginUrl, type Me, postChat } from "@/lib/api";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, fetchMe, loginUrl, type Me, postChatStream } from "@/lib/api";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
 
 type Msg = { role: "user"; text: string } | { role: "assistant"; reply: ChatReply } | { role: "system"; text: string };
 
 const SUGGESTIONS = ["서울 용산구, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
+const STAGE_LABEL: Record<ChatStage, string> = {
+  classify: "질문을 이해하는 중",
+  calc: "대출을 계산하는 중",
+  retrieve: "근거 문서를 찾는 중",
+  write: "답변을 쓰는 중",
+};
+const CLIENT_TIMEOUT_MS = 100_000; // 서버는 90초에 멈추고 질문 수를 되돌린다. 화면은 그보다 조금 더 기다린다
 const BINDING: Record<string, string> = { ltv: "LTV 한도", cap: "대출 총액 한도", dsr: "DSR 한도", none: "대출 없이" };
 
 /**
@@ -27,6 +34,14 @@ export default function ChatPanel({
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<ChatStage | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const t = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(t);
+  }, [busy]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   // 상담은 로그인·첫 동의를 마친 사용자만(사용자 결정 2026-11-24). 패널을 열 때 확인한다
@@ -53,17 +68,26 @@ export default function ChatPanel({
     setInput("");
     setMessages((m) => [...m, { role: "user", text: q }]);
     setBusy(true);
+    setStage(null);
+    setElapsed(0);
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => abort.abort(), CLIENT_TIMEOUT_MS);
     try {
-      const reply = await postChat(q, conversationId);
+      const reply = await postChatStream(q, conversationId, setStage, abort.signal);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
       setMessages((m) => [...m, { role: "assistant", reply }]);
     } catch (e) {
-      const text = e instanceof ApiError || e instanceof Error ? e.message : "상담 응답을 받지 못했습니다.";
+      const text = abort.signal.aborted
+        ? "답이 너무 늦어 기다리기를 멈췄습니다. 잠시 뒤 다시 물어봐 주세요."
+        : e instanceof ApiError || e instanceof Error
+          ? e.message
+          : "상담 응답을 받지 못했습니다.";
       if (e instanceof ApiError && e.status === 429) setRemaining(0);
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) fetchMe().then(setMe).catch(() => undefined);
       setMessages((m) => [...m, { role: "system", text }]);
     } finally {
+      window.clearTimeout(timer);
       setBusy(false);
     }
   };
@@ -158,11 +182,14 @@ export default function ChatPanel({
           ),
         )}
         {busy && (
-          <p className="self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" aria-label="답변을 만드는 중">
-            <span className="inline-flex gap-1">
+          <p className="flex items-center gap-2 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
+            <span className="inline-flex gap-1" aria-hidden="true">
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93]" />
+            </span>
+            <span>
+              {stage ? STAGE_LABEL[stage] : "질문을 보내는 중"}… <span className="tabular-nums text-[#8e8e93]">{elapsed}초</span>
             </span>
           </p>
         )}
@@ -204,7 +231,7 @@ export default function ChatPanel({
 }
 
 function Answer({ reply }: { reply: ChatReply }) {
-  const c = reply.calc;
+  const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
   return (
     <div className="flex max-w-[92%] flex-col gap-2.5 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
       <p className="whitespace-pre-wrap">
@@ -226,30 +253,9 @@ function Answer({ reply }: { reply: ChatReply }) {
           ),
         )}
       </p>
-      {c && c.max_price != null && c.loan != null && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
-          {c.region && (
-            <>
-              <dt className="text-[#3a3a3c]">지역</dt>
-              <dd className="text-right">{c.region}</dd>
-            </>
-          )}
-          <dt className="text-[#3a3a3c]">살 수 있는 최대 집값</dt>
-          <dd className="text-right font-semibold tabular-nums">{formatKrwExact(c.max_price)}원</dd>
-          <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
-          <dd className="text-right tabular-nums">{formatKrwExact(c.loan)}원</dd>
-          <dt className="text-[#3a3a3c]">걸린 한도</dt>
-          <dd className="text-right">{BINDING[String(c.binding)] ?? c.binding}</dd>
-          {c.rate != null && (
-            <>
-              <dt className="text-[#3a3a3c]">금리 · 기준일</dt>
-              <dd className="text-right tabular-nums">
-                {(c.rate * 100).toFixed(2)}% · {c.as_of}
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
+      {calcs.map((c, i) => (
+        <CalcCard key={c.region ?? i} c={c} />
+      ))}
       {reply.notices.map((n) => (
         <p key={n} className="text-[12px] text-[#8a4b00]">
           {n}
@@ -265,7 +271,35 @@ function Answer({ reply }: { reply: ChatReply }) {
           </ol>
         </details>
       )}
-      {c && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
+      {calcs.length > 0 && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
     </div>
+  );
+}
+
+function CalcCard({ c }: { c: ChatCalc }) {
+  if (c.max_price == null || c.loan == null) return null;
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 rounded-[10px] bg-[#f2f2f7] px-3 py-2.5 text-[14px]">
+      {c.region && (
+        <>
+          <dt className="text-[#3a3a3c]">지역</dt>
+          <dd className="text-right font-semibold">{c.region}</dd>
+        </>
+      )}
+      <dt className="text-[#3a3a3c]">살 수 있는 최대 집값</dt>
+      <dd className="text-right font-semibold tabular-nums">{formatKrwExact(c.max_price)}원</dd>
+      <dt className="text-[#3a3a3c]">최대 대출 금액</dt>
+      <dd className="text-right tabular-nums">{formatKrwExact(c.loan)}원</dd>
+      <dt className="text-[#3a3a3c]">걸린 한도</dt>
+      <dd className="text-right">{BINDING[String(c.binding)] ?? c.binding}</dd>
+      {c.rate != null && (
+        <>
+          <dt className="text-[#3a3a3c]">금리 · 기준일</dt>
+          <dd className="text-right tabular-nums">
+            {(c.rate * 100).toFixed(2)}% · {c.as_of}
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }

@@ -312,12 +312,15 @@ export function regulatedAreaFor(areas: readonly RegulatedArea[], code: string):
   return areas.find((a) => code.startsWith(a.prefix)) ?? null;
 }
 
-/** 상담 챗봇(POST /chat). 로그인 전에는 IP 기준 하루 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 30분 뒤 지워짐). */
+/** 상담 챗봇(POST /chat, /chat/stream). 로그인·동의를 마친 사용자만, 계정당 하루 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 30분 뒤 지워짐). */
+export type ChatCalc = Partial<LoanEstimate> & { region?: string | null };
+
 export interface ChatReply {
   conversation_id: string;
   kind: "answer" | "ask" | "refuse" | "error";
   answer: string;
-  calc: (Partial<LoanEstimate> & { region?: string | null }) | null;
+  calc: ChatCalc | null;
+  calcs?: ChatCalc[]; // 여러 지역을 말했을 때 지역마다(최대 3곳)
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;
@@ -378,3 +381,71 @@ async function authPost(path: string, method: "POST" | "DELETE", body?: unknown)
 export const postConsent = () => authPost("/auth/consent", "POST", { age14: true, agree_policy: true });
 export const logout = () => authPost("/auth/logout", "POST");
 export const deleteAccount = () => authPost("/auth/account", "DELETE");
+
+/** 상담 진행 단계(서버가 각 단계를 시작할 때 보낸다). */
+export type ChatStage = "classify" | "calc" | "retrieve" | "write";
+
+/**
+ * 상담 질문을 보내고 진행 단계를 받는다(POST /chat/stream, Server-Sent Events).
+ * 단계마다 onStage를 부르고, 끝나면 답변을 돌려준다. 서버가 보낸 오류(질문 수·몰림)는 ApiError로.
+ */
+export async function postChatStream(
+  question: string,
+  conversationId: string | null,
+  onStage: (stage: ChatStage) => void,
+  signal?: AbortSignal,
+): Promise<ChatReply> {
+  const res = await fetch(`${getApiBaseUrl()}/chat/stream`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, conversation_id: conversationId }),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    let detail = `상담 응답을 받지 못했습니다 (HTTP ${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // 본문이 JSON이 아니면 기본 문구
+    }
+    throw new ApiError(res.status, detail);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let cut: number;
+    while ((cut = buf.indexOf("\n\n")) >= 0) {
+      const ev = parseSseEvent(buf.slice(0, cut));
+      buf = buf.slice(cut + 2);
+      if (!ev) continue;
+      if (ev.event === "stage") onStage((ev.data as { stage: ChatStage }).stage);
+      else if (ev.event === "result") return ev.data as ChatReply;
+      else if (ev.event === "error") {
+        const e = ev.data as { status: number; detail: string };
+        throw new ApiError(e.status, e.detail);
+      }
+    }
+  }
+  throw new ApiError(0, "상담 응답이 중간에 끊겼습니다. 다시 시도해 주세요.");
+}
+
+/** "event: x\ndata: {...}" 한 덩어리를 읽는다. 형식이 다르면 null. */
+export function parseSseEvent(block: string): { event: string; data: unknown } | null {
+  let event = "message";
+  const data: string[] = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+  }
+  if (data.length === 0) return null;
+  try {
+    return { event, data: JSON.parse(data.join("\n")) };
+  } catch {
+    return null;
+  }
+}

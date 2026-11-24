@@ -59,3 +59,36 @@ async def test_unknown_region(session: AsyncSession) -> None:
     await seed(session)
     with pytest.raises(RegionNotResolvedError):
         await loan_calc(session, LoanCalcArgs(region_name="없는동네", savings=1, annual_income=1))
+
+
+async def test_province_with_short_city_name_picks_city_not_dong(session: AsyncSession) -> None:
+    """ "경기도 구리" → 구리시(전체 이름에 '경기도 구리'가 들어간 갈매동이 아니라)."""
+    session.add(
+        Region(code="4100000000", level=RegionLevel.SIDO, name="경기도", full_name="경기도")
+    )
+    await session.flush()
+    session.add(
+        Region(
+            code="4131000000",
+            level=RegionLevel.SIGUNGU,
+            name="구리시",
+            full_name="경기도 구리시",
+            parent_code="4100000000",
+        )
+    )
+    await session.flush()
+    session.add(
+        Region(
+            code="4131010100",
+            level=RegionLevel.DONG,
+            name="갈매동",
+            full_name="경기도 구리시 갈매동",
+            parent_code="4131000000",
+        )
+    )
+    await session.flush()
+    receipt = await loan_calc(
+        session,
+        LoanCalcArgs(region_name="경기도 구리", savings=150_000_000, annual_income=80_000_000),
+    )
+    assert receipt.inputs["region_code"] == "4131000000"

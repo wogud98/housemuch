@@ -1,6 +1,15 @@
 """상담 대화 흐름(ai/chat_graph.py): 가짜 LLM·도구로 갈래마다 확인."""
 
-from app.ai.chat_graph import Category, ChatDeps, Classification, Evidence, WriteRequest, run_chat
+from app.ai.chat_graph import (
+    Category,
+    ChatDeps,
+    Classification,
+    Evidence,
+    RegionNotFoundError,
+    WriteRequest,
+    fallback_answer,
+    run_chat,
+)
 from app.domain.attest import Receipt, make_receipt
 from app.schemas.chat import LoanCalcArgs
 
@@ -145,3 +154,60 @@ async def test_law_with_evidence_writes_answer() -> None:
         {},
     )
     assert out.answer == "1회 쓸 수 있습니다[1]." and seen[0].evidence == ev
+
+
+async def test_several_regions_each_calculated_and_stages_reported() -> None:
+    names: list[str] = []
+    stages: list[str] = []
+    d = deps(
+        Classification(
+            category=LOAN,
+            region_name="경기도 구리, 남양주시",
+            savings=150_000_000,
+            annual_income=80_000_000,
+        ),
+        ["구리시와 남양주시 모두 최대 대출 1억원입니다."],
+    )
+    calc = d.calc
+
+    async def recording_calc(args: LoanCalcArgs) -> Receipt:
+        names.append(args.region_name)
+        return await calc(args)
+
+    d.calc = recording_calc
+
+    async def on_stage(s: str) -> None:
+        stages.append(s)
+
+    out = await run_chat(d, "구리, 남양주 쪽", [], {}, on_stage=on_stage)
+    assert names == ["경기도 구리", "경기도 남양주시"] and len(out.receipts) == 2
+    assert stages == ["classify", "calc", "retrieve", "write"]
+
+
+async def test_unknown_region_keeps_other_values_and_asks_only_region() -> None:
+    d = deps(
+        Classification(
+            category=LOAN, region_name="없는동네", savings=150_000_000, annual_income=80_000_000
+        ),
+        [],
+    )
+
+    async def not_found(args: LoanCalcArgs) -> Receipt:
+        raise RegionNotFoundError(args.region_name)
+
+    d.calc = not_found
+    out = await run_chat(d, "없는동네, 1억 5천, 8천", [], {})
+    assert out.kind == "ask" and "'없는동네' 지역을 찾지 못했습니다" in out.answer
+    assert out.pending == {"savings": 150_000_000, "annual_income": 80_000_000}  # 지역만 다시
+
+
+async def test_ask_does_not_repeat_storage_notice() -> None:
+    out = await run_chat(deps(Classification(category=LOAN), []), "대출 받고 싶어", [], {})
+    assert out.kind == "ask" and "저장" not in out.answer  # 안내는 화면 입력칸 아래에 늘 있음
+
+
+async def test_fallback_lists_each_region() -> None:
+    r1 = make_receipt("loan_calc", {"region_full_name": "경기도 구리시"}, OUT, "v")
+    r2 = make_receipt("loan_calc", {"region_full_name": "경기도 남양주시"}, OUT, "v")
+    text = fallback_answer([r1, r2])
+    assert "경기도 구리시: " in text and "경기도 남양주시: " in text

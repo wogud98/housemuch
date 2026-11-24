@@ -176,3 +176,33 @@ async def test_requires_login_and_consent(client: AsyncClient, session: AsyncSes
     client.cookies.set("hm_session", token)
     pending = await client.post("/chat", json={"question": "주식 추천"})
     assert pending.status_code == 403  # 첫 동의 전
+
+
+async def test_stream_sends_stages_then_result(client: AsyncClient) -> None:
+    r = await client.post("/chat/stream", json={"question": "용산, 모은 돈 1억 5천, 연봉 7천"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = [
+        (
+            b.split("\n")[0].removeprefix("event: "),
+            json.loads(b.split("\n")[1].removeprefix("data: ")),
+        )
+        for b in r.text.strip().split("\n\n")
+    ]
+    assert [e for e, _ in events] == ["stage", "stage", "stage", "stage", "result"]
+    assert [d["stage"] for e, d in events if e == "stage"] == [
+        "classify",
+        "calc",
+        "retrieve",
+        "write",
+    ]
+    result = events[-1][1]
+    assert result["calc"]["max_price"] == 250_000_000 and len(result["calcs"]) == 1
+
+
+async def test_stream_reports_quota_and_requires_login(client: AsyncClient) -> None:
+    for _ in range(5):
+        await client.post("/chat", json={"question": "주식 추천"})
+    r = await client.post("/chat/stream", json={"question": "주식 추천"})
+    assert "event: error" in r.text and '"status": 429' in r.text
+    client.cookies.set("hm_session", "nope")
+    assert (await client.post("/chat/stream", json={"question": "주식 추천"})).status_code == 401

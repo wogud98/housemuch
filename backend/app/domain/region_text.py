@@ -1,0 +1,33 @@
+"""상담에서 사용자가 말한 지역 글을 지역 이름 목록으로 나눈다(순수 함수).
+
+"경기도 구리, 남양주시 쪽" → ["경기도 구리", "경기도 남양주시"]
+- 쉼표·가운뎃점·슬래시·"와/과/랑/및/또는"으로 나눈다.
+- "쪽·근처·일대·부근·인근"처럼 위치를 흐리는 말은 뗀다.
+- 뒤 지역이 한 단어면 앞 지역의 상위 이름(예: "경기도")을 붙인다.
+- 같은 이름은 한 번만, 최대 MAX_REGIONS곳.
+"""
+
+import re
+
+MAX_REGIONS = 3
+_SPLIT = re.compile(r"\s*(?:,|·|/|\s및\s|\s또는\s|(?<=[가-힣])(?:와|과|랑|이랑)\s)\s*")
+_VAGUE = re.compile(r"\s*(?:쪽|근처|일대|부근|인근|지역|에서|으로|로)$")
+
+
+def split_regions(text: str) -> list[str]:
+    parts: list[str] = []
+    first_tokens: list[str] = []
+    for raw in _SPLIT.split(text.strip()):
+        name = raw.strip()
+        while (stripped := _VAGUE.sub("", name).strip()) != name:
+            name = stripped
+        if not name:
+            continue
+        tokens = name.split()
+        if not first_tokens:
+            first_tokens = tokens
+        elif len(tokens) == 1 and len(first_tokens) > 1:
+            name = " ".join([*first_tokens[:-1], name])  # "남양주시" → "경기도 남양주시"
+        if name not in parts:
+            parts.append(name)
+    return parts[:MAX_REGIONS]

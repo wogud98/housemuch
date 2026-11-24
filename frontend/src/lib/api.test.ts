@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { complexesUrl, markersToGeoJSON, regionUrl, regulatedAreaFor, searchUrl, statsUrl } from "./api";
+import { complexesUrl, markersToGeoJSON, parseSseEvent, regionUrl, regulatedAreaFor, searchUrl, statsUrl } from "./api";
 
 describe("statsUrl", () => {
   it("단계·유형을 쿼리로 붙인다", () => {
@@ -62,5 +62,15 @@ describe("regulatedAreaFor (이 동네가 대출 규제지역인지)", () => {
     expect(regulatedAreaFor(areas, "1117010100")?.name).toBe("서울특별시 전역");
     expect(regulatedAreaFor(areas, "4129010100")?.name).toBe("과천시");
     expect(regulatedAreaFor(areas, "4111310100")).toBeNull(); // 수원 권선구(비규제)
+  });
+});
+
+describe("parseSseEvent (상담 진행 단계 스트림)", () => {
+  it("event·data를 읽는다", () => {
+    expect(parseSseEvent('event: stage\ndata: {"stage": "calc"}')).toEqual({ event: "stage", data: { stage: "calc" } });
+  });
+  it("data가 없거나 JSON이 아니면 null", () => {
+    expect(parseSseEvent("event: stage")).toBeNull();
+    expect(parseSseEvent("event: x\ndata: {oops")).toBeNull();
   });
 });
