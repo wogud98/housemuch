@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
@@ -73,6 +73,7 @@ export default function JaeriAssistant({
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false); // 오른쪽 클릭 메뉴
+  const slotRef = useRef<HTMLDivElement>(null);
   const [treat, setTreat] = useState<{ kind: Treat; at: number } | null>(null);
   useEffect(() => {
     if (!treat) return;
@@ -142,6 +143,29 @@ export default function JaeriAssistant({
     const t = window.setTimeout(() => setOpen(false), 0);
     return () => window.clearTimeout(t);
   }, [asleep, open]);
+  // 말풍선 밖을 누르거나(지도 클릭·다른 단추) 휠로 지도를 움직이거나 Esc를 누르면 닫는다(사용자 요청 2026-11-24)
+  useEffect(() => {
+    if (!open) return;
+    const shut = () => {
+      setOpen(false);
+      writeFlag(() => window.localStorage, INTRO_KEY);
+    };
+    const outside = (e: Event) => {
+      if (e.target instanceof Node && slotRef.current?.contains(e.target)) return;
+      shut();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") shut();
+    };
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("wheel", outside, { capture: true, passive: true });
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("wheel", outside, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   if (hidden)
     return (
       <div className={SLOT}>
@@ -187,7 +211,7 @@ export default function JaeriAssistant({
   };
 
   return (
-    <div className={SLOT}>
+    <div ref={slotRef} className={SLOT}>
       {open && (
         <section
           aria-label="재리"
