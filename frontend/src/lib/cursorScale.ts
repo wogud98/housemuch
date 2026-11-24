@@ -12,7 +12,7 @@ const CURSORS = [
   { name: "arrow", cssVar: "--hm-cursor", hot: [5, 3], fallback: "auto" },
   { name: "pointer", cssVar: "--hm-cursor-pointer", hot: [4, 2], fallback: "pointer" },
   { name: "grab", cssVar: "--hm-cursor-grab", hot: [16, 16], fallback: "grab" },
-  { name: "grabbing", cssVar: "--hm-cursor-grabbing", hot: [16, 18], fallback: "grabbing" },
+  { name: "grabbing", cssVar: "--hm-cursor-grabbing", hot: [16, 16], fallback: "grabbing" },
 ] as const;
 
 export function clampCursorScale(scale: number): number {

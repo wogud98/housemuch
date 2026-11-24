@@ -11,6 +11,7 @@ import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
 import LoginPrompt from "@/components/LoginPrompt";
+import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
@@ -192,6 +193,9 @@ export default function KoreaMap() {
   const [chatMounted, setChatMounted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSide, setChatSide] = useState<"left" | "right">("right");
+  // 처음 로딩 화면: 첫 시세 색까지 다 그렸는가(지도가 처음 한가해진 순간)
+  const [firstPaint, setFirstPaint] = useState(false);
+  const [loaderTimedOut, setLoaderTimedOut] = useState(false);
   // 재리 말풍선에서 보낸 질문(상담 패널이 열리며 이어받음)
   const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
   // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
@@ -980,6 +984,23 @@ export default function KoreaMap() {
     };
   }, [mapReady, redevZone]);
 
+  // 19) 처음 로딩 화면: 시세를 받은 뒤 지도가 처음 한가해지면(첫 색칠 완료) 걷는다. 너무 오래 걸리면 20초에 걷는다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (firstPaint || !mapReady || !map || !stats) return;
+    const done = () => setFirstPaint(true);
+    map.once("idle", done);
+    return () => {
+      map.off("idle", done);
+    };
+  }, [mapReady, stats, firstPaint]);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLoaderTimedOut(true), 20_000);
+    return () => window.clearTimeout(t);
+  }, []);
+  const loadStage: LoadStage =
+    firstPaint || error || loaderTimedOut ? "done" : !mapReady ? "map" : !stats ? "data" : "draw";
+
   // 18) 커서 크기(지도 설정 슬라이더)
   useEffect(() => {
     void applyCursorScale(view.cursorScale);
@@ -1180,6 +1201,7 @@ export default function KoreaMap() {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
+      <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번) */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
         <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">

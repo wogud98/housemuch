@@ -204,15 +204,15 @@ body {
 }
 
 /*
- * 커서(사용자 결정 2026-11-24, "섞기"): 평소·누를 곳은 매끈한 형광 연두 화살표(누를 곳은 집 배지),
- * 지도 끌기는 픽셀 손. 그림을 못 불러오면 뒤의 기본 커서로. 마우스처럼 정밀한 포인터에서만 바꾼다(터치는 커서 없음).
+ * 커서(사용자 결정 2026-11-24, C안): 평소는 매끈한 형광 연두 화살표, 매물 알약 위는 집 배지 화살표,
+ * 지도 끌기는 사방 화살표 원(끄는 중엔 작고 진하게). 그림을 못 불러오면 뒤의 기본 커서로. 마우스처럼 정밀한 포인터에서만 바꾼다(터치는 커서 없음).
  * :where()로 우선순위를 0으로 둬서 disabled(not-allowed)·입력칸(text) 같은 기존 규칙을 덮지 않는다.
  */
 :root {
   --hm-cursor: url("/cursors/arrow.svg") 5 3, auto;
   --hm-cursor-pointer: url("/cursors/pointer.svg") 4 2, pointer;
   --hm-cursor-grab: url("/cursors/grab.svg") 16 16, grab;
-  --hm-cursor-grabbing: url("/cursors/grabbing.svg") 16 18, grabbing;
+  --hm-cursor-grabbing: url("/cursors/grabbing.svg") 16 16, grabbing;
 }
 @media (pointer: fine) {
   :where(html, body) {
@@ -307,5 +307,253 @@ body {
   .hm-jaeri,
   .hm-zzz {
     animation: none;
+  }
+}
+
+/* ───────── 처음 로딩 화면(SplashLoader.tsx) ───────── */
+.hm-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  /* 지도 바다색(#0f8ea6)을 가운데가 밝게 */
+  background: radial-gradient(ellipse at 50% 42%, #33b6c9 0%, #0f8ea6 55%, #0a6e84 100%);
+  transition:
+    opacity 0.6s var(--hm-ease-in-out),
+    transform 0.6s var(--hm-ease-in-out),
+    filter 0.6s var(--hm-ease-in-out);
+}
+.hm-loader-done {
+  opacity: 0;
+  transform: scale(1.04);
+  filter: blur(6px);
+  pointer-events: none;
+}
+.hm-loader-caustic {
+  position: absolute;
+  inset: -12%;
+  background: #fff;
+  filter: url(#hm-ld-caustic);
+  opacity: 0.36;
+  will-change: transform;
+  animation: hm-ld-drift 22s linear infinite;
+}
+.hm-loader-caustic-b {
+  filter: url(#hm-ld-caustic2);
+  opacity: 0.2;
+  animation-duration: 31s;
+  animation-direction: reverse;
+}
+@keyframes hm-ld-drift {
+  0%,
+  100% {
+    transform: translate3d(-2%, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, -2%, 0) scale(1.06);
+  }
+}
+.hm-loader-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(4, 60, 72, 0.3) 100%);
+}
+/* 유리 카드: 사이트 패널(hm-glass)과 같은 질감 */
+.hm-loader-tile {
+  width: min(280px, 62vw);
+  aspect-ratio: 1;
+  border-radius: 22%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.64));
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 30px 60px -18px rgba(4, 60, 72, 0.55),
+    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  animation: hm-ld-card 0.7s var(--hm-ease-out) both;
+}
+@keyframes hm-ld-card {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+}
+.hm-ld-land {
+  fill: var(--a);
+  stroke: #fff;
+  stroke-width: 9;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  animation:
+    hm-ld-tone 2.6s ease-in-out infinite,
+    hm-ld-pop 0.6s var(--hm-ease-out) both;
+}
+/* 그라파이트(기본 지도 색) 단계를 오간다 */
+.hm-ld-l1 { --a: #eeeaea; --b: #b1a8a8; animation-delay: 0s, 0.05s; }
+.hm-ld-l2 { --a: #d0c8c8; --b: #908686; animation-delay: 0.35s, 0.12s; }
+.hm-ld-l3 { --a: #b1a8a8; --b: #534747; animation-delay: 0.7s, 0.19s; }
+.hm-ld-l4 { --a: #e0dada; --b: #908686; animation-delay: 1.05s, 0.26s; }
+.hm-ld-l5 { --a: #c4bcbc; --b: #716665; animation-delay: 1.4s, 0.33s; }
+.hm-ld-l6 { --a: #908686; --b: #362a2a; animation-delay: 1.75s, 0.4s; }
+@keyframes hm-ld-tone {
+  0%,
+  100% {
+    fill: var(--a);
+  }
+  50% {
+    fill: var(--b);
+  }
+}
+@keyframes hm-ld-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.hm-ld-hot {
+  fill: url(#hm-ld-hot);
+  stroke: #fff;
+  stroke-width: 9;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  animation: hm-ld-pop 0.6s 0.2s var(--hm-ease-out) both;
+}
+.hm-ld-pin-wrap {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hm-ld-drop 1s 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.hm-ld-pin {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hm-ld-float 1.9s 1.6s ease-in-out infinite;
+}
+@keyframes hm-ld-drop {
+  0% { transform: translateY(-190px) scaleY(1.08); opacity: 0; }
+  30% { opacity: 1; }
+  62% { transform: translateY(0) scale(1.1, 0.88); }
+  80% { transform: translateY(-14px) scale(0.97, 1.03); }
+  100% { transform: none; }
+}
+@keyframes hm-ld-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-16px);
+  }
+}
+.hm-ld-shadow {
+  fill: #0a3a5c;
+  opacity: 0.28;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hm-ld-shadow 1.9s 1.6s ease-in-out infinite;
+}
+@keyframes hm-ld-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.28;
+  }
+  50% {
+    transform: scale(0.7);
+    opacity: 0.14;
+  }
+}
+.hm-ld-ripple {
+  fill: none;
+  stroke: #0a84ff;
+  stroke-width: 5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hm-ld-ripple 1.9s 1.6s ease-out infinite;
+}
+.hm-ld-ripple-2 {
+  animation-delay: 2.55s;
+}
+@keyframes hm-ld-ripple {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.hm-loader-brand {
+  font-size: clamp(28px, 4.4vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(4, 60, 72, 0.35);
+  animation: hm-ld-up 0.6s 0.35s var(--hm-ease-out) both;
+}
+.hm-loader-msg {
+  margin-top: -6px;
+  min-height: 1.4em;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 15px;
+  font-weight: 500;
+  text-shadow: 0 1px 8px rgba(4, 60, 72, 0.35);
+  animation: hm-ld-up 0.6s 0.5s var(--hm-ease-out) both;
+}
+.hm-loader-dots span {
+  display: inline-block;
+  animation: hm-ld-dot 1.2s infinite both;
+}
+.hm-loader-dots span:nth-child(2) { animation-delay: 0.18s; }
+.hm-loader-dots span:nth-child(3) { animation-delay: 0.36s; }
+@keyframes hm-ld-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+@keyframes hm-ld-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.hm-loader-bar {
+  width: min(220px, 50vw);
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.32);
+  overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset;
+  animation: hm-ld-up 0.6s 0.6s var(--hm-ease-out) both;
+}
+.hm-loader-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fff;
+  transition: width 0.45s var(--hm-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-loader-caustic,
+  .hm-ld-land,
+  .hm-ld-pin,
+  .hm-ld-shadow,
+  .hm-ld-ripple,
+  .hm-loader-dots span {
+    animation: none !important;
+  }
+  .hm-ld-pin-wrap,
+  .hm-ld-hot,
+  .hm-loader-tile,
+  .hm-loader-brand,
+  .hm-loader-msg,
+  .hm-loader-bar {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
   }
 }
