@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import Link from "next/link";
+
+import Popover from "@/components/Popover";
+import SlidePresence from "@/components/SlidePresence";
+import { deleteAccount, fetchMe, loginUrl, logout, type Me, postConsent } from "@/lib/api";
+
+const LOGIN_RESULT: Record<string, string> = {
+  failed: "로그인하지 못했습니다. 다시 시도해 주세요.",
+  cancelled: "로그인을 취소했습니다.",
+  unavailable: "이 로그인 방식은 아직 준비되지 않았습니다.",
+};
+
+/**
+ * 상단 로그인 메뉴(ADR-0006). 로그인 전: Google·카카오 선택. 로그인 뒤: 닉네임 → 로그아웃·탈퇴.
+ * 첫 로그인은 만 14세 이상 확인 + 처리방침 동의 창을 띄운다. 로그인은 지도·시세·계산에 필요 없고 상담 질문 수에만 쓴다.
+ */
+export default function AuthMenu() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const refresh = useCallback(() => {
+    fetchMe()
+      .then(setMe)
+      .catch(() => setMe(null));
+  }, []);
+
+  useEffect(() => {
+    // 로그인 화면에서 돌아오면 ?login=… 이 붙어 있다: 안내를 띄우고 주소에서 지운다
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("login");
+    const t = window.setTimeout(() => {
+      if (result && LOGIN_RESULT[result]) setNotice(LOGIN_RESULT[result]);
+      refresh();
+    }, 0);
+    if (result) {
+      params.delete("login");
+      const q = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (q ? `?${q}` : ""));
+    }
+    return () => window.clearTimeout(t);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const run = async (fn: () => Promise<void>, done: string) => {
+    try {
+      await fn();
+      setNotice(done);
+    } catch {
+      setNotice("요청을 처리하지 못했습니다.");
+    } finally {
+      setConfirmDelete(false);
+      refresh();
+    }
+  };
+
+  return (
+    <>
+      {me?.logged_in ? (
+        <Popover
+          label="내 계정"
+          trigger={
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-[#0071e3] text-[12px] font-semibold text-white">
+                {me.nickname?.slice(0, 1) ?? "?"}
+              </span>
+              {me.nickname}
+            </span>
+          }
+          triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-3.5 text-[14px] font-medium text-[#1d1d1f]"
+        >
+          <span className="block text-[12px] text-[#6e6e73]">{me.provider === "kakao" ? "카카오" : "Google"} 계정으로 로그인</span>
+          <button type="button" onClick={() => void run(logout, "로그아웃했습니다.")} className="mt-2 block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]">
+            로그아웃
+          </button>
+          {confirmDelete ? (
+            <span className="mt-1 block rounded-lg bg-[#fff4f2] p-2 text-[12px] text-[#3a3a3c]">
+              탈퇴하면 계정과 로그인 기록이 바로 지워집니다.
+              <button type="button" onClick={() => void run(deleteAccount, "탈퇴했습니다.")} className="mt-1.5 block w-full rounded-md bg-[#d70015] py-1.5 text-[13px] font-semibold text-white">
+                탈퇴하기
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmDelete(true)} className="block w-full rounded-lg px-2 py-1.5 text-left text-[#d70015] hover:bg-[#f2f2f7]">
+              탈퇴
+            </button>
+          )}
+        </Popover>
+      ) : (
+        <Popover
+          label="로그인"
+          trigger={<span>로그인</span>}
+          triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-4 text-[14px] font-medium text-[#1d1d1f]"
+        >
+          <span className="block text-[13px] font-semibold">로그인</span>
+          <span className="mt-0.5 block text-[12px] text-[#6e6e73]">지도·시세·계산은 로그인 없이 쓸 수 있습니다. 로그인하면 상담 질문 수를 계정으로 관리합니다.</span>
+          <a href={loginUrl("google")} className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+            Google로 계속하기
+          </a>
+          <a href={loginUrl("kakao")} className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+            카카오로 계속하기
+          </a>
+          <Link href="/privacy" className="mt-2 block text-center text-[12px] text-[#0066cc] hover:underline">
+            개인정보 처리방침
+          </Link>
+        </Popover>
+      )}
+
+      {/* 첫 로그인: 만 14세 이상 확인 + 처리방침 동의 */}
+      <div className="fixed inset-x-4 bottom-8 z-50 flex justify-center sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
+        <SlidePresence value={me?.logged_in && me.needs_consent ? me : null} side="bottom" render={(m) => <ConsentCard me={m} onDone={() => { setNotice("동의를 마쳤습니다."); refresh(); }} />} />
+      </div>
+      {notice && (
+        <p role="status" className="hm-glass hm-sheet-enter fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-[#1d1d1f]">
+          {notice}
+        </p>
+      )}
+    </>
+  );
+}
+
+function ConsentCard({ me, onDone }: { me: Me; onDone: () => void }) {
+  const [age, setAge] = useState(false);
+  const [policy, setPolicy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section aria-label="가입 동의" className="hm-sheet w-[22rem] p-5 text-[14px] text-[#1d1d1f]">
+      <h2 className="text-[18px] font-bold">{me.nickname}님, 반갑습니다</h2>
+      <p className="mt-1 text-[13px] text-[#6e6e73]">처음 로그인하셨습니다. 아래 두 가지에 동의해야 로그인 기능을 쓸 수 있습니다.</p>
+      <label className="mt-3 flex items-center gap-2">
+        <input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} className="size-4 accent-[#0071e3]" />
+        만 14세 이상입니다
+      </label>
+      <label className="mt-2 flex items-center gap-2">
+        <input type="checkbox" checked={policy} onChange={(e) => setPolicy(e.target.checked)} className="size-4 accent-[#0071e3]" />
+        <span>
+          <a href="/privacy" target="_blank" className="text-[#0066cc] underline">
+            개인정보 처리방침
+          </a>
+          ({me.policy_version})에 동의합니다
+        </span>
+      </label>
+      <button
+        type="button"
+        disabled={!age || !policy || busy}
+        onClick={() => {
+          setBusy(true);
+          postConsent()
+            .then(onDone)
+            .catch(() => setBusy(false));
+        }}
+        className="mt-4 h-10 w-full rounded-xl bg-[#0071e3] font-semibold text-white disabled:bg-[#c7c7cc]"
+      >
+        동의하고 시작하기
+      </button>
+      <p className="mt-2 text-[11px] text-[#6e6e73]">동의하지 않으려면 계정 메뉴에서 탈퇴할 수 있습니다. 이메일은 받지 않습니다.</p>
+    </section>
+  );
+}

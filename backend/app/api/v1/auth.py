@@ -46,10 +46,9 @@ def _front(query: str) -> str:
 async def login(provider: Provider, kv: Annotated[KV, Depends(redis_dep)]) -> RedirectResponse:
     try:
         url = await svc.start_login(kv, provider)
-    except svc.ProviderNotConfiguredError as e:
-        raise HTTPException(
-            status_code=503, detail="이 로그인 방식은 아직 준비되지 않았습니다"
-        ) from e
+    except svc.ProviderNotConfiguredError:
+        # 브라우저가 직접 여는 주소라 오류 글자 대신 지도 화면으로 돌려보내 안내한다
+        return RedirectResponse(_front("login=unavailable"), status_code=302)
     return RedirectResponse(url, status_code=302)
 
 

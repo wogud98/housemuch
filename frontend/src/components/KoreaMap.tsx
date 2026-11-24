@@ -7,6 +7,7 @@ import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl 
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import AuthMenu from "@/components/AuthMenu";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
@@ -1153,6 +1154,7 @@ export default function KoreaMap() {
           </svg>
           상담
         </button>
+        <AuthMenu />
         {error && (
           <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
             {error}. 잠시 뒤 다시 시도해 주세요.

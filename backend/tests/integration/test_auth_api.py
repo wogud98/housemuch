@@ -140,5 +140,8 @@ async def test_login_consent_logout_and_delete(client: AsyncClient, session: Asy
 async def test_bad_state_and_unconfigured_provider(client: AsyncClient) -> None:
     r = await client.get("/auth/google/callback", params={"code": "x", "state": "never-issued"})
     assert r.headers["location"].endswith("?login=failed")
-    assert (await client.get("/auth/kakao/login")).status_code == 503  # 카카오 키 없음
+    unavailable = await client.get("/auth/kakao/login")  # 카카오 키 없음 → 지도 화면에서 안내
+    assert unavailable.status_code == 302 and unavailable.headers["location"].endswith(
+        "?login=unavailable"
+    )
     assert (await client.get("/auth/naver/login")).status_code == 422

@@ -327,6 +327,7 @@ export async function postChat(question: string, conversationId: string | null, 
   const res = await fetch(`${getApiBaseUrl()}/chat`, {
     ...init,
     method: "POST",
+    credentials: "include", // 로그인했으면 질문 수를 계정 기준으로
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, conversation_id: conversationId }),
   });
@@ -342,3 +343,38 @@ export async function postChat(question: string, conversationId: string | null, 
   }
   return (await res.json()) as ChatReply;
 }
+
+/** 로그인(ADR-0006). 세션은 HttpOnly 쿠키라 화면 코드는 값을 볼 수 없고, 요청에 credentials: "include"만 붙인다. */
+export interface Me {
+  logged_in: boolean;
+  nickname: string | null;
+  provider: "google" | "kakao" | null;
+  needs_consent: boolean;
+  policy_version: string;
+}
+
+const CSRF_HEADERS = { "X-Requested-With": "housemuch" };
+
+export function loginUrl(provider: "google" | "kakao"): string {
+  return `${getApiBaseUrl()}/auth/${provider}/login`;
+}
+
+export async function fetchMe(init?: RequestInit): Promise<Me> {
+  const res = await fetch(`${getApiBaseUrl()}/auth/me`, { ...init, credentials: "include" });
+  if (!res.ok) throw new ApiError(res.status, `로그인 상태를 확인하지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as Me;
+}
+
+async function authPost(path: string, method: "POST" | "DELETE", body?: unknown): Promise<void> {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    method,
+    credentials: "include",
+    headers: { ...CSRF_HEADERS, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new ApiError(res.status, `요청을 처리하지 못했습니다 (HTTP ${res.status})`);
+}
+
+export const postConsent = () => authPost("/auth/consent", "POST", { age14: true, agree_policy: true });
+export const logout = () => authPost("/auth/logout", "POST");
+export const deleteAccount = () => authPost("/auth/account", "DELETE");
