@@ -1,5 +1,6 @@
 """POST /chat: 되묻기 → 계산, 하루 질문 수 제한, 저장되는 대화에 개인정보 없음(Redis·LLM은 가짜)."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -19,7 +20,9 @@ from app.domain.housing import RegionLevel
 from app.main import create_app
 from app.models import Region
 from app.repositories import auth as auth_repo
+from app.schemas.chat import ChatRequest
 from app.services import auth as auth_svc
+from app.services import chat as chat_svc
 
 
 class FakeKV:
@@ -42,6 +45,12 @@ class FakeKV:
     async def decr(self, key: str) -> int:
         self.data[key] = int(self.data.get(key, 0)) - 1
         return int(self.data[key])
+
+    async def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+    async def getdel(self, key: str) -> Any:
+        return self.data.pop(key, None)
 
 
 LIMIT = Settings().chat_daily_limit  # 하루 질문 수(설정값을 따른다)
@@ -212,3 +221,23 @@ async def test_stream_reports_quota_and_requires_login(client: AsyncClient) -> N
     assert "event: error" in r.text and '"status": 429' in r.text
     client.cookies.set("hm_session", "nope")
     assert (await client.post("/chat/stream", json={"question": "주식 추천"})).status_code == 401
+
+
+async def test_cancelled_question_is_not_counted(
+    client: AsyncClient, kv: FakeKV, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """답을 기다리다 연결이 끊겨(패널·탭 닫기) 작업이 취소되면 질문 수를 되돌린다."""
+    started = asyncio.Event()
+
+    async def slow(q: str, h: list[dict[str, str]]) -> Classification:
+        started.set()
+        await asyncio.sleep(30)
+        raise AssertionError("취소돼야 한다")
+
+    monkeypatch.setattr(llm_steps, "classify", slow)
+    task = asyncio.create_task(chat_svc.ask(session, kv, "user:x", ChatRequest(question="구리")))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sum(int(v) for k, v in kv.data.items() if k.startswith("chat:quota:user:x")) == 0

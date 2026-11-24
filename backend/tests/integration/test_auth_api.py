@@ -35,6 +35,9 @@ class FakeKV:
     async def delete(self, key: str) -> None:
         self.data.pop(key, None)
 
+    async def getdel(self, key: str) -> Any:
+        return self.data.pop(key, None)
+
     async def incr(self, key: str) -> int:
         self.data[key] = int(self.data.get(key, 0)) + 1
         return int(self.data[key])
@@ -166,3 +169,14 @@ async def test_popup_flag_round_trips_to_done_page(client: AsyncClient) -> None:
     # 취소한 state는 지워져 다시 쓸 수 없다
     replay = await client.get("/auth/google/callback", params={"code": "c", "state": state2})
     assert replay.headers["location"].endswith("/auth/done?login=failed")
+
+
+async def test_callback_needs_the_browser_that_started_login(client: AsyncClient) -> None:
+    """로그인 CSRF: 남이 시작한 로그인의 완료 링크(브라우저 쿠키 없음)는 거절, 팝업이면 실패도 popup=1로."""
+    start = await client.get("/auth/google/login", params={"popup": "true"})
+    assert start.cookies.get("hm_login")
+    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    client.cookies.clear()  # 다른 브라우저(피해자)
+    cb = await client.get("/auth/google/callback", params={"code": "c", "state": state})
+    assert cb.headers["location"].endswith("/auth/done?login=failed&popup=1")
+    assert "hm_session" not in cb.cookies

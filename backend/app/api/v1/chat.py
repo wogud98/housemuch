@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from typing import Annotated
 
@@ -17,6 +18,7 @@ from app.services import auth as auth_svc
 from app.services.chat import KV, QuotaExceededError, ask
 
 router = APIRouter(tags=["chat"])
+logger = logging.getLogger(__name__)
 
 
 _ERRORS: dict[type[Exception], tuple[int, str]] = {
@@ -91,6 +93,17 @@ async def chat_stream(
             except tuple(_ERRORS) as e:
                 status, detail = _ERRORS[type(e)]
                 await queue.put(_sse("error", {"status": status, "detail": detail}))
+            except Exception:  # Redis 장애 등 예상 밖 오류: 말없이 끊지 않고 알린다
+                logger.exception("상담 스트림 처리 실패")
+                await queue.put(
+                    _sse(
+                        "error",
+                        {
+                            "status": 500,
+                            "detail": "상담을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+                        },
+                    )
+                )
             finally:
                 await queue.put(None)
 

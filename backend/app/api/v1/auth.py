@@ -40,6 +40,18 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
+def _set_login_cookie(response: Response, state: str) -> None:
+    response.set_cookie(
+        svc.LOGIN_COOKIE,
+        state,
+        max_age=svc.STATE_TTL_S,
+        httponly=True,
+        samesite="lax",  # 제공자에서 돌아오는 주소 이동(GET)에는 실린다
+        secure=get_settings().env is Environment.PRODUCTION,
+        path="/auth",
+    )
+
+
 def _front(query: str, popup: bool = False) -> str:
     """로그인 결과는 프런트엔드의 완료 페이지로 보낸다. 팝업으로 열린 로그인이면 그 페이지가 원래 창에 알리고 닫히고,
     팝업이 아니면(팝업이 막혀 페이지 이동으로 로그인) 지도 화면으로 돌려보낸다(새로고침 없는 로그인, 2026-11-24)."""
@@ -51,11 +63,13 @@ async def login(
     provider: Provider, kv: Annotated[KV, Depends(redis_dep)], popup: bool = False
 ) -> RedirectResponse:
     try:
-        url = await svc.start_login(kv, provider, popup=popup)
+        start = await svc.start_login(kv, provider, popup=popup)
     except svc.ProviderNotConfiguredError:
         # 브라우저가 직접 여는 주소라 오류 글자 대신 지도 화면으로 돌려보내 안내한다
         return RedirectResponse(_front("login=unavailable", popup), status_code=302)
-    return RedirectResponse(url, status_code=302)
+    res = RedirectResponse(start.url, status_code=302)
+    _set_login_cookie(res, start.state)
+    return res
 
 
 @router.get("/auth/{provider}/callback")
@@ -65,21 +79,27 @@ async def callback(
     kv: Annotated[KV, Depends(redis_dep)],
     code: str | None = None,
     state: str | None = None,
+    hm_login: Annotated[str | None, Cookie()] = None,
 ) -> RedirectResponse:
     if not code or not state:  # 사용자가 동의 화면에서 취소한 경우 등
         popup = await svc.abandon_login(kv, state)
-        return RedirectResponse(_front("login=cancelled", popup), status_code=302)
-    try:
-        async with httpx.AsyncClient() as http:
-            result = await svc.finish_login(session, kv, http, provider, code, state)
-    except svc.AuthError as e:
-        logger.warning("로그인 실패(%s): %s", provider, e)  # 제공자 오류 코드만(시크릿·코드 없음)
-        return RedirectResponse(_front("login=failed"), status_code=302)
-    res = RedirectResponse(
-        _front("login=consent" if result.needs_consent else "login=ok", result.popup),
-        status_code=302,
-    )
-    _set_cookie(res, result.token)
+        res = RedirectResponse(_front("login=cancelled", popup), status_code=302)
+    else:
+        try:
+            async with httpx.AsyncClient() as http:
+                result = await svc.finish_login(session, kv, http, provider, code, state, hm_login)
+        except svc.AuthError as e:
+            logger.warning(
+                "로그인 실패(%s): %s", provider, e
+            )  # 제공자 오류 코드만(시크릿·코드 없음)
+            res = RedirectResponse(_front("login=failed", e.popup), status_code=302)
+        else:
+            res = RedirectResponse(
+                _front("login=consent" if result.needs_consent else "login=ok", result.popup),
+                status_code=302,
+            )
+            _set_cookie(res, result.token)
+    res.delete_cookie(svc.LOGIN_COOKIE, path="/auth")  # 한 번 쓰면 끝
     return res
 
 

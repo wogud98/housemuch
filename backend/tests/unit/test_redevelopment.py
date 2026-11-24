@@ -89,6 +89,9 @@ def test_national_skips_seoul_and_land_use_pieces() -> None:
     for piece in ("공공보행통로", "정비기반시설(도로)", "종교시설용지", "공동주택용지"):
         assert national_zone_properties(_rec(piece), "UD602") is None
     assert national_zone_properties(_rec("", "정비기반시설(구거)"), "UD602") is None
+    # 지명에 '용지'가 든 진짜 구역(창원 용지동)은 넣는다
+    real = national_zone_properties(_rec("용지1구역 재건축", sgg="48121"), "UD602")
+    assert real is not None and real["kind"] == "재건축"
     assert national_zone_properties(_rec("정비구역"), "UD999") is None
 
 

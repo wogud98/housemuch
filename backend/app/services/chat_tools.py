@@ -55,6 +55,9 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
     if region is None:
         res = await search(session, name, limit=3)
         region = next((i for i in res.items if i.kind == "region"), None)
+    if region is None and len(name) > 2 and name.endswith("로"):
+        # "구리로"처럼 조사 "로"가 붙은 채 온 이름: 뗀 이름으로 한 번 더(종로·구로는 위에서 이미 찾힘)
+        return await resolve_region(session, name[:-1])
     if region is None:
         raise RegionNotResolvedError(name)
     full = f"{region.subtitle} {region.name}".strip()

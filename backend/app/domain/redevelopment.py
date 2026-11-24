@@ -183,7 +183,8 @@ def national_file(name: str) -> str | None:
     return m.group(1)
 
 
-# 구역이 아니라 구역 안의 땅 쓰임 조각(도로·보행통로·용지 등)은 넣지 않는다. 2026-11 파일에서 확인한 이름들
+# 구역이 아니라 구역 안의 땅 쓰임 조각(도로·보행통로·용지 등)은 넣지 않는다. 2026-11 파일에서 확인한 이름들.
+# 단 구역을 뜻하는 말(_ZONE_WORDS)이 함께 있으면 구역이다(예: 창원 용지동의 "용지1구역 재건축")
 _PIECE_WORDS = (
     "용지",
     "도로",
@@ -196,6 +197,13 @@ _PIECE_WORDS = (
     "지적재조사",
 )
 # 이름 대신 메모가 적힌 칸(예: "(자세한사항은 별도문의 : 건축과)")은 이름으로 쓰지 않는다
+_ZONE_WORDS = ("구역", "지구", "재개발", "재건축", "주거환경", "정비사업", "촉진")
+
+
+def _is_piece(text_: str) -> bool:
+    return any(w in text_ for w in _PIECE_WORDS) and not any(w in text_ for w in _ZONE_WORDS)
+
+
 _NOTE_WORDS = ("문의", "협의", "고시", "변경", "참조", "완료", "\n", "\r")
 _GENERIC_NAMES = ("정비구역", "재정비촉진구역", "재정비촉진지구")
 
@@ -244,9 +252,7 @@ def national_zone_properties(record: dict[str, Any], layer: str) -> dict[str, An
     if layer not in NATIONAL_LAYERS or sigungu.startswith("11"):  # 서울은 서울플랜+(단계 정보 있음)
         return None
     alias, remark = str(record.get("ALIAS") or ""), str(record.get("REMARK") or "")
-    if any(w in alias for w in _PIECE_WORDS) or (
-        not alias.strip() and any(w in remark for w in _PIECE_WORDS)
-    ):
+    if _is_piece(alias) or (not alias.strip() and _is_piece(remark)):
         return None
     kind = _national_kind(layer, f"{alias} {remark}")
     name = next(

@@ -3,7 +3,8 @@
 /**
  * 로그인 상태 공용 저장소(ADR-0006). 상단 계정 메뉴·상담·살 수 있는 곳·지도 설정이 같은 값을 본다.
  * undefined = 아직 확인 중, null = 확인 실패(로그인 안 한 것으로 다룸).
- * 로그아웃 상태가 되면 이 브라우저에 남긴 개인 입력(살 수 있는 곳)을 지운다.
+ * 서버가 "로그인 안 됨"이라고 분명히 답했을 때만 이 브라우저에 남긴 개인 입력(살 수 있는 곳)을 지운다.
+ * 확인 요청이 잠깐 실패하면(네트워크·서버 재시작) 앞서 알던 상태를 그대로 두고 아무것도 지우지 않는다.
  */
 import { useSyncExternalStore } from "react";
 
@@ -22,13 +23,13 @@ export function refreshMe(): Promise<void> {
   pending ??= fetchMe()
     .then((m) => {
       current = m;
+      if (!m.logged_in) for (const f of onLogout) f();
     })
     .catch(() => {
-      current = null;
+      current ??= null; // 처음 확인이 실패하면 로그인 안 한 것으로, 이미 알던 상태는 유지
     })
     .finally(() => {
       pending = null;
-      if (!isReady(current)) for (const f of onLogout) f();
       emit();
     });
   return pending;

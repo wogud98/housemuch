@@ -38,6 +38,7 @@ class KV(Protocol):
     async def expire(self, key: str, seconds: int) -> Any: ...
     async def decr(self, key: str) -> int: ...
     async def delete(self, key: str) -> Any: ...
+    async def getdel(self, key: str) -> Any: ...
 
 
 class QuotaExceededError(Exception):
@@ -76,6 +77,11 @@ async def ask(
         await refund_quota(kv, client)
         raise
     except QuotaExceededError:
+        raise
+    except (
+        asyncio.CancelledError
+    ):  # 사용자가 패널·탭을 닫거나 화면 쪽 제한 시간에 걸려 연결이 끊김: 답을 못 줬으니 되돌림
+        await asyncio.shield(refund_quota(kv, client))
         raise
     except Exception as e:  # LLM 제공자 오류(503·429 등)·시간 초과: 사용자 탓이 아니니 질문 수를 되돌리고 잠시 뒤 다시
         await refund_quota(kv, client)
