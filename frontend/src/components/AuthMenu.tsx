@@ -75,8 +75,10 @@ export default function AuthMenu() {
 
   return (
     <>
+      {/* key: 로그인 전·후 메뉴를 다른 부품으로(로그인 메뉴가 열린 채 로그인돼도 계정 메뉴가 저절로 열리지 않게) */}
       {me?.logged_in ? (
         <Popover
+          key="account"
           label="내 계정"
           trigger={
             <span className="flex items-center gap-1.5">
@@ -107,6 +109,7 @@ export default function AuthMenu() {
         </Popover>
       ) : (
         <Popover
+          key="login"
           label="로그인"
           trigger={<span>로그인</span>}
           triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-4 text-[14px] font-medium text-[#1d1d1f]"
