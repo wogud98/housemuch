@@ -154,11 +154,11 @@ export function traceGradient(p: number, color: string = SELECTION_COLOR): unkno
   return ["interpolate", ["linear"], ["line-progress"], 0, on, p, on, Math.min(p + 0.001, 1), off];
 }
 
-/** 지하철 노선 굵기(확대 단계 → px). 흰 테두리는 양쪽 1px씩 더 굵다. KoreaMap 노선 레이어와 선택 테두리 위치 계산이 같이 쓴다. */
+/** 지하철 노선 굵기(확대 단계 → px, 사용자 요청으로 처음 값의 절반, 2026-11-24). 흰 테두리는 양쪽 1px씩 더 굵다. KoreaMap 노선 레이어와 선택 테두리 위치 계산이 같이 쓴다. */
 export const SUBWAY_WIDTH_STOPS = [
-  [8, 1.2],
-  [12, 2.5],
-  [16, 5],
+  [8, 0.6],
+  [12, 1.25],
+  [16, 2.5],
 ] as const;
 const zoomStops = (f: (w: number) => number): unknown[] => [
   "interpolate",
@@ -186,12 +186,13 @@ export function selectionWidth(k: number): unknown[] {
  * 안쪽 = 선 진행 방향의 오른쪽(양수 offset): 타일의 바깥 고리는 화면 기준 시계 방향이고,
  * 경계선 API도 같은 방향으로 맞춰 보낸다(backend ST_ForcePolygonCCW: 경위도 기준 반시계 = 화면 기준 시계).
  */
+const EDGE_GAP = 0.05; // 맞닿는 두 선 사이 아주 작은 여유(소수 반올림으로 겹치지 않게)
 export function selectionOffset(): unknown[] {
   return [
     "interpolate",
     ["linear"],
     ["zoom"],
-    ...SELECTION_WIDTH_STOPS.flatMap(([z, w], i) => [z, round2((SUBWAY_WIDTH_STOPS[i][1] + 2) / 2 + w / 2)]),
+    ...SELECTION_WIDTH_STOPS.flatMap(([z, w], i) => [z, round2((SUBWAY_WIDTH_STOPS[i][1] + 2) / 2 + w / 2 + EDGE_GAP)]),
   ];
 }
 
