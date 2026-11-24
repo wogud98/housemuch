@@ -57,6 +57,14 @@ def test_evidence_requires_stable_and_human_and_in_force() -> None:
     )
     assert usable_as_evidence(human, date(2026, 11, 23))
     assert not usable_as_evidence(human, date(2025, 12, 31))  # 시행 전
+    delegated = parse_doc(
+        "a.md",
+        DOC.replace("status: draft", "status: stable").replace(
+            "verified: { by: agent:sonnet, at: 2026-11-23T17:00:00+09:00 }",
+            "verified:\n  - { by: agent:opus, at: 2026-11-24T10:00:00+09:00, delegated_by: human:owner }",
+        ),
+    )
+    assert usable_as_evidence(delegated, date(2026, 11, 24))  # 사람이 맡긴 확인은 인정(기록에 남음)
 
 
 def test_missing_frontmatter_or_type() -> None:

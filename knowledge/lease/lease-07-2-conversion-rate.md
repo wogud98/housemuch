@@ -15,7 +15,10 @@ sources:
     author: org:법제처
     last_modified: 2026-07-01T00:00:00+09:00
 generated: { by: agent:claude-code, at: 2026-11-23T17:00:00+09:00 }
-status: draft
+verified:
+  - { by: agent:claude-sonnet, at: 2026-11-23T18:30:00+09:00, note: "원문 대조 검토 2회(요지 수정 반영)" }
+  - { by: agent:claude-opus, at: 2026-11-24T10:00:00+09:00, delegated_by: "human:owner", note: "사용자 위임으로 원문과 문장 단위 재확인" }
+status: stable
 stale_after: 2027-05-23T00:00:00+09:00
 effective_from: 2026-01-02
 effective_to: null
