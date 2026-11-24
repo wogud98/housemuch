@@ -1,0 +1,79 @@
+/**
+ * 상담 도우미 "재리"(사용자 결정 2026-11-24): 옛 Office 도우미처럼 지도 구석에 앉아 있다가 말을 걸고,
+ * 상담 단계마다 다른 그림으로 지금 하는 일을 보여 준다. 상담을 한동안 안 쓰면 잠든다(누르면 깸).
+ * 그림: public/assistant/*.webp (AI 이미지 생성 도구로 만든 그림, 바탕을 지워 씀)
+ */
+import { useSyncExternalStore } from "react";
+
+import type { ChatReply, ChatStage } from "@/lib/api";
+
+export type JaeriPose = "wave" | "sit" | "think" | "desk" | "read" | "paper" | "sleep";
+
+export const POSE_ALT: Record<JaeriPose, string> = {
+  wave: "손을 흔드는 재리",
+  sit: "앉아서 바라보는 재리",
+  think: "고개를 갸웃하며 생각하는 재리",
+  desk: "책상에서 메모하는 재리",
+  read: "안경을 쓰고 책을 읽는 재리",
+  paper: "종이를 들어 보이는 재리",
+  sleep: "잠든 재리",
+};
+
+export const poseSrc = (p: JaeriPose) => `/assistant/${p}.webp`;
+
+/** 서버가 알려 주는 진행 단계 → 그림(아직 단계가 안 왔으면 생각하는 그림) */
+export function poseForStage(stage: ChatStage | null): JaeriPose {
+  if (stage === "calc" || stage === "write") return "desk";
+  if (stage === "retrieve") return "read";
+  return "think";
+}
+
+/** 답변 종류 → 답변 옆 그림 */
+export function poseForReply(kind: ChatReply["kind"]): JaeriPose {
+  if (kind === "answer") return "paper";
+  if (kind === "ask") return "sit";
+  return "think";
+}
+
+/** 재리를 누르지 않고 상담도 쓰지 않은 채 이만큼 지나면 잠든다(지도를 쓰는 중이어도, 로그인 여부와 상관없이) */
+export const SLEEP_AFTER_MS = 2 * 60_000;
+
+/** 지도 단추 줄의 재리 그림: 로그인 전엔 늘 잠(사용자 결정 2026-11-24, 누르면 로그인 안내) /
+ * 오래 안 건드렸거나 오늘 질문을 다 썼으면 잠 / 그 밖엔 앉아 있기 */
+export function assistantPose(s: { loggedIn: boolean; remaining: number | null; idleMs: number }): JaeriPose {
+  if (!s.loggedIn) return "sleep";
+  if (s.idleMs >= SLEEP_AFTER_MS) return "sleep";
+  if (s.remaining === 0) return "sleep";
+  return "sit";
+}
+
+// 상담 활동(질문 보냄·패널 열기·재리 누르기) 시각과 오늘 남은 질문 수. 상담 패널과 도우미가 함께 본다
+let state = { lastActivity: Date.now(), remaining: null as number | null };
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function markChatActivity(): void {
+  state = { ...state, lastActivity: Date.now() };
+  emit();
+}
+
+export function setChatRemaining(remaining: number | null): void {
+  if (state.remaining === remaining) return;
+  state = { ...state, remaining };
+  emit();
+}
+
+// 서버에서 그리는 첫 화면은 늘 "깨어 있음"(서버 프로그램이 켜진 시각을 활동 시각으로 쓰면 첫 화면이 잠든 그림이 되어
+// 브라우저 화면과 어긋난다). 브라우저에서 화면이 뜬 뒤 실제 시각으로 맞춘다
+const SERVER_STATE = { lastActivity: 0, remaining: null as number | null };
+
+export function useChatActivity(): { lastActivity: number; remaining: number | null } {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state,
+    () => SERVER_STATE,
+  );
+}

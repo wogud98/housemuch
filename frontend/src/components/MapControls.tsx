@@ -3,14 +3,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import FacilityIcon from "@/components/FacilityIcon";
+import LockMark from "@/components/LockMark";
 import type { FacilityKind } from "@/lib/api";
 import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 import { REDEV_STAGES } from "@/lib/mapStyle";
+import { CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
 import { MOTION } from "@/lib/motion";
 
 export interface MapView {
-  priceStrength: number; // 시세 색 진하기 0~1
+  priceStrength: number; // 지역 색 진하기 0~1
+  cursorScale: number; // 커서 크기(1 = 32px, 0.75~2)
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
   ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
   regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
@@ -81,17 +84,19 @@ export default function MapControls({
   const activeKinds = FACILITY_KINDS.filter((k) => value.facilities[k]);
 
   return (
-    <div ref={rootRef} className="flex flex-col items-end gap-2">
+    <div ref={rootRef}>
+      {/* 펼침 패널은 아래 가운데 단추 줄 위에 가로로 넓게 뜬다(사용자 결정 2026-11-24). 줄 전체의 가운데에 맞춘다 */}
       {(open || closing) && (
+        <div className="absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2">
         <section
           id={panelId}
           aria-label="지도 보기"
           inert={!open}
-          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit pointer-events-none"} flex w-64 origin-bottom-right flex-col gap-3.5 rounded-2xl p-3.5 text-xs text-[#1d1d1f]`}
+          className={`hm-glass ${open ? "hm-sheet-enter" : "hm-sheet-exit pointer-events-none"} grid w-[min(54rem,calc(100vw-2rem))] origin-bottom grid-cols-1 gap-x-5 gap-y-3.5 rounded-2xl p-4 text-xs text-[#1d1d1f] md:grid-cols-[1.25fr_1fr_1.15fr_1fr]`}
         >
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold">생활 시설</span>
-            <div className="flex gap-1.5" role="group" aria-label="생활 시설">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="생활 시설">
               {FACILITY_KINDS.map((k) => {
                 const on = !!value.facilities[k];
                 const st = FACILITY_STYLE[k];
@@ -209,9 +214,10 @@ export default function MapControls({
             />
           </div>
 
+          <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
             <span className="flex justify-between">
-              <span className="text-[12px] font-semibold">시세 색 진하기</span>
+              <span className="text-[12px] font-semibold">지역 색 진하기</span>
               <span className="tabular-nums text-[#6e6e73]">
                 {value.priceStrength === 0
                   ? "끔"
@@ -230,7 +236,24 @@ export default function MapControls({
               className="accent-[#0a84ff]"
             />
           </label>
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">
+              <span className="text-[12px] font-semibold">커서 크기</span>
+              <span className="tabular-nums text-[#6e6e73]">{Math.round(value.cursorScale * 32)}px</span>
+            </span>
+            <input
+              type="range"
+              min={CURSOR_SCALE_MIN * 100}
+              max={CURSOR_SCALE_MAX * 100}
+              step={25}
+              value={Math.round(value.cursorScale * 100)}
+              onChange={(e) => set({ cursorScale: Number(e.target.value) / 100 })}
+              className="accent-[#0a84ff]"
+            />
+          </label>
+          </div>
         </section>
+        </div>
       )}
 
       <button
@@ -245,8 +268,11 @@ export default function MapControls({
             setOpen(true);
           }
         }}
-        className="hm-glass flex h-11 items-center gap-2 rounded-full pl-3 pr-3.5 text-[14px] font-medium text-[#1d1d1f]"
+        title={locked ? "로그인 후 이용할 수 있습니다" : undefined}
+        className={`hm-glass relative flex h-11 items-center gap-2 rounded-full pl-3 pr-3.5 text-[14px] font-medium ${locked ? "text-[#8e8e93]" : "text-[#1d1d1f]"}`}
       >
+        {/* 자물쇠는 모든 잠긴 버튼에서 오른쪽 위 모서리(사용자 결정 2026-11-24) */}
+        {locked && <LockMark className="absolute -right-0.5 -top-1" />}
         <svg
           width="18"
           height="18"

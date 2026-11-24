@@ -3,11 +3,13 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, setWorkerUrl } from "maplibre-gl";
+import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, type MapMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import AuthMenu from "@/components/AuthMenu";
+import JaeriAssistant from "@/components/JaeriAssistant";
+import LockMark from "@/components/LockMark";
 import LoginPrompt from "@/components/LoginPrompt";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
@@ -105,6 +107,8 @@ import {
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
 import { stripePattern } from "@/lib/pattern";
 import { type Affordability, buildShareExpression } from "@/lib/budgetMap";
+import { markChatActivity } from "@/lib/assistant";
+import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
 import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
@@ -152,7 +156,9 @@ function initMapLibre() {
   initialized = true;
 }
 
-const INITIAL_VIEW: MapView = { priceStrength: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false };
+/** 매물 알약 위 커서: globals.css의 집 배지 화살표(터치 기기는 영향 없음). 지역 면·정비구역 위는 지도 기본 커서 */
+const MAP_POINTER_CURSOR = "var(--hm-cursor-pointer)";
+const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false };
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -186,6 +192,8 @@ export default function KoreaMap() {
   const [chatMounted, setChatMounted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSide, setChatSide] = useState<"left" | "right">("right");
+  // 재리 말풍선에서 보낸 질문(상담 패널이 열리며 이어받음)
+  const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
   // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
   const [affordable, setAffordable] = useState<AffordableStats | null>(null);
   useEffect(() => {
@@ -220,8 +228,9 @@ export default function KoreaMap() {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {
       if (loggedIn) {
-        const savedRamp = loadRampKey(); // 저장해 둔 지도 색(이 브라우저에만 기억)
-        setView((v) => (v.ramp === savedRamp ? v : { ...v, ramp: savedRamp }));
+        const savedRamp = loadRampKey(); // 저장해 둔 지도 색·커서 크기(이 브라우저에만 기억)
+        const savedCursor = loadCursorScale();
+        setView((v) => (v.ramp === savedRamp && v.cursorScale === savedCursor ? v : { ...v, ramp: savedRamp, cursorScale: savedCursor }));
       } else {
         setView(INITIAL_VIEW);
         setMode("price");
@@ -405,8 +414,6 @@ export default function KoreaMap() {
             setSelectedName(f.properties.name ? String(f.properties.name) : null);
           }
         });
-        map.on("mouseenter", `hm-fill-${lv}`, () => (map.getCanvas().style.cursor = "pointer"));
-        map.on("mouseleave", `hm-fill-${lv}`, () => (map.getCanvas().style.cursor = ""));
       }
       // 단지 마커: 화면 범위의 단지를 API에서 받아 채운다(아래 effect 3)
       map.addSource("complexes", { type: "geojson", data: EMPTY_FC });
@@ -592,8 +599,6 @@ export default function KoreaMap() {
         const p = e.features?.[0]?.properties;
         if (p) setRedevZone({ ...(p as unknown as RedevZone), area_m2: Number(p.area_m2) });
       });
-      map.on("mouseenter", "hm-redev-fill", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "hm-redev-fill", () => (map.getCanvas().style.cursor = ""));
       map.addSource("subway", {
         type: "vector",
         url: `pmtiles://${window.location.origin}${SUBWAY_TILES_PATH}`,
@@ -686,9 +691,21 @@ export default function KoreaMap() {
           const id = e.features?.[0]?.properties.id;
           if (id != null) setSelectedComplexId(Number(id));
         });
-        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
-        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
       }
+      // 집 배지 커서는 매물 알약 위에서만(사용자 요청 2026-11-24). 레이어마다 들어가고 나갈 때 바꾸면
+      // 겹친 지역 면에서 나가는 신호가 알약 위에서 커서를 지우는 일이 있어서, 마우스 자리에 알약이 있는지 매번 본다
+      let overComplex = false;
+      map.on("mousemove", (e: MapMouseEvent) => {
+        const layers = COMPLEX_CLICK_LAYERS.filter((id) => map.getLayer(id));
+        const hit = layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
+        if (hit === overComplex) return;
+        overComplex = hit;
+        map.getCanvas().style.cursor = hit ? MAP_POINTER_CURSOR : "";
+      });
+      map.on("mouseout", () => {
+        overComplex = false;
+        map.getCanvas().style.cursor = "";
+      });
       setMapInstance(map);
       setMapReady(true);
     });
@@ -963,6 +980,27 @@ export default function KoreaMap() {
     };
   }, [mapReady, redevZone]);
 
+  // 18) 커서 크기(지도 설정 슬라이더)
+  useEffect(() => {
+    void applyCursorScale(view.cursorScale);
+  }, [view.cursorScale]);
+
+  // 16-1) 상담창도 지도를 누르거나 직접 움직이면 닫는다(사용자 요청 2026-11-24). 대화 내용은 그대로 남는다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !chatOpen) return;
+    const onMove = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) setChatOpen(false); // 사람이 움직인 경우만
+    };
+    const onClick = () => setChatOpen(false);
+    map.on("movestart", onMove);
+    map.on("click", onClick);
+    return () => {
+      map.off("movestart", onMove);
+      map.off("click", onClick);
+    };
+  }, [mapReady, chatOpen]);
+
   // 17) Esc: 선택 해제(설명 상자·지도 설정이 먼저 Esc를 썼으면 그쪽만)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1169,10 +1207,12 @@ export default function KoreaMap() {
             role="radio"
             aria-checked={mode === "budget"}
             onClick={() => (loggedIn ? setMode("budget") : setLoginFor("살 수 있는 곳"))}
-            title="내 예산으로 살 수 있는 최대 집값 계산"
+            title={loggedIn ? "내 예산으로 살 수 있는 최대 집값 계산" : "로그인 후 이용할 수 있습니다"}
             data-label="살 수 있는 곳"
-            className="hm-seg-item px-4 py-2"
+            className={`hm-seg-item relative px-4 py-2 ${loggedIn ? "" : "text-[#8e8e93]"}`}
           >
+            {/* 자물쇠는 모서리에: 글자 폭(굵은 글씨 자리 확보)을 바꾸지 않게 */}
+            {!loggedIn && <LockMark className="absolute -right-0.5 -top-1" />}
             살 수 있는 곳
           </button>
         </div>
@@ -1182,10 +1222,13 @@ export default function KoreaMap() {
           onClick={() => {
             setChatMounted(true);
             setChatOpen((o) => !o);
+            markChatActivity();
           }}
           aria-expanded={chatOpen}
-          className={`hm-glass flex h-[46px] items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium ${chatOpen ? "text-[#0058b0]" : "text-[#1d1d1f]"}`}
+          title={loggedIn ? "재리에게 물어보기" : "로그인 후 이용할 수 있습니다"}
+          className={`hm-glass relative flex h-[46px] items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
         >
+          {!loggedIn && <LockMark className="absolute -right-0.5 -top-1" />}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
           </svg>
@@ -1220,9 +1263,19 @@ export default function KoreaMap() {
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
         <Legend stats={stats} scale={scale} requested={colorScope} onScopeChange={setColorScope} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
       </div>
+      {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
-        className={`pointer-events-none absolute bottom-8 right-4 flex flex-col items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "hidden sm:flex sm:right-[26rem]" : ""}`}
+        className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "max-sm:hidden" : ""}`}
       >
+        {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}
+        <JaeriAssistant
+          loggedIn={loggedIn}
+          onAsk={(text) => {
+            setChatMounted(true);
+            setChatOpen(true);
+            setAskRequest({ id: Date.now(), text });
+          }}
+        />
         <button
           type="button"
           onClick={resetView}
@@ -1243,6 +1296,7 @@ export default function KoreaMap() {
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
             if (next.ramp !== view.ramp) saveRampKey(next.ramp);
+            if (next.cursorScale !== view.cursorScale) saveCursorScale(next.cursorScale);
             setView(next);
           }}
         />
@@ -1261,11 +1315,11 @@ export default function KoreaMap() {
               : `pointer-events-none opacity-0 max-sm:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:translate-x-[calc(100%+2rem)]" : "sm:-translate-x-[calc(100%+2rem)]"}`
           }`}
         >
-          <ChatPanel side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} />
+          <ChatPanel side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} askRequest={askRequest} />
         </div>
       )}
       {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
-      <div className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
+      <div className="absolute bottom-[5.5rem] left-1/2 z-20 -translate-x-1/2">
         <SlidePresence
           value={view.redevelopment ? redevZone : null}
           side="bottom"

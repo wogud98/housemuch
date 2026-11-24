@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, loginUrl, postChatStream } from "@/lib/api";
+import { markChatActivity, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -27,10 +28,12 @@ export default function ChatPanel({
   side,
   onDock,
   onClose,
+  askRequest = null,
 }: {
   side: "left" | "right";
   onDock: (side: "left" | "right") => void;
   onClose: () => void;
+  askRequest?: { id: number; text: string } | null; // 재리 말풍선에서 바로 보낸 질문
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -59,6 +62,7 @@ export default function ChatPanel({
     if (!q || busy) return;
     setInput("");
     setMessages((m) => [...m, { role: "user", text: q }]);
+    markChatActivity();
     setBusy(true);
     setStage(null);
     setElapsed(0);
@@ -68,6 +72,7 @@ export default function ChatPanel({
       const reply = await postChatStream(q, conversationId, setStage, abort.signal);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
+      setChatRemaining(reply.remaining);
       setMessages((m) => [...m, { role: "assistant", reply }]);
     } catch (e) {
       const text = abort.signal.aborted
@@ -75,7 +80,10 @@ export default function ChatPanel({
         : e instanceof ApiError || e instanceof Error
           ? e.message
           : "상담 응답을 받지 못했습니다.";
-      if (e instanceof ApiError && e.status === 429) setRemaining(0);
+      if (e instanceof ApiError && e.status === 429) {
+        setRemaining(0);
+        setChatRemaining(0);
+      }
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) void refreshMe();
       setMessages((m) => [...m, { role: "system", text }]);
     } finally {
@@ -83,6 +91,17 @@ export default function ChatPanel({
       setBusy(false);
     }
   };
+
+  // 재리 말풍선에서 보낸 질문: 로그인 확인이 끝나면 한 번 보낸다
+  const handled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!askRequest || !ready || handled.current === askRequest.id) return;
+    handled.current = askRequest.id;
+    const t = window.setTimeout(() => void send(askRequest.text), 0);
+    return () => window.clearTimeout(t);
+    // send는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askRequest, ready]);
 
   return (
     <section
@@ -125,6 +144,8 @@ export default function ChatPanel({
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
         {me !== null && !ready && (
           <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+            <img src={poseSrc("wave")} alt={POSE_ALT.wave} className="h-[84px] w-auto self-center" />
             <p className="font-semibold">{me.logged_in ? "첫 로그인 동의를 마쳐 주세요" : "상담은 로그인한 뒤 이용할 수 있습니다"}</p>
             <p className="flex flex-col text-[13px] text-[#6e6e73]">
               {(me.logged_in
@@ -148,7 +169,19 @@ export default function ChatPanel({
         )}
         {ready && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
-            <p>주택 구입 대출 한도와 임대차·대출 규정을 물어보세요. 숫자는 계산기가 만들고, 법령은 확인된 문서만 근거로 씁니다.</p>
+            <div className="flex items-end gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+              <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="h-[72px] w-auto" />
+              <p className="flex flex-col pb-1">
+                <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
+                <span>대출과 임대차·대출 규정을 물어보세요.</span>
+              </p>
+            </div>
+            <p className="flex flex-col text-[13px]">
+              <span>숫자는 계산기가 만들어요.</span>
+              <span>법령은 확인된 문서만 근거로 써요.</span>
+            </p>
+            <p className="text-[11px] text-[#8e8e93]">재리 그림은 AI 이미지 생성 도구(Gemini)로 만들었어요.</p>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTIONS.map((s) => (
                 <button
@@ -177,7 +210,10 @@ export default function ChatPanel({
           ),
         )}
         {busy && (
-          <p className="flex items-center gap-2 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
+          <div className="flex items-end gap-1.5 self-start">
+          {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+          <img key={poseForStage(stage)} src={poseSrc(poseForStage(stage))} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
+          <p className="flex items-center gap-2 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
             <span className="inline-flex gap-1" aria-hidden="true">
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
@@ -187,6 +223,7 @@ export default function ChatPanel({
               {stage ? STAGE_LABEL[stage] : "질문을 보내는 중"}… <span className="tabular-nums text-[#8e8e93]">{elapsed}초</span>
             </span>
           </p>
+          </div>
         )}
       </div>
 
@@ -233,8 +270,12 @@ export default function ChatPanel({
 
 function Answer({ reply }: { reply: ChatReply }) {
   const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
+  const pose = poseForReply(reply.kind);
   return (
-    <div className="flex max-w-[92%] flex-col gap-2.5 self-start rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
+    <div className="flex items-end gap-1.5 self-start">
+    {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+    <img src={poseSrc(pose)} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
+    <div className="flex max-w-[86%] flex-col gap-2.5 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
       <p className="whitespace-pre-wrap">
         {parseAnswer(reply.answer).map((p, i) =>
           p.kind === "bold" ? (
@@ -273,6 +314,7 @@ function Answer({ reply }: { reply: ChatReply }) {
         </details>
       )}
       {calcs.length > 0 && <p className="text-[12px] text-[#6e6e73]">숫자는 계산기가 만들었습니다. 실제 대출은 금융기관 심사로 정해집니다.</p>}
+    </div>
     </div>
   );
 }

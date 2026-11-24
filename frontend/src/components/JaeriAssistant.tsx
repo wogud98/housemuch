@@ -1,0 +1,209 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { loginUrl } from "@/lib/api";
+import { assistantPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
+
+const INTRO_KEY = "hm.jaeriIntroSeen"; // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만)
+const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값(이제 숨김은 이 화면에서만, 새로고침하면 다시 보임)
+// 재리 자리: 숨기거나 잠들어 그림 크기가 바뀌어도 옆 단추(홈·나침반·설정)가 움직이지 않게 늘 같은 크기
+const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
+const EXAMPLE = "경기도 구리시, 생애최초, 모은 돈 1억 5천, 연봉 8천이면?";
+
+function readFlag(storage: () => Storage, key: string): boolean {
+  try {
+    return storage().getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+function writeFlag(storage: () => Storage, key: string): void {
+  try {
+    storage().setItem(key, "1");
+  } catch {
+    // 저장소를 못 쓰면 이번 화면에서만
+  }
+}
+
+/**
+ * 상담 도우미 재리(옛 Office 도우미처럼). 아래 가운데 지도 단추 줄의 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24).
+ * 누르면 레트로 말풍선이 열리고, 말풍선에 바로 질문을 쓰면 상담 패널이 열리며 이어서 답한다.
+ * 재리를 누르지 않고 상담도 쓰지 않은 채 3분이 지나면 잠든다(누르면 깨고, 다시 3분 뒤 잠듦).
+ */
+export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean; onAsk: (question: string) => void }) {
+  const { lastActivity, remaining } = useChatActivity();
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        window.localStorage.removeItem(OLD_HIDDEN_KEY);
+      } catch {
+        // 무시
+      }
+      setNow(Date.now());
+      if (!readFlag(() => window.localStorage, INTRO_KEY)) setOpen(true);
+    }, 1200); // 지도가 먼저 뜨고 나서 인사
+    return () => window.clearTimeout(t);
+  }, []);
+
+  // 잠들 시각을 알기 위해 10초마다 시계를 본다(그림 하나 바꾸는 데 충분)
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 10_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const pose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
+  // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다
+  const asleep = pose === "sleep";
+  useEffect(() => {
+    if (!asleep || !open) return;
+    const t = window.setTimeout(() => setOpen(false), 0);
+    return () => window.clearTimeout(t);
+  }, [asleep, open]);
+  if (hidden)
+    return (
+      <div className={SLOT}>
+      <button
+        type="button"
+        onClick={() => {
+          markChatActivity();
+          setNow(Date.now());
+          setHidden(false);
+        }}
+        aria-label="재리 부르기"
+        title="재리 부르기"
+        className="hm-glass absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+        <img src={poseSrc("sit")} alt="" className="mt-3 h-[44px] w-auto" />
+      </button>
+      </div>
+    );
+
+  const wake = () => {
+    markChatActivity();
+    setNow(Date.now());
+  };
+  const close = () => {
+    setOpen(false);
+    writeFlag(() => window.localStorage, INTRO_KEY);
+  };
+  const submit = () => {
+    const q = text.trim();
+    if (!q) return;
+    setText("");
+    close();
+    onAsk(q);
+  };
+
+  return (
+    <div className={SLOT}>
+      {open && (
+        <section
+          aria-label="재리"
+          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left bottom-[calc(100%+10px)] left-0`}
+        >
+          <button
+            type="button"
+            onClick={close}
+            aria-label="말풍선 닫기"
+            className="absolute right-1.5 top-1 grid size-6 place-items-center rounded text-[15px] text-[#6e6e73] hover:text-[#1d1d1f]"
+          >
+            ×
+          </button>
+          {!loggedIn ? (
+            <>
+              <b className="block text-[15px]">안녕하세요! 저는 재리예요.</b>
+              <p className="mt-1 flex flex-col text-[13px]">
+                <span>로그인하면 대출·전세를 물어볼 수 있어요.</span>
+              </p>
+              <div className="mt-2.5 flex justify-end gap-2">
+                <a href={loginUrl("google")} className="hm-retro-btn">
+                  Google
+                </a>
+                <a href={loginUrl("kakao")} className="hm-retro-btn hm-retro-btn-go">
+                  카카오
+                </a>
+              </div>
+            </>
+          ) : remaining === 0 ? (
+            <>
+              <b className="block text-[15px]">쿨쿨…</b>
+              <p className="mt-1 flex flex-col text-[13px]">
+                <span>오늘 질문을 다 썼어요.</span>
+                <span>내일 다시 만나요.</span>
+              </p>
+            </>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <b className="block text-[15px]">무엇을 도와 드릴까요?</b>
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                maxLength={500}
+                placeholder="예: 구리시, 모은 돈 1억 5천이면?"
+                aria-label="재리에게 물어보기"
+                className="mt-2 h-9 w-full rounded border-[1.5px] border-[#c9c2a8] bg-white px-2 text-[13px] outline-none focus:border-[#1d1d1f]"
+              />
+              <div className="mt-2.5 flex justify-between gap-2">
+                <button type="button" onClick={() => setText(EXAMPLE)} className="hm-retro-btn">
+                  예시 보기
+                </button>
+                <button type="submit" disabled={!text.trim()} className="hm-retro-btn hm-retro-btn-go disabled:opacity-50">
+                  물어보기 ↵
+                </button>
+              </div>
+            </form>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              setHidden(true);
+            }}
+            className="mt-2 text-[11px] text-[#6e6e73] underline-offset-2 hover:underline"
+          >
+            재리 숨기기(작은 버튼으로 다시 부를 수 있어요)
+          </button>
+        </section>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          wake();
+          if (open) close();
+          else setOpen(true);
+        }}
+        aria-expanded={open}
+        aria-label={pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
+        title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
+        className="group absolute bottom-0 right-0 block select-none"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
+        <img
+          key={pose}
+          src={poseSrc(pose)}
+          alt={POSE_ALT[pose]}
+          draggable={false}
+          className={`hm-jaeri pointer-events-none object-contain ${pose === "sleep" ? "h-[62px] w-[150px]" : "h-[110px] w-[96px]"} drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1`}
+        />
+        {pose === "sleep" && (
+          <span aria-hidden="true" className="hm-zzz absolute -top-3 right-3 text-[13px] font-extrabold text-[#8e8e93]">
+            Z<span className="text-[10px]">z</span>
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
