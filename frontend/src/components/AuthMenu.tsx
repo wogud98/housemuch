@@ -102,7 +102,7 @@ export default function AuthMenu() {
           triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-4 text-[14px] font-medium text-[#1d1d1f]"
         >
           <span className="block text-[13px] font-semibold">로그인</span>
-          <span className="mt-0.5 block text-[12px] text-[#6e6e73]">지도·시세·계산은 로그인 없이 쓸 수 있습니다. 로그인하면 상담 질문 수를 계정으로 관리합니다.</span>
+          <span className="mt-0.5 block text-[12px] text-[#6e6e73]">지도·시세·계산은 로그인 없이 쓸 수 있습니다. 상담은 로그인한 뒤 이용할 수 있습니다.</span>
           <a href={loginUrl("google")} className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
             Google로 계속하기
           </a>

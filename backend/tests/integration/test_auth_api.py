@@ -53,6 +53,7 @@ async def client(
 ) -> AsyncIterator[AsyncClient]:
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test-client")
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "")  # .env의 실제 키와 무관하게 "카카오 미설정" 상태로
     get_settings.cache_clear()
 
     async def exchange(http: httpx.AsyncClient, cfg: ProviderConfig, **kw: str) -> str:

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, type ChatReply, postChat } from "@/lib/api";
+import { ApiError, type ChatReply, fetchMe, loginUrl, type Me, postChat } from "@/lib/api";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
 
@@ -29,6 +29,18 @@ export default function ChatPanel({
   const [busy, setBusy] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  // 상담은 로그인·첫 동의를 마친 사용자만(사용자 결정 2026-11-24). 패널을 열 때 확인한다
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchMe()
+      .then((m) => alive && setMe(m))
+      .catch(() => alive && setMe(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const ready = !!me?.logged_in && !me.needs_consent;
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,6 +61,7 @@ export default function ChatPanel({
     } catch (e) {
       const text = e instanceof ApiError || e instanceof Error ? e.message : "상담 응답을 받지 못했습니다.";
       if (e instanceof ApiError && e.status === 429) setRemaining(0);
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) fetchMe().then(setMe).catch(() => undefined);
       setMessages((m) => [...m, { role: "system", text }]);
     } finally {
       setBusy(false);
@@ -94,7 +107,27 @@ export default function ChatPanel({
       </header>
 
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
-        {messages.length === 0 && (
+        {me !== null && !ready && (
+          <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
+            <p className="font-semibold">{me.logged_in ? "첫 로그인 동의를 마쳐 주세요" : "상담은 로그인한 뒤 이용할 수 있습니다"}</p>
+            <p className="text-[13px] text-[#6e6e73]">
+              {me.logged_in
+                ? "화면 아래 동의 카드에서 만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."
+                : "지도·시세·대출 계산은 로그인 없이 쓸 수 있습니다. 상담은 계정당 하루 질문 수가 정해져 있습니다."}
+            </p>
+            {!me.logged_in && (
+              <>
+                <a href={loginUrl("google")} className="flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+                  Google로 계속하기
+                </a>
+                <a href={loginUrl("kakao")} className="flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+                  카카오로 계속하기
+                </a>
+              </>
+            )}
+          </div>
+        )}
+        {ready && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
             <p>주택 구입 대출 한도와 임대차·대출 규정을 물어보세요. 숫자는 계산기가 만들고, 법령은 확인된 문서만 근거로 씁니다.</p>
             <div className="flex flex-wrap gap-1.5">
@@ -147,13 +180,14 @@ export default function ChatPanel({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={500}
-            placeholder="대출, 전세, 임대차법 등을 물어보세요"
+            placeholder={ready ? "대출, 전세, 임대차법 등을 물어보세요" : "로그인하면 물어볼 수 있습니다"}
+            disabled={!ready}
             aria-label="질문 입력"
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           />
           <button
             type="submit"
-            disabled={busy || !input.trim() || remaining === 0}
+            disabled={!ready || busy || !input.trim() || remaining === 0}
             aria-label="보내기"
             className="grid size-9 flex-none place-items-center rounded-full bg-[#0071e3] text-white disabled:bg-[#c7c7cc]"
           >

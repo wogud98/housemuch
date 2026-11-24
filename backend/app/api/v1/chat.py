@@ -1,8 +1,8 @@
-"""상담 챗봇 API(T-007). 하루 질문 수는 로그인(동의 완료) 사용자는 계정, 아니면 IP 기준. 응답은 캐시하지 않는다."""
+"""상담 챗봇 API(T-007). 로그인·동의를 마친 사용자만, 계정당 하루 질문 수 제한. 응답은 캐시하지 않는다."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError
@@ -18,18 +18,18 @@ router = APIRouter(tags=["chat"])
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     req: ChatRequest,
-    request: Request,
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     kv: Annotated[KV, Depends(redis_dep)],
     hm_session: Annotated[str | None, Cookie()] = None,
 ) -> ChatResponse:
-    # 질문 수 기준: 로그인하고 동의한 사용자는 계정, 아니면 IP(ADR-0007)
+    # 상담은 로그인하고 첫 동의(만 14세·처리방침)를 마친 사용자만(사용자 결정 2026-11-24). 질문 수는 계정 기준
     user = await auth_svc.current_user(session, hm_session)
-    if user is not None and not auth_svc.needs_consent(user):
-        client = f"user:{user.id}"
-    else:
-        client = f"ip:{request.client.host if request.client else 'unknown'}"
+    if user is None:
+        raise HTTPException(status_code=401, detail="상담은 로그인한 뒤 이용할 수 있습니다.")
+    if auth_svc.needs_consent(user):
+        raise HTTPException(status_code=403, detail="첫 로그인 동의를 마친 뒤 이용할 수 있습니다.")
+    client = f"user:{user.id}"
     try:
         result = await ask(session, kv, client, req)
     except QuotaExceededError as e:

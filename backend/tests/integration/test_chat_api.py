@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -13,9 +14,12 @@ from app.ai.chat_graph import Category, Classification, WriteRequest
 from app.core.config import Settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
+from app.domain.auth_tokens import new_session_token, token_hash
 from app.domain.housing import RegionLevel
 from app.main import create_app
 from app.models import Region
+from app.repositories import auth as auth_repo
+from app.services import auth as auth_svc
 
 
 class FakeKV:
@@ -92,7 +96,17 @@ async def client(
 
     app.dependency_overrides[get_session] = s_override
     app.dependency_overrides[redis_dep] = kv_override
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    # 상담은 로그인·동의를 마친 사용자만: 계정과 세션을 만들어 쿠키를 붙인다
+    user = await auth_repo.find_or_create_user(session, "google", "sub-1", "테스터")
+    user_id = user.id  # 동의 처리가 커밋하면 객체 값이 만료되므로 먼저 받아 둔다
+    await auth_svc.give_consent(session, user)
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), user_id, datetime.now(UTC) + timedelta(days=1)
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", cookies={"hm_session": token}
+    ) as c:
         yield c
 
 
@@ -148,3 +162,17 @@ async def test_llm_outage_returns_503_and_refunds_quota(
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 503 and "차감되지 않았습니다" in r.json()["detail"]
     monkeypatch.undo()
+
+
+async def test_requires_login_and_consent(client: AsyncClient, session: AsyncSession) -> None:
+    client.cookies.set("hm_session", "nope")
+    anon = await client.post("/chat", json={"question": "주식 추천"})
+    assert anon.status_code == 401
+    user = await auth_repo.find_or_create_user(session, "kakao", "k-1", "동의전")
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), user.id, datetime.now(UTC) + timedelta(days=1)
+    )
+    client.cookies.set("hm_session", token)
+    pending = await client.post("/chat", json={"question": "주식 추천"})
+    assert pending.status_code == 403  # 첫 동의 전

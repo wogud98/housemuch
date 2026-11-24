@@ -47,7 +47,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
 | `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
 | `GET /loan/regulated-areas` | 대출 규제지역 목록(지정 종류·지정일·출처)과 합친 바깥 경계(GeoJSON 선, 약 31KB). 계산기와 같은 규칙 파일, 하루 단위로 서버 메모리에 저장. 캐시 1시간 — 구현됨 | 불필요 |
-| `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 하루 질문 수: 로그인·동의 사용자는 계정, 아니면 IP(5회, 테스트용). 대화 상태 Redis 30분 — 구현됨 | 선택(질문 수 기준) |
+| `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 로그인·첫 동의를 마친 사용자만(아니면 401·403), 계정당 하루 5회(테스트용). 대화 상태 Redis 30분 — 구현됨 | 선택(질문 수 기준) |
 | `GET /auth/{google\|kakao}/login`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키, 키가 없으면 지도 화면으로 돌려보내 안내 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
