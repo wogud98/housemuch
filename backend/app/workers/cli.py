@@ -39,7 +39,7 @@ from app.services.backfill import backfill, recent_months
 from app.services.boundaries import export_boundaries, export_subway, load_boundaries
 from app.services.facilities_import import SOURCES as FACILITY_SOURCES
 from app.services.facilities_import import import_source
-from app.services.geocoding import geocode_complexes
+from app.services.geocoding import geocode_complexes, geocode_facilities
 from app.services.ingest import ingest_month, sync_regions
 from app.services.knowledge_index import index_knowledge, knowledge_root
 from app.services.price_stats import recompute_price_stats
@@ -125,6 +125,9 @@ async def _run(args: argparse.Namespace) -> None:
                 f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
                 f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
             )
+        elif args.command == "geocode-facilities":
+            fc = await geocode_facilities(session, _vworld_client(http))
+            print("시설 좌표 변환:", dict(fc))
         elif args.command == "geocode-complexes":
             geo = await geocode_complexes(session, _vworld_client(http), limit=args.limit)
             print("좌표 변환:", dict(geo))
@@ -188,6 +191,7 @@ def main() -> None:
     bo.add_argument("--missing-only", action="store_true", help="아직 계산 안 된 지역만")
     fi = sub.add_parser("import-facilities", help="생활 시설(학교·병원·마트) 수집 → facilities")
     fi.add_argument("--source", required=True, choices=[s.value for s in FACILITY_SOURCES])
+    sub.add_parser("geocode-facilities", help="좌표가 없는 생활 시설(마트 등) 주소 → 좌표")
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")

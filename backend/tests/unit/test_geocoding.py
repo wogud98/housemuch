@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from app.clients.vworld import VworldClient, VworldError, geocode_parcel, parse_geocode_response
-from app.domain.geocoding import parcel_address
+from app.domain.geocoding import facility_address, parcel_address
 from app.services import geocoding
 
 
@@ -108,3 +108,30 @@ async def test_rate_limiter_spaces_out_requests() -> None:
     await asyncio.gather(*(limiter.wait() for _ in range(6)))
     # 6번째 요청은 5번의 간격(약 100ms) 뒤에 시작한다
     assert loop.time() - start >= 0.09
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "전북특별자치도 익산시 왕궁면 동촌리 113-4 일원(범창산업 산업유통형 지구단위계획구역 B1블럭)",
+            ("parcel", "전북특별자치도 익산시 왕궁면 동촌리 113-4"),
+        ),
+        (
+            "서울특별시 은평구 은평터널로 27 (수색동, DMC아트포레자이)",
+            ("road", "서울특별시 은평구 은평터널로 27"),
+        ),
+        ("인천광역시 서해구 청라동 6-16 등 2필지", ("parcel", "인천광역시 서해구 청라동 6-16")),
+        (
+            "서울특별시 광진구 아차산로 402, 판매시설 지하1층 (자양동)",
+            ("road", "서울특별시 광진구 아차산로 402"),
+        ),
+        ("경기도 의정부시 산곡동 773", ("parcel", "경기도 의정부시 산곡동 773")),
+        ("부산광역시 강서구 대저2동 에코델타시티 특별계획구역2 C5(유통판매시설용지)", None),
+        (None, None),
+    ],
+)
+def test_facility_address_keeps_only_up_to_the_number(
+    raw: str | None, expected: tuple[str, str] | None
+) -> None:
+    assert facility_address(raw) == expected

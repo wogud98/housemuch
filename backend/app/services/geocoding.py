@@ -13,8 +13,9 @@ from collections import Counter
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.vworld import VworldClient, VworldError, VworldNetworkError, geocode_parcel
-from app.domain.geocoding import OUTSIDE_TOLERANCE_M, parcel_address
+from app.clients.vworld import VworldClient, VworldError, VworldNetworkError, geocode_address
+from app.domain.geocoding import OUTSIDE_TOLERANCE_M, facility_address, parcel_address
+from app.repositories import facilities as facilities_repo
 from app.repositories import trades as repo
 
 logger = logging.getLogger(__name__)
@@ -45,11 +46,13 @@ class RateLimiter:
             await asyncio.sleep(delay)
 
 
-async def geocode_with_retry(client: VworldClient, address: str) -> tuple[float, float] | None:
+async def geocode_with_retry(
+    client: VworldClient, address: str, kind: str = "parcel"
+) -> tuple[float, float] | None:
     """일시적 네트워크 오류면 2·4·8초 기다리며 다시 시도한다. 그 밖의 오류는 그대로 올린다."""
     for attempt in range(RETRIES + 1):
         try:
-            return await geocode_parcel(client, address)
+            return await geocode_address(client, address, kind)
         except VworldNetworkError as e:
             if attempt == RETRIES:
                 raise
@@ -91,4 +94,31 @@ async def geocode_complexes(
         await session.commit()  # 묶음마다 저장: 중간에 멈춰도 받은 만큼은 남는다
         remaining -= len(targets)
         logger.info("좌표 변환 진행: %s", dict(counts))
+    return counts
+
+
+async def geocode_facilities(session: AsyncSession, client: VworldClient) -> Counter[str]:
+    """좌표가 없는 생활 시설(원자료에 좌표가 빠진 마트 등)을 주소로 변환한다. 수가 적어 차례로 한 건씩."""
+    counts: Counter[str] = Counter()
+    limiter = RateLimiter(MAX_PER_SECOND)
+    for fid, raw in await facilities_repo.without_location(session):
+        parsed = facility_address(raw)
+        if parsed is None:
+            counts["no_address"] += 1
+            continue
+        kind, address = parsed
+        await limiter.wait()
+        try:
+            point = await geocode_with_retry(client, address, kind)
+        except VworldError as e:
+            counts["stopped"] += 1
+            logger.warning("시설 좌표 변환을 멈춤: %s", e)
+            break
+        if point is None:
+            counts["not_found"] += 1
+            continue
+        await facilities_repo.set_location(session, fid, point)
+        counts["saved"] += 1
+    counts["region_assigned"] = await facilities_repo.assign_region_codes(session)
+    await session.commit()
     return counts

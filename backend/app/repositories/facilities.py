@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import case, delete, func, null, select, text
+from sqlalchemy import case, delete, func, null, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,11 +39,14 @@ async def upsert(session: AsyncSession, records: Sequence[FacilityRecord]) -> in
     stmt = insert(Facility).values(rows)
     stmt = stmt.on_conflict_do_update(
         constraint="uq_facilities_source_id",
-        set_={
-            c: stmt.excluded[c]
-            for c in ("kind", "category", "name", "address", "location", "source_date")
-        }
+        set_={c: stmt.excluded[c] for c in ("kind", "category", "name", "address", "source_date")}
         | {
+            # 원자료에 좌표가 없으면 주소로 구한 좌표(geocode-facilities)를 지우지 않는다. 주소가 바뀌었으면 비워 다시 구함
+            "location": case(
+                (stmt.excluded.location.is_not(None), stmt.excluded.location),
+                (Facility.address.is_distinct_from(stmt.excluded.address), null()),
+                else_=Facility.location,
+            ),
             # 좌표가 바뀌면 법정동을 다시 판정하도록 비운다(assign_region_codes가 채움)
             "region_code": case(
                 (
@@ -57,6 +60,26 @@ async def upsert(session: AsyncSession, records: Sequence[FacilityRecord]) -> in
     )
     await session.execute(stmt)
     return len(rows)
+
+
+async def without_location(session: AsyncSession) -> list[tuple[int, str | None]]:
+    """좌표가 없는 시설 (id, 주소)."""
+    rows = await session.execute(
+        select(Facility.id, Facility.address)
+        .where(Facility.location.is_(None))
+        .order_by(Facility.id)
+    )
+    return [(int(i), a) for i, a in rows.all()]
+
+
+async def set_location(session: AsyncSession, facility_id: int, point: tuple[float, float]) -> None:
+    """주소로 구한 좌표를 넣고 법정동은 비운다(assign_region_codes가 채움)."""
+    lng, lat = point
+    await session.execute(
+        update(Facility)
+        .where(Facility.id == facility_id)
+        .values(location=func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326), region_code=null())
+    )
 
 
 async def delete_missing(session: AsyncSession, source: FacilitySource, keep_ids: set[str]) -> int:
