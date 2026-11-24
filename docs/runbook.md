@@ -88,6 +88,11 @@ p KAKAO_CLIENT_SECRET ...
 3. DB(실거래·경계·테두리·지식 색인): `SERVER_HOST=… scripts/deploy/db-push.sh` (운영 DB를 덮어씀, 사용자 없을 때만)
 4. 브라우저로 `<PUBLIC_URL>` 확인: 지도 색칠, 검색, 로그인(Google·카카오), 상담 1회.
 
+## 비용 알림
+AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만). 두 가지를 걸어 두었다(2026-11-25):
+- 관리 계정 `housemuch-org-monthly`: 조직 전체 월 10달러, 실제 50%·80%·100%와 예상 100%에서 이메일(CLI로 생성, terraform 밖)
+- 배포 계정 `housemuch-monthly`: 월 5달러, 60%·100%(terraform `ops.tf`)
+
 ## 평소 운영
 - 배포: main에 합친 뒤 Actions → deploy → Run workflow. 롤백: 이전 커밋을 골라 다시 실행(이미지 태그 = 커밋).
 - 백업: 매일 04시 자동(`backup` 작업), S3 `db/YYYY-MM-DD.dump`, 30일 보관.

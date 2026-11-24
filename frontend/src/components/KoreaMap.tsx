@@ -1243,12 +1243,26 @@ export default function KoreaMap() {
     setSelectedName(item.kind === "region" ? item.name : null);
   };
 
+  // 위쪽 막대 아래 끝(px): 오른쪽 패널·상담 창의 시작 높이(사용자 지적 2026-11-25: 패널이 상담·로그인 단추를 가림)
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarBottom, setToolbarBottom] = useState(76);
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    const measure = () => setToolbarBottom(Math.round(el.getBoundingClientRect().height) - 8);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
       <SplashLoader stage={loadStage} />
-      {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번) */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
+      {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
+          높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
+      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
         <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
           {/* 워드마크: 본문과 같은 Pretendard(추가 글꼴 없음)를 아주 굵게, 자간을 좁혀서. 소문자 s만 강조색 */}
           <h1 className="shrink-0 select-none whitespace-nowrap text-[18px] font-extrabold leading-none tracking-[-0.035em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
@@ -1379,7 +1393,7 @@ export default function KoreaMap() {
       {chatMounted && (
         <div
           inert={!chatOpen}
-          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] sm:inset-x-auto sm:bottom-auto sm:top-[5.25rem] ${
+          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] sm:inset-x-auto sm:bottom-auto sm:top-[var(--hm-top)] ${
             chatSide === "right" ? "sm:right-4" : "sm:left-4"
           } ${
             chatOpen
@@ -1399,7 +1413,7 @@ export default function KoreaMap() {
         />
       </div>
       {/* 단지 상세가 열려 있으면 그것을, 아니면 지역 상세를 보여 준다 */}
-      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[var(--hm-top)]">
         <SlidePresence
           value={selectedComplexId}
           side="right"
@@ -1417,7 +1431,7 @@ export default function KoreaMap() {
         />
       </div>
       {/* 지역 상세: 유형을 바꾸면 같은 지역의 다른 유형 시세로 다시 불러온다 */}
-      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4">
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[var(--hm-top)]">
         <SlidePresence
           value={selectedComplexId == null ? selectedCode : null}
           side="right"

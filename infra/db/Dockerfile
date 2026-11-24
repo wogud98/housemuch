@@ -5,3 +5,6 @@ FROM pgvector/pgvector:pg17
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-17-postgis-3 \
  && rm -rf /var/lib/apt/lists/*
+
+# 빈 DB를 처음 만들 때 확장(postgis·vector)을 켠다. 로컬 compose는 같은 폴더를 마운트하고, 운영은 이미지에 넣어 둔다
+COPY init/ /docker-entrypoint-initdb.d/

@@ -52,6 +52,9 @@ data "aws_iam_policy_document" "deploy_trust" {
       values = [
         "repo:${var.github_repo}:ref:refs/heads/main",
         "repo:${var.github_repo}:environment:production",
+        # 불변 식별자 형식(저장소 이름이 바뀌어도 같은 저장소만): 이 저장소가 실제로 쓰는 형식
+        "repo:${var.github_repo_immutable}:ref:refs/heads/main",
+        "repo:${var.github_repo_immutable}:environment:production",
       ]
     }
   }

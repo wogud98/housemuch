@@ -120,7 +120,7 @@ export default function ChatPanel({
   return (
     <section
       aria-label="부동산 상담"
-      className="flex h-[min(72dvh,42rem)] w-full flex-col overflow-hidden rounded-[18px] bg-[rgba(250,250,252,0.82)] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08),0_24px_64px_rgba(0,0,0,0.2)] backdrop-blur-[32px] backdrop-saturate-[180%] sm:h-[calc(100dvh-6.5rem)] sm:w-[27.5rem]"
+      className="flex h-[min(72dvh,42rem)] w-full flex-col overflow-hidden rounded-[18px] bg-[rgba(250,250,252,0.82)] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08),0_24px_64px_rgba(0,0,0,0.2)] backdrop-blur-[32px] backdrop-saturate-[180%] sm:h-[calc(100dvh-var(--hm-top,5.25rem)-1.25rem)] sm:w-[27.5rem]"
     >
       <header className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
         <div>
