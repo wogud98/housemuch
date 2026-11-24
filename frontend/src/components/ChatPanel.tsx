@@ -26,9 +26,6 @@ const BINDING: Record<string, string> = { ltv: "LTV 한도", cap: "대출 총액
  * 부동산 상담 패널(T-007, 시안 Chat). 반투명 패널을 오른쪽(기본)이나 왼쪽에 붙이고, 접을 수 있다.
  * 숫자는 서버 계산 결과만 보여 준다. 소득·자산은 저장하지 않으며 대화는 1시간 뒤 지워진다.
  */
-// 하루 질문 수: 서버 설정 chat_daily_limit과 같게 둔다(backend/app/core/config.py)
-const DAILY_LIMIT = 10;
-
 export default function ChatPanel({
   side,
   onDock,
@@ -58,6 +55,7 @@ export default function ChatPanel({
   }, [busy]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [dailyLimit, setDailyLimit] = useState<number | null>(null); // 서버가 첫 답과 함께 알려 준다
   // 상담은 로그인·첫 동의를 마친 사용자만(사용자 결정 2026-11-24). 패널을 열 때 확인한다
   const me = useMe() ?? null;
   const ready = isReady(me);
@@ -82,6 +80,7 @@ export default function ChatPanel({
       const reply = await postChatStream(q, conversationId, setStage, abort.signal);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
+      setDailyLimit(reply.daily_limit);
       setChatRemaining(reply.remaining);
       setMessages((m) => [...m, { role: "assistant", reply }]);
       markReplyArrived();
@@ -127,7 +126,7 @@ export default function ChatPanel({
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {DAILY_LIMIT}
+            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
           </p>
         </div>
         <div className="flex gap-1">

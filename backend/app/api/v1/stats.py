@@ -5,10 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.redis import redis_dep
 from app.db.session import get_session
 from app.domain.housing import HousingType, RegionLevel
 from app.schemas.stats import AffordableResponse, MapStatsResponse
-from app.services.stats import NoStatsError, get_affordable, get_map_stats
+from app.services.stats import KV, NoStatsError, get_affordable, get_map_stats
 
 router = APIRouter(tags=["stats"])
 
@@ -41,6 +42,7 @@ MAX_PRICE = 10**12  # 1조원(입력 실수 방지)
 async def affordable(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
+    kv: Annotated[KV, Depends(redis_dep)],
     max_regulated: Annotated[int, Query(ge=0, le=MAX_PRICE, description="규제지역 최대 집값(원)")],
     max_capital: Annotated[
         int, Query(ge=0, le=MAX_PRICE, description="수도권 비규제 최대 집값(원)")
@@ -62,6 +64,7 @@ async def affordable(
             housing_type=type,
             max_price={"regulated": max_regulated, "capital": max_capital, "local": max_local},
             min_area_m2=min_area_m2,
+            kv=kv,
         )
     except NoStatsError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e

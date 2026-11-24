@@ -56,3 +56,6 @@ class ChatResponse(BaseModel):
     sources: list[ChatSource] = Field(default_factory=list)
     notices: list[str] = Field(default_factory=list)
     remaining: int = Field(description="오늘 남은 질문 수")
+    daily_limit: int = Field(
+        description="하루 질문 수(설정 chat_daily_limit, 화면의 'N / 한도' 표시용)"
+    )

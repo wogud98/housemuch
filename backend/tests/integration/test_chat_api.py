@@ -129,7 +129,7 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
     )
     assert r1.status_code == 200 and r1.headers["cache-control"] == "no-store"
     b1 = r1.json()
-    assert b1["kind"] == "ask" and b1["remaining"] == LIMIT - 1
+    assert b1["kind"] == "ask" and b1["remaining"] == LIMIT - 1 and b1["daily_limit"] == LIMIT
     stored = kv.data[f"chat:conv:{b1['conversation_id']}"]
     assert "5678" not in stored and "[전화번호]" in stored  # 개인정보는 지운 뒤 저장
     assert json.loads(stored)["pending"]["region_name"] == "용산구"

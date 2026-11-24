@@ -324,6 +324,7 @@ export interface ChatReply {
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;
+  daily_limit: number; // 하루 질문 수(서버 설정)
 }
 
 export async function postChat(question: string, conversationId: string | null, init?: RequestInit): Promise<ChatReply> {

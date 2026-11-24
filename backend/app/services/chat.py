@@ -151,4 +151,5 @@ async def _ask(
         sources=sources,
         notices=out.notices,
         remaining=remaining,
+        daily_limit=get_settings().chat_daily_limit,
     )

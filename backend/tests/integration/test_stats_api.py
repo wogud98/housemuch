@@ -1,12 +1,14 @@
 """GET /stats 통합 테스트: 실제 앱 + 테스트 DB."""
 
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.db.redis import redis_dep
 from app.db.session import get_session
 from app.domain.housing import HousingType, RegionLevel
 from app.main import create_app
@@ -24,14 +26,36 @@ def stat(
     return PriceStat(region_code=code, level=level, housing_type=htype, base_ym=ym, **values)
 
 
+class FakeKV:
+    """살 수 있는 곳 재료 캐시용 가짜 Redis(실제 Redis에 테스트 값이 남지 않게)."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, Any] = {}
+
+    async def get(self, key: str) -> Any:
+        return self.data.get(key)
+
+    async def set(self, key: str, value: str, ex: int | None = None) -> None:
+        self.data[key] = value
+
+
 @pytest.fixture
-async def client(session: AsyncSession) -> AsyncIterator[AsyncClient]:
+def kv() -> FakeKV:
+    return FakeKV()
+
+
+@pytest.fixture
+async def client(session: AsyncSession, kv: FakeKV) -> AsyncIterator[AsyncClient]:
     app = create_app(Settings())
 
     async def override() -> AsyncIterator[AsyncSession]:
         yield session  # 테스트 트랜잭션 세션을 그대로 쓴다(끝나면 되돌림)
 
+    async def kv_override() -> FakeKV:
+        return kv
+
     app.dependency_overrides[get_session] = override
+    app.dependency_overrides[redis_dep] = kv_override
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
 
@@ -140,7 +164,7 @@ async def test_cors_allows_only_configured_origin(
 
 
 async def test_affordable_share_per_region_and_class(
-    client: AsyncClient, session: AsyncSession
+    client: AsyncClient, session: AsyncSession, kv: FakeKV
 ) -> None:
     """살 수 있는 곳 히트맵: 최근 거래 중 구분별 최대 집값 이하 비율. 취소 거래는 빼고, 거래가 적으면 비율 없음."""
     from datetime import date
@@ -193,3 +217,12 @@ async def test_affordable_share_per_region_and_class(
     assert {i["code"]: (i["n"], i["inside"]) for i in big.json()["items"]}["1117000000"] == (4, 1)
 
     assert (await client.get("/stats/affordable", params={"level": "sigungu"})).status_code == 422
+    # 무거운 재료(동별 가격)는 유형·월·면적마다 한 번만 만들어 캐시: 예산을 바꿔도 같은 재료를 쓴다
+    assert sorted(kv.data) == [
+        "afford:prices:v1:apartment:202610:0",
+        "afford:prices:v1:apartment:202610:84",
+    ]
+    cheaper = await client.get(
+        "/stats/affordable", params={**limits, "max_regulated": 300_000_000, "level": "sigungu"}
+    )
+    assert {i["code"]: i["inside"] for i in cheaper.json()["items"]}["1117000000"] == 1  # 3억 1건

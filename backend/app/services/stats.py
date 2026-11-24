@@ -1,10 +1,13 @@
 """지도 색칠용 시세 조회 (use case)."""
 
+import json
 from datetime import date, datetime
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.affordability import count_affordable
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
 from app.domain.loan_calc import area_prefixes
@@ -58,6 +61,35 @@ async def get_map_stats(
     )
 
 
+class KV(Protocol):  # Redis 중 쓰는 부분만(services/chat.KV와 같은 모양)
+    async def get(self, key: str) -> Any: ...
+    async def set(self, key: str, value: str, ex: int | None = None) -> Any: ...
+
+
+AFFORDABLE_CACHE_TTL_S = 6 * 3600  # 거래는 하루 한 번(새벽) 다시 모은다
+
+
+async def _dong_prices(
+    session: AsyncSession,
+    kv: KV | None,
+    housing_type: HousingType,
+    ym: str,
+    min_area_m2: int | None,
+) -> dict[str, list[int]]:
+    """동별 정렬된 거래 가격. 무거운 집계(최근 12개월 전체)는 유형·기준 월·면적마다 한 번만 하고 Redis에 둔다.
+    예산은 사람마다 달라도 이 재료는 같아서, 예산을 바꿀 때마다 DB를 다시 훑지 않는다(리뷰 지적 2026-11-24)."""
+    key = f"afford:prices:v1:{housing_type.value}:{ym}:{min_area_m2 or 0}"
+    if kv is not None and (raw := await kv.get(key)):
+        cached: dict[str, list[int]] = json.loads(raw)
+        return cached
+    prices = await repo.dong_prices(
+        session, housing_type=housing_type, base_ym=ym, min_area_m2=min_area_m2
+    )
+    if kv is not None:
+        await kv.set(key, json.dumps(prices, separators=(",", ":")), ex=AFFORDABLE_CACHE_TTL_S)
+    return prices
+
+
 async def get_affordable(
     session: AsyncSession,
     *,
@@ -67,6 +99,7 @@ async def get_affordable(
     min_area_m2: int | None = None,
     base_ym: str | None = None,
     today: date | None = None,
+    kv: KV | None = None,
 ) -> AffordableResponse:
     """지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율("살 수 있는 곳" 히트맵).
 
@@ -78,16 +111,8 @@ async def get_affordable(
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")
     regulated, capital = area_prefixes(load_rules(), today)
-    rows = await repo.count_affordable(
-        session,
-        level=level,
-        housing_type=housing_type,
-        base_ym=ym,
-        regulated_prefixes=regulated,
-        capital_prefixes=capital,
-        max_price=max_price,
-        min_area_m2=min_area_m2,
-    )
+    prices = await _dong_prices(session, kv, housing_type, ym, min_area_m2)
+    rows = count_affordable(prices, level, regulated, capital, max_price)
     items = [
         AffordableValue(
             code=code, n=n, inside=inside, share=round(inside / n, 4) if n >= MIN_TRADES else None
