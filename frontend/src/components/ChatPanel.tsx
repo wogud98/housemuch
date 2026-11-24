@@ -97,8 +97,12 @@ export default function ChatPanel({
   const handled = useRef<number | null>(null);
   useEffect(() => {
     if (!askRequest || !ready || handled.current === askRequest.id) return;
-    handled.current = askRequest.id;
-    const t = window.setTimeout(() => void send(askRequest.text), 0);
+    // 보낸 표시는 실제로 보낼 때 한다. 효과가 다시 돌며 앞 타이머를 지워도(개발 모드 이중 실행 등) 질문이 사라지지 않게
+    const t = window.setTimeout(() => {
+      if (handled.current === askRequest.id) return;
+      handled.current = askRequest.id;
+      void send(askRequest.text);
+    }, 0);
     return () => window.clearTimeout(t);
     // send는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
     // eslint-disable-next-line react-hooks/exhaustive-deps
