@@ -40,17 +40,21 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-def _front(query: str) -> str:
-    return f"{get_settings().auth_frontend_url.rstrip('/')}/?{query}"
+def _front(query: str, popup: bool = False) -> str:
+    """로그인 결과는 프런트엔드의 완료 페이지로 보낸다. 팝업으로 열린 로그인이면 그 페이지가 원래 창에 알리고 닫히고,
+    팝업이 아니면(팝업이 막혀 페이지 이동으로 로그인) 지도 화면으로 돌려보낸다(새로고침 없는 로그인, 2026-11-24)."""
+    return f"{get_settings().auth_frontend_url.rstrip('/')}/auth/done?{query}{'&popup=1' if popup else ''}"
 
 
 @router.get("/auth/{provider}/login")
-async def login(provider: Provider, kv: Annotated[KV, Depends(redis_dep)]) -> RedirectResponse:
+async def login(
+    provider: Provider, kv: Annotated[KV, Depends(redis_dep)], popup: bool = False
+) -> RedirectResponse:
     try:
-        url = await svc.start_login(kv, provider)
+        url = await svc.start_login(kv, provider, popup=popup)
     except svc.ProviderNotConfiguredError:
         # 브라우저가 직접 여는 주소라 오류 글자 대신 지도 화면으로 돌려보내 안내한다
-        return RedirectResponse(_front("login=unavailable"), status_code=302)
+        return RedirectResponse(_front("login=unavailable", popup), status_code=302)
     return RedirectResponse(url, status_code=302)
 
 
@@ -63,7 +67,8 @@ async def callback(
     state: str | None = None,
 ) -> RedirectResponse:
     if not code or not state:  # 사용자가 동의 화면에서 취소한 경우 등
-        return RedirectResponse(_front("login=cancelled"), status_code=302)
+        popup = await svc.abandon_login(kv, state)
+        return RedirectResponse(_front("login=cancelled", popup), status_code=302)
     try:
         async with httpx.AsyncClient() as http:
             result = await svc.finish_login(session, kv, http, provider, code, state)
@@ -71,7 +76,8 @@ async def callback(
         logger.warning("로그인 실패(%s): %s", provider, e)  # 제공자 오류 코드만(시크릿·코드 없음)
         return RedirectResponse(_front("login=failed"), status_code=302)
     res = RedirectResponse(
-        _front("login=consent" if result.needs_consent else "login=ok"), status_code=302
+        _front("login=consent" if result.needs_consent else "login=ok", result.popup),
+        status_code=302,
     )
     _set_cookie(res, result.token)
     return res

@@ -358,8 +358,8 @@ export interface Me {
 
 const CSRF_HEADERS = { "X-Requested-With": "housemuch" };
 
-export function loginUrl(provider: "google" | "kakao"): string {
-  return `${getApiBaseUrl()}/auth/${provider}/login`;
+export function loginUrl(provider: "google" | "kakao", opts: { popup?: boolean } = {}): string {
+  return `${getApiBaseUrl()}/auth/${provider}/login${opts.popup ? "?popup=true" : ""}`;
 }
 
 export async function fetchMe(init?: RequestInit): Promise<Me> {

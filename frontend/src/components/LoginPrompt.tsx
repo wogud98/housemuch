@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { loginUrl } from "@/lib/api";
+import LoginLink from "@/components/LoginLink";
 
 /** 로그인이 필요한 기능을 누르면 뜨는 작은 카드. 바깥을 누르거나 Esc로 닫는다. */
 export default function LoginPrompt({ feature, onClose }: { feature: string; onClose: () => void }) {
@@ -24,12 +24,12 @@ export default function LoginPrompt({ feature, onClose }: { feature: string; onC
           <span>‘{feature}’은 로그인 후 이용할 수 있습니다.</span>
           <span>지도·시세는 로그인 없이 볼 수 있습니다.</span>
         </p>
-        <a href={loginUrl("google")} className="mt-4 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+        <LoginLink provider="google" className="mt-4 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
           Google로 계속하기
-        </a>
-        <a href={loginUrl("kakao")} className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+        </LoginLink>
+        <LoginLink provider="kakao" className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
           카카오로 계속하기
-        </a>
+        </LoginLink>
         <button type="button" onClick={onClose} className="mt-2 w-full py-1.5 text-[13px] text-[#6e6e73] hover:text-[#1d1d1f]">
           닫기
         </button>

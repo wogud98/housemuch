@@ -8,12 +8,12 @@ import type { FacilityKind } from "@/lib/api";
 import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
 import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 import { REDEV_STAGES } from "@/lib/mapStyle";
-import { CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
+import { CURSOR_BASE_PX, CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
 import { MOTION } from "@/lib/motion";
 
 export interface MapView {
   priceStrength: number; // 지역 색 진하기 0~1
-  cursorScale: number; // 커서 크기(1 = 32px, 0.75~2)
+  cursorScale: number; // 커서 크기(1 = 24px, 0.75~2.5)
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
   ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
   regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
@@ -239,7 +239,7 @@ export default function MapControls({
           <label className="flex flex-col gap-1">
             <span className="flex justify-between">
               <span className="text-[12px] font-semibold">커서 크기</span>
-              <span className="tabular-nums text-[#6e6e73]">{Math.round(value.cursorScale * 32)}px</span>
+              <span className="tabular-nums text-[#6e6e73]">{Math.round(value.cursorScale * CURSOR_BASE_PX)}px</span>
             </span>
             <input
               type="range"

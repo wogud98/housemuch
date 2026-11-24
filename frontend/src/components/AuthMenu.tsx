@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import Link from "next/link";
 
+import LoginLink from "@/components/LoginLink";
 import Popover from "@/components/Popover";
 import SlidePresence from "@/components/SlidePresence";
-import { deleteAccount, loginUrl, logout, type Me, postConsent } from "@/lib/api";
+import { deleteAccount, logout, type Me, postConsent } from "@/lib/api";
+import { onLoginResult } from "@/lib/loginPopup";
 import { refreshMe, useMe } from "@/lib/session";
 
 const LOGIN_RESULT: Record<string, string> = {
@@ -41,6 +43,17 @@ export default function AuthMenu() {
     }
     return () => window.clearTimeout(t);
   }, [refresh]);
+
+  // 팝업 로그인 결과: 새로고침 없이 로그인 상태만 다시 받는다(첫 로그인이면 동의 카드가 뜬다)
+  useEffect(
+    () =>
+      onLoginResult((result) => {
+        if (LOGIN_RESULT[result]) setNotice(LOGIN_RESULT[result]);
+        else if (result === "ok") setNotice("로그인했습니다.");
+        refresh();
+      }),
+    [refresh],
+  );
 
   useEffect(() => {
     if (!notice) return;
@@ -103,12 +116,12 @@ export default function AuthMenu() {
             <span>지도·시세는 로그인 없이 볼 수 있습니다.</span>
             <span>상담·예산·지도 설정은 로그인 후 됩니다.</span>
           </span>
-          <a href={loginUrl("google")} className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+          <LoginLink provider="google" className="mt-2.5 flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium text-[#1d1d1f] ring-1 ring-black/15 hover:bg-[#f5f5f7]">
             Google로 계속하기
-          </a>
-          <a href={loginUrl("kakao")} className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+          </LoginLink>
+          <LoginLink provider="kakao" className="mt-1.5 flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
             카카오로 계속하기
-          </a>
+          </LoginLink>
           <Link href="/privacy" className="mt-2 block text-center text-[12px] text-[#0066cc] hover:underline">
             개인정보 처리방침
           </Link>

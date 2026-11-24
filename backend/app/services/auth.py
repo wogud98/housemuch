@@ -45,6 +45,7 @@ class LoginResult:
     token: str
     user: User
     needs_consent: bool
+    popup: bool = False  # 팝업으로 시작한 로그인인가(완료 페이지가 원래 창에 알리고 닫힘)
 
 
 def _creds(provider: str) -> tuple[str, str]:
@@ -64,12 +65,12 @@ def redirect_uri(provider: str) -> str:
     return f"{get_settings().auth_public_base_url.rstrip('/')}/auth/{provider}/callback"
 
 
-async def start_login(kv: KV, provider: str) -> str:
+async def start_login(kv: KV, provider: str, *, popup: bool = False) -> str:
     cid, _ = _creds(provider)
     state, verifier = new_state(), new_verifier()
     await kv.set(
         f"auth:state:{state}",
-        json.dumps({"provider": provider, "verifier": verifier}),
+        json.dumps({"provider": provider, "verifier": verifier, "popup": popup}),
         ex=STATE_TTL_S,
     )
     return authorize_url(
@@ -116,7 +117,20 @@ async def finish_login(
     )
     must_consent = needs_consent(user)  # 커밋 전에 읽는다(커밋 뒤에는 값이 만료돼 다시 조회해야 함)
     await session.commit()
-    return LoginResult(token, user, must_consent)
+    return LoginResult(token, user, must_consent, bool(saved.get("popup")))
+
+
+async def abandon_login(kv: KV, state: str | None) -> bool:
+    """사용자가 제공자 화면에서 취소한 경우: state를 지우고, 팝업으로 시작했는지 돌려준다."""
+    if not state:
+        return False
+    key = f"auth:state:{state}"
+    raw = await kv.get(key)
+    await kv.delete(key)
+    try:
+        return bool(raw and json.loads(raw).get("popup"))
+    except ValueError:
+        return False
 
 
 async def current_user(session: AsyncSession, token: str | None) -> User | None:

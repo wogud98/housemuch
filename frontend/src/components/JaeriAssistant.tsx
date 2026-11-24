@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { loginUrl } from "@/lib/api";
+import LoginLink from "@/components/LoginLink";
 import { assistantPose, markChatActivity, POSE_ALT, poseSrc, useChatActivity } from "@/lib/assistant";
 
 const INTRO_KEY = "hm.jaeriIntroSeen"; // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만)
@@ -123,12 +123,12 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
                 <span>로그인하면 대출·전세를 물어볼 수 있어요.</span>
               </p>
               <div className="mt-2.5 flex justify-end gap-2">
-                <a href={loginUrl("google")} className="hm-retro-btn">
+                <LoginLink provider="google" className="hm-retro-btn">
                   Google
-                </a>
-                <a href={loginUrl("kakao")} className="hm-retro-btn hm-retro-btn-go">
+                </LoginLink>
+                <LoginLink provider="kakao" className="hm-retro-btn hm-retro-btn-go">
                   카카오
-                </a>
+                </LoginLink>
               </div>
             </>
           ) : remaining === 0 ? (

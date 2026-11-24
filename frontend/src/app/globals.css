@@ -209,10 +209,11 @@ body {
  * :where()로 우선순위를 0으로 둬서 disabled(not-allowed)·입력칸(text) 같은 기존 규칙을 덮지 않는다.
  */
 :root {
-  --hm-cursor: url("/cursors/arrow.svg") 5 3, auto;
-  --hm-cursor-pointer: url("/cursors/pointer.svg") 4 2, pointer;
-  --hm-cursor-grab: url("/cursors/grab.svg") 16 16, grab;
-  --hm-cursor-grabbing: url("/cursors/grabbing.svg") 16 16, grabbing;
+  /* 기본 24px(사용자 요청 2026-11-24, 32px는 너무 큼). 클릭 점은 32 격자 좌표 × 0.75 */
+  --hm-cursor: url("/cursors/arrow.svg") 4 2, auto;
+  --hm-cursor-pointer: url("/cursors/pointer.svg") 3 2, pointer;
+  --hm-cursor-grab: url("/cursors/grab.svg") 12 12, grab;
+  --hm-cursor-grabbing: url("/cursors/grabbing.svg") 12 12, grabbing;
 }
 @media (pointer: fine) {
   :where(html, body) {

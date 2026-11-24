@@ -228,6 +228,12 @@ export default function KoreaMap() {
   const me = useMe();
   const loggedIn = isReady(me);
   const [loginFor, setLoginFor] = useState<string | null>(null);
+  // 팝업으로 로그인을 마치면 띄워 둔 로그인 안내 카드를 닫는다
+  useEffect(() => {
+    if (!loggedIn || !loginFor) return;
+    const t = window.setTimeout(() => setLoginFor(null), 0);
+    return () => window.clearTimeout(t);
+  }, [loggedIn, loginFor]);
   useEffect(() => {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, type ChatCalc, type ChatReply, type ChatStage, loginUrl, postChatStream } from "@/lib/api";
+import LoginLink from "@/components/LoginLink";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
 import { markChatActivity, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
@@ -157,12 +158,12 @@ export default function ChatPanel({
             </p>
             {!me.logged_in && (
               <>
-                <a href={loginUrl("google")} className="flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
+                <LoginLink provider="google" className="flex h-10 items-center justify-center rounded-lg bg-white text-[14px] font-medium ring-1 ring-black/15 hover:bg-[#f5f5f7]">
                   Google로 계속하기
-                </a>
-                <a href={loginUrl("kakao")} className="flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
+                </LoginLink>
+                <LoginLink provider="kakao" className="flex h-10 items-center justify-center rounded-lg bg-[#fee500] text-[14px] font-medium text-[#191919] hover:brightness-95">
                   카카오로 계속하기
-                </a>
+                </LoginLink>
               </>
             )}
           </div>

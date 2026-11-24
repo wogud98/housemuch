@@ -1,14 +1,16 @@
 /**
  * 커서 크기 조절(사용자 결정 2026-11-24, 지도 설정의 슬라이더). CSS로는 커서 그림 크기를 바꿀 수 없어서,
  * 커서 SVG의 width·height를 바꾼 그림을 data URL로 만들어 globals.css의 커서 변수(--hm-cursor…)를 덮어쓴다.
- * 클릭 점(hotspot)도 같은 비율로 옮긴다. 브라우저는 128px보다 큰 커서를 무시하므로 2배(64px)까지만.
+ * 클릭 점(hotspot)도 같은 비율로 옮긴다. 기본 24px(1배), 18~60px(0.75~2.5배).
  */
 
 export const CURSOR_SCALE_MIN = 0.75;
-export const CURSOR_SCALE_MAX = 2;
-const BASE = 32;
+export const CURSOR_SCALE_MAX = 2.5;
+export const CURSOR_BASE_PX = 24; // 그림 파일의 크기(1배)
+const GRID = 32; // 커서 그림을 그린 격자(viewBox). 클릭 점 좌표가 이 격자 기준
 
 const CURSORS = [
+  // 클릭 점: 32 격자 좌표
   { name: "arrow", cssVar: "--hm-cursor", hot: [5, 3], fallback: "auto" },
   { name: "pointer", cssVar: "--hm-cursor-pointer", hot: [4, 2], fallback: "pointer" },
   { name: "grab", cssVar: "--hm-cursor-grab", hot: [16, 16], fallback: "grab" },
@@ -20,12 +22,12 @@ export function clampCursorScale(scale: number): number {
   return Math.min(Math.max(scale, CURSOR_SCALE_MIN), CURSOR_SCALE_MAX);
 }
 
-/** 32px 커서 SVG 글 → 크기를 바꾼 CSS cursor 값 */
+/** 커서 SVG 글(24px) → 크기를 바꾼 CSS cursor 값 */
 export function scaledCursorValue(svg: string, scale: number, hot: readonly [number, number], fallback: string): string {
-  const px = Math.round(BASE * clampCursorScale(scale));
-  const resized = svg.replace(/width="32" height="32"/, `width="${px}" height="${px}"`);
+  const px = Math.round(CURSOR_BASE_PX * clampCursorScale(scale));
+  const resized = svg.replace(/width="\d+" height="\d+"/, `width="${px}" height="${px}"`);
   const url = `data:image/svg+xml,${encodeURIComponent(resized)}`;
-  const k = px / BASE;
+  const k = px / GRID;
   return `url("${url}") ${Math.round(hot[0] * k)} ${Math.round(hot[1] * k)}, ${fallback}`;
 }
 

@@ -98,7 +98,9 @@ async def _login(client: AsyncClient) -> tuple[str, str]:
 
 async def test_login_consent_logout_and_delete(client: AsyncClient, session: AsyncSession) -> None:
     state, front = await _login(client)
-    assert front.endswith("?login=consent")  # 첫 로그인은 동의 필요
+    assert front.endswith(
+        "/auth/done?login=consent"
+    )  # 완료 페이지로(팝업이면 원래 창에 알림). 첫 로그인은 동의 필요
     assert client.cookies.get("hm_session")
     assert len(SEEN["verifier"]) >= 43  # PKCE verifier가 토큰 교환에 함께 간다
 
@@ -146,3 +148,21 @@ async def test_bad_state_and_unconfigured_provider(client: AsyncClient) -> None:
         "?login=unavailable"
     )
     assert (await client.get("/auth/naver/login")).status_code == 422
+
+
+async def test_popup_flag_round_trips_to_done_page(client: AsyncClient) -> None:
+    """팝업으로 시작한 로그인은 완료 페이지 주소에 popup=1이 붙는다(원래 창에 알리고 닫히게). 취소해도 마찬가지."""
+    start = await client.get("/auth/google/login", params={"popup": "true"})
+    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    cb = await client.get("/auth/google/callback", params={"code": "c", "state": state})
+    assert cb.headers["location"].endswith("/auth/done?login=consent&popup=1")
+
+    start2 = await client.get("/auth/google/login", params={"popup": "true"})
+    state2 = parse_qs(urlparse(start2.headers["location"]).query)["state"][0]
+    cancel = await client.get(
+        "/auth/google/callback", params={"error": "access_denied", "state": state2}
+    )
+    assert cancel.headers["location"].endswith("/auth/done?login=cancelled&popup=1")
+    # 취소한 state는 지워져 다시 쓸 수 없다
+    replay = await client.get("/auth/google/callback", params={"code": "c", "state": state2})
+    assert replay.headers["location"].endswith("/auth/done?login=failed")

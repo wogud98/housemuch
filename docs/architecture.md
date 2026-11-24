@@ -50,7 +50,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /loan/regulated-areas` | 대출 규제지역 목록(지정 종류·지정일·출처)과 합친 바깥 경계(GeoJSON 선, 약 31KB). 계산기와 같은 규칙 파일, 하루 단위로 서버 메모리에 저장. 캐시 1시간 — 구현됨 | 불필요 |
 | `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 로그인·첫 동의를 마친 사용자만(아니면 401·403), 계정당 하루 5회(테스트용). 여러 지역(최대 3곳)은 지역마다 계산(`calcs`). 90초가 지나면 멈추고 질문 수를 되돌림. 대화 상태 Redis 30분 — 구현됨 | 선택(질문 수 기준) |
 | `POST /chat/stream` | `/chat`과 같고 진행 단계(질문 이해·계산·근거 찾기·답변 쓰기)를 Server-Sent Events로 먼저 보냄. 화면이 쓰는 주소 — 구현됨 | 필요 |
-| `GET /auth/{google\|kakao}/login`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키, 키가 없으면 지도 화면으로 돌려보내 안내 — 구현됨 | — |
+| `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
