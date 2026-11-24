@@ -1,7 +1,7 @@
 """상담 챗봇 서비스(T-007): 질문 수 제한 → 개인정보 지우기 → 대화 흐름 → 대화 상태 저장.
 
 - 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(테스트용 10회), 한국 시간 자정에 초기화. Redis 카운터.
-- 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 30분. DB에는 저장하지 않는다.
+- 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 1시간(사용자 결정 2026-11-24). DB에는 저장하지 않는다.
 - 대화 흐름(app.ai)에 실제 LLM 단계·계산 도구·근거 검색을 넣어 준다(계층: services → ai).
 """
 
@@ -26,7 +26,7 @@ from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9), name="KST")
-STATE_TTL_S = 30 * 60
+STATE_TTL_S = 60 * 60
 HISTORY_KEEP = 6
 ANSWER_TIMEOUT_S = 90  # 이보다 오래 걸리면 멈추고 질문 수를 되돌린다
 

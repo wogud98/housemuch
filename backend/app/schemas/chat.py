@@ -30,7 +30,7 @@ class LoanCalcArgs(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """POST /chat. 소득·자산은 저장하지 않는다(대화 상태는 개인정보를 지운 글로 Redis에 30분만)."""
+    """POST /chat. 소득·자산은 저장하지 않는다(대화 상태는 개인정보를 지운 글로 Redis에 1시간만)."""
 
     conversation_id: str | None = Field(
         None, pattern=r"^[0-9a-f]{32}$", description="이어지는 대화면 앞 응답의 값"
