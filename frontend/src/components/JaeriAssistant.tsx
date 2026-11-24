@@ -12,6 +12,8 @@ const INTRO_KEY = "hm.jaeriIntroSeen";
 const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값(이제 숨김은 이 화면에서만, 새로고침하면 다시 보임)
 // 재리 자리: 숨기거나 잠들어 그림 크기가 바뀌어도 옆 단추(홈·나침반·설정)가 움직이지 않게 늘 같은 크기
 const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
+// 잠든 재리는 눕혀 그려 키가 62px라, 말풍선을 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다
+const SLEEP_BUBBLE_BOTTOM = "bottom-[72px]";
 const EXAMPLE = "경기도 구리시, 생애최초, 모은 돈 1억 5천, 연봉 8천이면?";
 
 function readFlag(storage: () => Storage, key: string): boolean {
@@ -130,7 +132,7 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
       {open && (
         <section
           aria-label="재리"
-          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left bottom-[calc(100%+10px)] left-0`}
+          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
         >
           <button
             type="button"
@@ -206,7 +208,7 @@ export default function JaeriAssistant({ loggedIn, onAsk }: { loggedIn: boolean;
         <p
           key={nudge}
           role="status"
-          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute bottom-[76px] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
+          className={`hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute ${SLEEP_BUBBLE_BOTTOM} -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
         >
           로그인이 필요하다냥
         </p>
