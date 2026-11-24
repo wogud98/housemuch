@@ -8,7 +8,7 @@ import { formatKrwExact } from "@/lib/colors";
 
 type Msg = { role: "user"; text: string } | { role: "assistant"; reply: ChatReply } | { role: "system"; text: string };
 
-const SUGGESTIONS = ["서울 용산구, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
+const SUGGESTIONS = ["서울 용산구, 생애최초, 모은 돈 1억 5천, 연봉 7천이면 얼마짜리 집까지?", "계약갱신요구권은 몇 번 쓸 수 있나요?", "전세를 월세로 바꿀 때 상한은?"];
 const STAGE_LABEL: Record<ChatStage, string> = {
   classify: "질문을 이해하는 중",
   calc: "대출을 계산하는 중",
@@ -224,7 +224,13 @@ export default function ChatPanel({
             </svg>
           </button>
         </label>
-        <p className="mt-1.5 px-1 text-[11px] text-[#6e6e73]">소득·자산은 저장하지 않으며, 대화는 30분 뒤 지워집니다.</p>
+        <p className="mt-1.5 flex items-center gap-1 px-1 text-[12px] font-semibold text-[#0066cc]">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          소득·자산은 저장하지 않으며, 대화는 30분 뒤 지워집니다.
+        </p>
       </form>
     </section>
   );

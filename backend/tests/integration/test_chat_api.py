@@ -61,6 +61,7 @@ async def client(
             c.region_name = "용산구"
         if "1억 5천" in q:
             c.savings, c.annual_income = 150_000_000, 70_000_000
+            c.first_home = False
         return c
 
     async def write(req: WriteRequest) -> str:

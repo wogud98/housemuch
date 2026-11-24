@@ -61,12 +61,15 @@ async def test_asks_for_missing_then_calculates_with_previous_values() -> None:
         {},
     )
     assert first.kind == "ask" and "모은 돈" in first.answer and "연소득" in first.answer
+    assert "생애최초" in first.answer  # LTV가 크게 달라서 가정하지 않고 묻는다
     assert first.pending == {"region_name": "용산구"}
 
     seen: list[WriteRequest] = []
     second = await run_chat(
         deps(
-            Classification(category=LOAN, savings=150_000_000, annual_income=70_000_000),
+            Classification(
+                category=LOAN, savings=150_000_000, annual_income=70_000_000, first_home=False
+            ),
             ["최대 2억 5,000만원, 최대 대출 1억원입니다."],
             seen=seen,
         ),
@@ -84,7 +87,11 @@ async def test_invented_amount_is_retried_then_replaced_by_receipt_numbers() -> 
     out = await run_chat(
         deps(
             Classification(
-                category=LOAN, region_name="용산구", savings=150_000_000, annual_income=70_000_000
+                category=LOAN,
+                region_name="용산구",
+                savings=150_000_000,
+                annual_income=70_000_000,
+                first_home=False,
             ),
             ["대출은 3억원까지 됩니다.", "그래도 3억원입니다."],
         ),
@@ -101,7 +108,11 @@ async def test_retry_succeeds_on_second_write() -> None:
     out = await run_chat(
         deps(
             Classification(
-                category=LOAN, region_name="용산구", savings=150_000_000, annual_income=70_000_000
+                category=LOAN,
+                region_name="용산구",
+                savings=150_000_000,
+                annual_income=70_000_000,
+                first_home=False,
             ),
             ["대출은 3억원까지 됩니다.", "최대 대출 1억원입니다."],
             seen=seen,
@@ -117,7 +128,9 @@ async def test_retry_succeeds_on_second_write() -> None:
 async def test_attestation_failure_stops_answer() -> None:
     out = await run_chat(
         deps(
-            Classification(category=LOAN, region_name="용산구", savings=1, annual_income=1),
+            Classification(
+                category=LOAN, region_name="용산구", savings=1, annual_income=1, first_home=False
+            ),
             ["x"],
             attest_ok=False,
         ),
@@ -165,6 +178,7 @@ async def test_several_regions_each_calculated_and_stages_reported() -> None:
             region_name="경기도 구리, 남양주시",
             savings=150_000_000,
             annual_income=80_000_000,
+            first_home=False,
         ),
         ["구리시와 남양주시 모두 최대 대출 1억원입니다."],
     )
@@ -187,7 +201,11 @@ async def test_several_regions_each_calculated_and_stages_reported() -> None:
 async def test_unknown_region_keeps_other_values_and_asks_only_region() -> None:
     d = deps(
         Classification(
-            category=LOAN, region_name="없는동네", savings=150_000_000, annual_income=80_000_000
+            category=LOAN,
+            region_name="없는동네",
+            savings=150_000_000,
+            annual_income=80_000_000,
+            first_home=False,
         ),
         [],
     )
@@ -198,7 +216,11 @@ async def test_unknown_region_keeps_other_values_and_asks_only_region() -> None:
     d.calc = not_found
     out = await run_chat(d, "없는동네, 1억 5천, 8천", [], {})
     assert out.kind == "ask" and "'없는동네' 지역을 찾지 못했습니다" in out.answer
-    assert out.pending == {"savings": 150_000_000, "annual_income": 80_000_000}  # 지역만 다시
+    assert out.pending == {
+        "savings": 150_000_000,
+        "annual_income": 80_000_000,
+        "first_home": False,
+    }  # 지역만 다시
 
 
 async def test_ask_does_not_repeat_storage_notice() -> None:

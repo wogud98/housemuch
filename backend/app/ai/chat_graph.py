@@ -43,7 +43,11 @@ class Classification(BaseModel):
     savings: int | None = Field(None, description="모은 돈(원). '1억 5천'은 150000000")
     annual_income: int | None = Field(None, description="연소득(원)")
     other_monthly_payment: int | None = Field(None, description="매달 갚는 다른 대출(원)")
-    first_home: bool | None = Field(None, description="생애최초 주택 구입이면 true")
+    first_home: bool | None = Field(
+        None,
+        description="생애최초 주택 구입이면 true, 아니면 false. 사용자가 말하지 않았으면 비움(추측 금지). "
+        "직전에 생애최초인지 물었고 '네/처음이에요'면 true, '아니요/전에 산 적 있어요'면 false",
+    )
     rate: float | None = Field(None, description="대출 금리(연, 0.045 = 4.5%)")
     years: Literal[30, 40] | None = None
 
@@ -52,7 +56,13 @@ class RegionNotFoundError(LookupError):
     """계산 도구가 지역 이름을 찾지 못했을 때(services의 RegionNotResolvedError가 이것을 잇는다)."""
 
 
-REQUIRED = {"region_name": "살 집이 있는 지역", "savings": "모은 돈", "annual_income": "연소득"}
+# 생애최초 여부는 LTV(규제지역 40%→70%)를 크게 바꿔서 가정하지 않고 묻는다(사용자 결정 2026-11-24)
+REQUIRED = {
+    "region_name": "살 집이 있는 지역",
+    "savings": "모은 돈",
+    "annual_income": "연소득",
+    "first_home": "생애최초 주택 구입인지(이번이 처음 사는 집인지)",
+}
 
 
 @dataclass(frozen=True)
