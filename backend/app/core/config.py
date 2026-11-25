@@ -55,6 +55,12 @@ class Settings(BaseSettings):
         "gemini-flash-lite-latest",
     ]
     chat_daily_limit: int = 10
+    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py)
+    chat_device_daily_limit: int = 10
+    chat_ip_daily_limit: int = 20  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 넉넉히
+    chat_total_daily_limit: int = 300  # 서비스 전체(비용 폭주 방지)
+    # IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET). 없으면 고정 개발용 값
+    quota_hash_secret: SecretStr | None = None
     # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)
     gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
     # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)

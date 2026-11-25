@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import llm_steps
 from app.ai.chat_graph import Category, Classification, WriteRequest
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
 from app.domain.auth_tokens import new_session_token, token_hash
@@ -285,3 +285,30 @@ async def test_llm_detected_smalltalk_refunds_quota(
     r = await client.post("/chat", json={"question": "ㅇㅈ"})
     body = r.json()
     assert body["kind"] == "answer" and "재리" in body["answer"] and body["remaining"] == LIMIT
+
+
+async def test_second_account_on_same_browser_shares_device_quota(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """한 사람이 Google·카카오 두 계정으로 한도를 두 배로 쓰지 못하게 같은 브라우저(기기 쿠키)는 합쳐서 센다."""
+    for _ in range(LIMIT):
+        assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
+    assert client.cookies.get("hm_device")  # 첫 응답에서 기기 쿠키를 받음
+    other = await auth_repo.find_or_create_user(session, "kakao", "k-2", "두번째")
+    other_id = other.id
+    await auth_svc.give_consent(session, other)
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), other_id, datetime.now(UTC) + timedelta(days=1)
+    )
+    client.cookies.set("hm_session", token)  # 같은 브라우저에서 다른 계정으로 로그인
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 429
+
+
+async def test_service_wide_daily_cap(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "chat_total_daily_limit", 2)
+    for _ in range(2):
+        assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 429 and "마감" in r.json()["detail"]

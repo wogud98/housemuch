@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
@@ -21,6 +22,7 @@ from app.core.config import get_settings
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
+from app.domain.quota import Counter, Limits, counters
 from app.repositories import knowledge as knowledge_repo
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
 from app.services.chat_tools import attest_receipt, loan_calc
@@ -49,34 +51,80 @@ class QuotaExceededError(Exception):
     pass
 
 
+class ServiceBusyError(Exception):
+    """서비스 전체 하루 상한에 닿음(비용 폭주 방지)."""
+
+
 def _today() -> date:
     return datetime.now(KST).date()
 
 
-async def consume_quota(kv: KV, client: str) -> int:
-    """질문 한 번 쓰고 남은 수를 돌려준다. 다 썼으면 QuotaExceededError."""
-    limit = get_settings().chat_daily_limit
-    key = f"chat:quota:{client}:{_today().isoformat()}"
-    used = await kv.incr(key)
-    if used == 1:
-        await kv.expire(key, 2 * 24 * 3600)
-    if used > limit:
-        raise QuotaExceededError
-    return limit - used
+@dataclass(frozen=True)
+class Quota:
+    """한 질문을 셀 카운터들(계정·기기·IP·서비스 전체). api가 요청에서 만들어 넘긴다."""
+
+    account: str
+    device: str | None = None
+    ip: str | None = None
+
+    def counters(self) -> list[Counter]:
+        s = get_settings()
+        limits = Limits(
+            account=s.chat_daily_limit,
+            device=s.chat_device_daily_limit,
+            ip=s.chat_ip_daily_limit,
+            total=s.chat_total_daily_limit,
+        )
+        secret = s.quota_hash_secret.get_secret_value() if s.quota_hash_secret else "dev"
+        return counters(
+            _today(), limits, account=self.account, device=self.device, ip=self.ip, secret=secret
+        )
 
 
-async def refund_quota(kv: KV, client: str) -> None:
-    """서비스 쪽 장애(LLM 몰림)로 답하지 못한 질문은 세지 않는다."""
-    await kv.decr(f"chat:quota:{client}:{_today().isoformat()}")
+def _as_quota(client: "str | Quota") -> Quota:
+    return client if isinstance(client, Quota) else Quota(account=client)
 
 
-async def remaining_quota(kv: KV, client: str) -> int:
-    used = int(await kv.get(f"chat:quota:{client}:{_today().isoformat()}") or 0)
-    return max(0, get_settings().chat_daily_limit - used)
+async def consume_quota(kv: KV, client: "str | Quota") -> int:
+    """질문 한 번을 모든 카운터에 세고 남은 수(가장 적게 남은 것)를 돌려준다.
+    하나라도 다 찼으면 센 것을 되돌리고 QuotaExceededError(서비스 전체면 ServiceBusyError)."""
+    done: list[Counter] = []
+    remaining: list[int] = []
+    for c in _as_quota(client).counters():
+        used = int(await kv.incr(c.key))
+        done.append(c)
+        if used == 1:
+            await kv.expire(c.key, 2 * 24 * 3600)
+        if used > c.limit:
+            for d in done:
+                await kv.decr(d.key)
+            raise ServiceBusyError if c.kind == "all" else QuotaExceededError
+        if c.kind != "all":
+            remaining.append(c.limit - used)
+    return min(remaining)
+
+
+async def refund_quota(kv: KV, client: "str | Quota") -> None:
+    """서비스 쪽 장애(LLM 몰림)·잡담·취소로 답하지 못한 질문은 세지 않는다(모든 카운터에서)."""
+    for c in _as_quota(client).counters():
+        await kv.decr(c.key)
+
+
+async def remaining_quota(kv: KV, client: "str | Quota") -> int:
+    left = [
+        max(0, c.limit - int(await kv.get(c.key) or 0))
+        for c in _as_quota(client).counters()
+        if c.kind != "all"
+    ]
+    return min(left)
 
 
 async def ask(
-    session: AsyncSession, kv: KV, client: str, req: ChatRequest, on_stage: Stage | None = None
+    session: AsyncSession,
+    kv: KV,
+    client: "str | Quota",
+    req: ChatRequest,
+    on_stage: Stage | None = None,
 ) -> ChatResponse:
     # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
     if (reply := smalltalk_reply(req.question)) is not None:
@@ -98,7 +146,7 @@ async def ask(
     except ProviderNotConfiguredError:
         await refund_quota(kv, client)
         raise
-    except QuotaExceededError:
+    except (QuotaExceededError, ServiceBusyError):
         raise
     except (
         asyncio.CancelledError

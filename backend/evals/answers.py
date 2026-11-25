@@ -49,7 +49,7 @@ async def run_level(level: str) -> list[dict[str, Any]]:
                     "answer": r.answer,
                 }
             )
-            await asyncio.sleep(2)
+            await asyncio.sleep(8)  # 무료 등급 분당 호출 한도
     return out
 
 
