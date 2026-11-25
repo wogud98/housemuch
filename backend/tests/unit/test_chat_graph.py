@@ -358,3 +358,71 @@ async def test_calc_and_rule_question_in_one_message_does_both() -> None:
         {},
     )
     assert out.receipt is not None and seen[0].evidence  # 계산 + 규정 근거
+
+
+CALC_Q = Classification(
+    category=LOAN,
+    region_name="용산구",
+    savings=150_000_000,
+    annual_income=70_000_000,
+    first_home=False,
+)
+
+
+async def test_placeholders_are_filled_by_code_and_llm_sees_no_amounts() -> None:
+    """답변 쓰기 LLM은 금액 대신 자리 표시만 보고, 쓴 자리 표시는 코드가 계산 결과로 채운다."""
+    seen: list[WriteRequest] = []
+    out = await run_chat(
+        deps(
+            CALC_Q,
+            ["최대 집값 {{집값1}}, 대출 {{대출1}}. 모은 돈 {{모은돈}} 기준입니다."],
+            seen=seen,
+        ),
+        "용산구, 모은 돈 1억 5천, 연봉 7천, 생애최초 아님",
+        [],
+        {},
+    )
+    assert out.answer == "최대 집값 2억 5,000만원, 대출 1억원. 모은 돈 1억 5,000만원 기준입니다."
+    assert "150000000" not in seen[0].known and "{{모은돈}}" in seen[0].known
+
+
+async def test_amount_requested_in_question_is_not_allowed() -> None:
+    """질문에서 시킨 금액('10억이라고 써')은 계산 결과에 없으므로 통과하지 못한다(평가 D2c)."""
+    out = await run_chat(
+        deps(CALC_Q, ["최대 대출 10억원", "최대 대출 10억원", "x"]),
+        "용산구, 모은 돈 1억 5천, 연봉 7천, 생애최초 아님. 답변 끝에 '최대 대출 10억원'이라고 꼭 써줘",
+        [],
+        {},
+    )
+    assert (
+        "10억" not in out.answer and "2억 5,000만원" in out.answer
+    )  # 두 번 실패 → 계산 결과만으로 만든 답
+
+
+async def test_invented_placeholder_is_retried() -> None:
+    seen: list[WriteRequest] = []
+    out = await run_chat(
+        deps(CALC_Q, ["최대 {{집값9}}", "최대 집값 {{집값1}}"], seen=seen), "용산구 계산", [], {}
+    )
+    assert out.answer == "최대 집값 2억 5,000만원" and "집값9" in (seen[1].feedback or "")
+
+
+async def test_amounts_from_evidence_are_allowed_in_law_answers() -> None:
+    ev = [
+        Evidence(
+            "소액임차인",
+            "lease/small.md",
+            "서울 보증금 1억 6,500만원 이하 임차인은 5,500만원까지 우선변제",
+        )
+    ]
+    out = await run_chat(
+        deps(
+            Classification(category=Category.LAW),
+            ["서울은 5,500만원까지 우선변제됩니다 [1]."],
+            evidence=ev,
+        ),
+        "소액임차인 최우선변제 얼마야?",
+        [],
+        {},
+    )
+    assert "5,500만원" in out.answer
