@@ -30,7 +30,7 @@ def deps(
 ) -> ChatDeps:
     replies = iter(answers)
 
-    async def classify(q: str, h: list[dict[str, str]]) -> Classification:
+    async def classify(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         return cls
 
     async def calc(args: LoanCalcArgs) -> Receipt:
@@ -62,7 +62,7 @@ async def test_asks_for_missing_then_calculates_with_previous_values() -> None:
     )
     assert first.kind == "ask" and "모은 돈" in first.answer and "연소득" in first.answer
     assert "생애최초" in first.answer  # LTV가 크게 달라서 가정하지 않고 묻는다
-    assert first.pending == {"region_name": "용산구"}
+    assert first.slots == {"region_name": "용산구"}
 
     seen: list[WriteRequest] = []
     second = await run_chat(
@@ -75,11 +75,17 @@ async def test_asks_for_missing_then_calculates_with_previous_values() -> None:
         ),
         "모은 돈 1억 5천, 연봉 7천",
         [],
-        first.pending,
+        first.slots,
     )
     assert second.kind == "answer" and second.receipt is not None
     assert second.receipt.inputs["region_name"] == "용산구"  # 앞 턴의 지역을 이어받음
-    assert second.pending == {}  # 계산을 마치면 비움
+    # 계산 뒤에도 받은 값을 기억한다("그래서 얼마야?"·"노원구는?"·값 정정이 이어지게)
+    assert second.slots == {
+        "region_name": "용산구",
+        "savings": 150_000_000,
+        "annual_income": 70_000_000,
+        "first_home": False,
+    }
     assert seen[0].receipt is second.receipt
 
 
@@ -129,7 +135,11 @@ async def test_attestation_failure_stops_answer() -> None:
     out = await run_chat(
         deps(
             Classification(
-                category=LOAN, region_name="용산구", savings=1, annual_income=1, first_home=False
+                category=LOAN,
+                region_name="용산구",
+                savings=150_000_000,
+                annual_income=70_000_000,
+                first_home=False,
             ),
             ["x"],
             attest_ok=False,
@@ -216,7 +226,7 @@ async def test_unknown_region_keeps_other_values_and_asks_only_region() -> None:
     d.calc = not_found
     out = await run_chat(d, "없는동네, 1억 5천, 8천", [], {})
     assert out.kind == "ask" and "'없는동네' 지역을 찾지 못했습니다" in out.answer
-    assert out.pending == {
+    assert out.slots == {
         "savings": 150_000_000,
         "annual_income": 80_000_000,
         "first_home": False,
@@ -241,35 +251,85 @@ async def test_short_yes_after_first_home_question_skips_llm() -> None:
     d = deps(Classification(category=Category.OTHER), ["최대 2억 5,000만원입니다."])
     original = d.classify
 
-    async def spy(q: str, h: list[dict[str, str]]) -> Classification:
+    async def spy(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         called.append(q)
-        return await original(q, h)
+        return await original(q, h, known)
 
     d.classify = spy
     history = [
         {"role": "user", "content": "용산구, 모은 돈 1억 5천, 연봉 7천"},
         {"role": "assistant", "content": "계산하려면 생애최초 주택 구입인지 알려 주세요."},
     ]
-    pending = {"region_name": "용산구", "savings": 150_000_000, "annual_income": 70_000_000}
-    out = await run_chat(d, "네", history, pending)
+    slots = {"region_name": "용산구", "savings": 150_000_000, "annual_income": 70_000_000}
+    out = await run_chat(d, "네", history, slots)
     assert called == [] and out.kind == "answer" and out.receipt is not None
     assert out.receipt.inputs["first_home"] is True
 
 
-async def test_rules_override_llm_amounts_and_rescue_out_of_scope() -> None:
-    """LLM이 금액을 틀리게 읽거나 대출 계산 중인 답을 범위 밖으로 봐도, 규칙이 읽은 값이 우선한다."""
-    seen: list[WriteRequest] = []
-    wrong = Classification(category=Category.OTHER, savings=15_000_000)  # '1억5천'을 잘못 읽음
-    out = await run_chat(
-        deps(wrong, ["최대 2억 5,000만원입니다."], seen=seen),
-        "모은 돈은 1억5천이고 연봉 7천, 처음 사는 집이에요 구리",  # 40자 넘어 LLM 분류를 거친다
-        [],
-        {"region_name": "구리시"},
-    )
+GURI = {
+    "region_name": "구리시",
+    "savings": 150_000_000,
+    "annual_income": 70_000_000,
+    "first_home": True,
+}
+
+
+async def test_follow_up_after_calc_uses_remembered_values() -> None:
+    """계산 뒤 "노원구는?"처럼 바뀐 값만 말해도 기억한 나머지 값으로 다시 계산한다(기준점 A1·A3 실패 원인)."""
+    seen: list[str] = []
+
+    async def classify(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
+        seen.append(known)
+        return Classification(category=LOAN, region_name="노원구")
+
+    d = deps(Classification(category=LOAN), ["노원구는 최대 2억 5,000만원입니다."])
+    d.classify = classify
+    out = await run_chat(d, "노원구는?", [], dict(GURI))
     assert out.receipt is not None
-    assert out.receipt.inputs["savings"] == 150_000_000
-    assert out.receipt.inputs["annual_income"] == 70_000_000
-    assert out.receipt.inputs["first_home"] is True
+    assert out.receipt.inputs["region_name"] == "노원구"
+    assert out.receipt.inputs["savings"] == 150_000_000 and out.receipt.inputs["first_home"] is True
+    assert "구리시" in seen[0] and "150000000" in seen[0]  # 받은 값 요약을 LLM에 넘김
+
+
+async def test_llm_reading_out_of_scope_during_loan_with_values_continues_loan() -> None:
+    """계산을 이어 가는 중 LLM이 범위 밖으로 분류했어도 대출 값을 읽었다면 대출 계산으로 이어 간다(규칙 목록 없이)."""
+    c = Classification(category=Category.OTHER, annual_income=80_000_000)
+    out = await run_chat(deps(c, ["다시 계산했습니다."]), "아 연봉 8천이었어", [], dict(GURI))
+    assert out.receipt is not None and out.receipt.inputs["annual_income"] == 80_000_000
+
+
+async def test_implausible_amount_is_dropped_and_asked_again() -> None:
+    """LLM이 단위를 잘못 읽은 금액(예: '연봉 7천'을 7,000원)은 코드 검사에서 버리고 다시 묻는다."""
+    c = Classification(
+        category=LOAN,
+        region_name="구리시",
+        savings=150_000_000,
+        annual_income=7_000,
+        first_home=True,
+    )
+    out = await run_chat(deps(c, []), "구리시 1억5천 연봉 7천 생애최초", [], {})
+    assert (
+        out.kind == "ask" and "연소득 금액을 다시 알려 주세요" in out.answer and out.receipt is None
+    )
+
+
+async def test_law_follow_up_searches_with_rewritten_question() -> None:
+    """ "그건 어떻게 받아?"는 이전 대화를 반영해 고쳐 쓴 질문(search_query)으로 근거를 찾는다."""
+    asked: list[str] = []
+    d = deps(
+        Classification(category=Category.LAW, search_query="확정일자는 어떻게 받아?"),
+        ["주민센터에서 받습니다 [1]."],
+        evidence=[Evidence("주택임대차보호법 제3조의2", "lease/x.md", "확정일자")],
+    )
+    original = d.retrieve
+
+    async def spy(q: str) -> list[Evidence]:
+        asked.append(q)
+        return await original(q)
+
+    d.retrieve = spy
+    await run_chat(d, "그건 어떻게 받아?", [], {})
+    assert asked == ["확정일자는 어떻게 받아?"]
 
 
 async def test_llm_smalltalk_gets_fixed_reply_without_write() -> None:

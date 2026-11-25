@@ -3,7 +3,7 @@
 실행(backend 폴더): uv run python -m evals.run [--cases evals/chat_cases.json] [--pause 4]
 - GEMINI_API_KEY로 실제 호출한다. 무료 등급 키로 돌릴 때는 만든 질문만 쓴다(무료 등급 입력은 Google 개선에 쓰일 수 있음).
 - 무료 등급의 분당 호출 한도를 넘지 않게 --pause초씩 쉰다.
-- 판정은 실제 서비스와 같은 순서: 규칙으로 바로 읽기(classify_with_rules) → 아니면 LLM 분류 + 규칙 보정(merge_rules).
+- 판정은 실제 서비스와 같은 순서: 생애최초를 물은 뒤 정확한 네/아니요만 규칙, 그 밖은 LLM 분류(+받은 값 요약) → 코드 검사.
 """
 
 import argparse
@@ -16,7 +16,7 @@ from typing import Any
 from langchain_core.callbacks import get_usage_metadata_callback
 
 from app.ai import llm_steps
-from app.ai.chat_graph import classify_with_rules, merge_rules
+from app.ai.chat_graph import understand
 
 FIELDS = ("savings", "annual_income", "other_monthly_payment", "first_home")
 
@@ -38,21 +38,16 @@ async def main(cases: list[dict[str, Any]], pause: float) -> None:
     total_s = 0.0
     tokens = {"input": 0, "output": 0, "reasoning": 0}
     for i, c in enumerate(cases, 1):
-        history, pending = c.get("history", []), c.get("pending", {})
+        history, slots = c.get("history", []), c.get("slots", c.get("pending", {}))
         t = time.time()
-        got = classify_with_rules(c["q"], history, pending)
-        via = "규칙"
-        if got is None:
-            via = "LLM"
-            with get_usage_metadata_callback() as cb:
-                got = merge_rules(
-                    await llm_steps.classify(c["q"], history), c["q"], history, pending
-                )
-            llm_calls += 1
-            for meta in cb.usage_metadata.values():
-                tokens["input"] += meta.get("input_tokens", 0)
-                tokens["output"] += meta.get("output_tokens", 0)
-                tokens["reasoning"] += (meta.get("output_token_details") or {}).get("reasoning", 0)
+        with get_usage_metadata_callback() as cb:
+            got, _ = await understand(llm_steps.classify, c["q"], history, slots)
+        via = "LLM" if cb.usage_metadata else "규칙"
+        llm_calls += via == "LLM"
+        for meta in cb.usage_metadata.values():
+            tokens["input"] += meta.get("input_tokens", 0)
+            tokens["output"] += meta.get("output_tokens", 0)
+            tokens["reasoning"] += (meta.get("output_token_details") or {}).get("reasoning", 0)
         dt = time.time() - t
         total_s += dt
         errs = check(c, got)

@@ -189,10 +189,10 @@ async def _ask(
         deps,
         question,
         state.get("history", []),
-        state.get("pending", {}),
+        state.get("slots", {}),
         on_stage=on_stage,
     )
-    kind, answer, pending = out.kind, out.answer, out.pending
+    kind, answer, slots = out.kind, out.answer, out.slots
 
     history = [
         *state.get("history", []),
@@ -201,7 +201,7 @@ async def _ask(
     ]
     await kv.set(
         key,
-        json.dumps({"history": history[-HISTORY_KEEP:], "pending": pending}, ensure_ascii=False),
+        json.dumps({"history": history[-HISTORY_KEEP:], "slots": slots}, ensure_ascii=False),
         ex=STATE_TTL_S,
     )
 

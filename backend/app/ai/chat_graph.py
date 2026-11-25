@@ -19,7 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.domain.attest import Receipt, amounts_in, extract_amounts, unattested_amounts
-from app.domain.chat_rules import asked_first_home, first_home_answer, money_fields
+from app.domain.chat_rules import asked_first_home, yes_no
 from app.domain.loan_calc import Binding
 from app.domain.region_text import split_regions
 from app.schemas.chat import LoanCalcArgs
@@ -54,6 +54,11 @@ class Classification(BaseModel):
         "직전에 생애최초인지 물었고 '네/처음이에요'면 true, '아니요/전에 산 적 있어요'면 false",
     )
     rate: float | None = Field(None, description="대출 금리(연, 0.045 = 4.5%)")
+    search_query: str | None = Field(
+        None,
+        description="law일 때: 이전 대화를 반영해 혼자서도 뜻이 통하게 고쳐 쓴 질문(근거 문서 검색용). "
+        "예: 앞에서 확정일자를 물었고 지금 '그건 어떻게 받아?'면 '확정일자는 어떻게 받아?'",
+    )
     years: Literal[30, 40] | None = None
 
 
@@ -85,6 +90,7 @@ class WriteRequest:
     receipts: list[Receipt]
     evidence: list[Evidence]
     feedback: str | None = None  # 숫자 검사에 걸렸을 때 다시 쓰라는 안내
+    known: str = "(없음)"  # 지금까지 받은 값 요약(대화가 길어져도 처음 말한 값을 기억하게)
 
     @property
     def receipt(self) -> Receipt | None:
@@ -93,7 +99,7 @@ class WriteRequest:
 
 @dataclass
 class ChatDeps:
-    classify: Callable[[str, list[dict[str, str]]], Awaitable[Classification]]
+    classify: Callable[[str, list[dict[str, str]], str], Awaitable[Classification]]
     calc: Callable[[LoanCalcArgs], Awaitable[Receipt]]
     attest: Callable[[Receipt], Awaitable[bool]]
     retrieve: Callable[[str], Awaitable[list[Evidence]]]
@@ -103,8 +109,9 @@ class ChatDeps:
 class ChatState(TypedDict, total=False):
     question: str  # 개인정보를 지운 뒤
     history: list[dict[str, str]]
-    pending: dict[str, Any]  # 앞 턴에서 받은 대출 계산 값(되묻기 이어받기)
+    slots: dict[str, Any]  # 대화 동안 받은 대출 계산 값. 계산 뒤에도 지우지 않고 바뀐 값만 고친다
     classification: Classification
+    invalid: list[str]  # 코드 검사에서 버린 값(다시 물음)
     receipts: list[Receipt]
     evidence: list[Evidence]
     answer: str
@@ -119,7 +126,7 @@ class ChatOutcome:
     kind: str
     receipts: list[Receipt]
     evidence: list[Evidence]
-    pending: dict[str, Any]
+    slots: dict[str, Any]
     notices: list[str] = field(default_factory=list)
 
     @property
@@ -163,43 +170,55 @@ def fallback_answer(receipts: list[Receipt]) -> str:
     )
 
 
-# 이 말이 있으면 대출 계산 중이라도 규정 질문일 수 있어 LLM에 맡긴다
-_LAW_HINT = ("?", "뭐", "왜", "어떻게", "확정일자", "전세", "월세", "계약", "규정", "보증금")
+def known_values(slots: dict[str, Any]) -> str:
+    """지금까지 받은 값을 질문 이해·답변 쓰기에 넘길 한 줄로(LLM이 이어지는 말을 이해하게)."""
+    names = {
+        "region_name": "지역",
+        "savings": "모은 돈",
+        "annual_income": "연소득",
+        "other_monthly_payment": "다른 대출 월 상환",
+        "first_home": "생애최초",
+        "rate": "금리",
+        "years": "만기",
+    }
+    parts = [f"{names[k]}={v}" for k, v in slots.items() if k in names and v not in (None, "")]
+    return ", ".join(parts) or "(없음)"
 
 
-def _rule_values(question: str, history: list[dict[str, str]]) -> dict[str, Any]:
-    vals: dict[str, Any] = dict(money_fields(question))
-    fh = first_home_answer(question, asked_first_home(history))
-    if fh is not None:
-        vals["first_home"] = fh
-    return vals
+# 금액이 이보다 작으면 단위를 잘못 읽은 것으로 본다(예: '연봉 7천'을 7,000원으로). 값을 버리고 다시 묻는다
+MIN_AMOUNT_WON = {"savings": 1_000_000, "annual_income": 1_000_000}
 
 
-def classify_with_rules(
-    question: str, history: list[dict[str, str]], pending: dict[str, Any]
-) -> Classification | None:
-    """대출 계산을 이어 가는 중 생애최초냐고 물은 데 대한 짧은 "네/아니요"는 LLM 없이 읽는다(가장 흔한 짧은 답).
-    그 밖은 None(LLM에 맡기고 merge_rules로 보정): 짧은 답에도 규칙이 못 읽는 말(지역 등)이 섞일 수 있어서다."""
-    if not pending or len(question) > 15 or any(h in question for h in _LAW_HINT):
-        return None
-    fh = first_home_answer(question, asked_first_home(history))
-    if fh is None:
-        return None
-    return Classification(category=Category.LOAN, first_home=fh, **money_fields(question))
+def validate_values(c: Classification) -> tuple[Classification, list[str]]:
+    """LLM이 읽은 값은 '제안'으로 보고 코드가 검사한다(현업 관행: 형식·범위·단위). 말이 안 되는 값은 버리고 다시 묻는다."""
+    bad: list[str] = []
+    updates: dict[str, Any] = {}
+    for key, minimum in MIN_AMOUNT_WON.items():
+        v = getattr(c, key)
+        if v is not None and 0 < v < minimum:
+            updates[key] = None
+            bad.append(REQUIRED[key])
+    return (c.model_copy(update=updates) if updates else c), bad
 
 
-def merge_rules(
-    c: Classification, question: str, history: list[dict[str, str]], pending: dict[str, Any]
-) -> Classification:
-    """LLM 분류에 규칙으로 읽은 값을 덧씌운다(규칙이 읽은 금액·생애최초가 우선). 대출 계산을 이어 가는 중인데
-    LLM이 범위 밖으로 봤어도 규칙이 값을 읽었으면 대출 계산으로 본다."""
-    vals = _rule_values(question, history)
-    if not vals:
-        return c
-    category = Category.LOAN if (pending and c.category is Category.OTHER) else c.category
-    if category is not Category.LOAN:
-        return c
-    return c.model_copy(update={"category": category, **vals})
+async def understand(
+    classify: Callable[[str, list[dict[str, str]], str], Awaitable[Classification]],
+    question: str,
+    history: list[dict[str, str]],
+    slots: dict[str, Any],
+) -> tuple[Classification, list[str]]:
+    """질문 이해: (분류와 이번에 읽은 값, 코드 검사에서 버린 값). 평가 도구(evals/run.py)도 같은 함수를 쓴다."""
+    # 생애최초를 물은 바로 뒤의 정확한 '네/아니요'만 LLM 없이 읽는다(버튼 값과 같은 수준의 확실한 답)
+    yn = yes_no(question) if slots and asked_first_home(history) else None
+    if yn is not None:
+        c = Classification(category=Category.LOAN, first_home=yn)
+    else:
+        c = await classify(question, history, known_values(slots))
+        # 대출 계산을 이어 가는 중인데 범위 밖·잡담으로 봤어도 LLM이 대출 값을 읽었으면 대출 계산으로 본다
+        loan_vals = c.model_dump(exclude={"category", "search_query"}, exclude_none=True)
+        if slots and loan_vals and c.category in (Category.OTHER, Category.SMALLTALK):
+            c = c.model_copy(update={"category": Category.LOAN})
+    return validate_values(c)
 
 
 SMALLTALK_REPLY = (
@@ -216,38 +235,47 @@ async def _no_stage(_: str) -> None:
 
 def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     async def classify(s: ChatState) -> ChatState:
-        c = classify_with_rules(s["question"], s.get("history", []), s.get("pending", {}))
-        if c is None:
-            c = merge_rules(
-                await deps.classify(s["question"], s.get("history", [])),
-                s["question"],
-                s.get("history", []),
-                s.get("pending", {}),
-            )
-        return {"classification": c, "attempts": 0, "notices": [], "receipts": [], "evidence": []}
+        c, bad = await understand(
+            deps.classify, s["question"], s.get("history", []), s.get("slots", {})
+        )
+        return {
+            "classification": c,
+            "invalid": bad,
+            "attempts": 0,
+            "notices": [],
+            "receipts": [],
+            "evidence": [],
+        }
 
     def route(s: ChatState) -> str:
         return s["classification"].category.value
 
     async def gather(s: ChatState) -> ChatState:
-        merged = dict(s.get("pending", {}))
-        for k, v in s["classification"].model_dump(exclude={"category"}).items():
+        merged = dict(s.get("slots", {}))
+        for k, v in s["classification"].model_dump(exclude={"category", "search_query"}).items():
             if v is not None:
                 merged[k] = v
-        return {"pending": merged}
+        return {"slots": merged}
 
     def need_more(s: ChatState) -> str:
-        return "ask" if [k for k in REQUIRED if s["pending"].get(k) in (None, "")] else "calc"
+        missing = [k for k in REQUIRED if s["slots"].get(k) in (None, "")]
+        return "ask" if missing or s.get("invalid") else "calc"
 
     async def ask(s: ChatState) -> ChatState:
-        keys = [k for k in REQUIRED if s["pending"].get(k) in (None, "")]
-        answer = f"계산하려면 {', '.join(REQUIRED[k] for k in keys)}을(를) 알려 주세요."
-        if keys == ["first_home"]:  # 짧은 답은 LLM 없이 바로 읽는다(classify_with_rules)
+        keys = [k for k in REQUIRED if s["slots"].get(k) in (None, "")]
+        answer = ""
+        if s.get("invalid"):
+            answer = (
+                f"{', '.join(s['invalid'])} 금액을 다시 알려 주세요(예: 1억 5천, 연봉 7천만 원). "
+            )
+        if keys:
+            answer += f"계산하려면 {', '.join(REQUIRED[k] for k in keys)}을(를) 알려 주세요."
+        if keys == ["first_home"]:
             answer += " '네' 또는 '아니요'로 답해 주셔도 돼요."
-        return {"answer": answer, "kind": "ask"}
+        return {"answer": answer.strip(), "kind": "ask"}
 
     async def calc(s: ChatState) -> ChatState:
-        base = {k: v for k, v in s["pending"].items() if k in LoanCalcArgs.model_fields}
+        base = {k: v for k, v in s["slots"].items() if k in LoanCalcArgs.model_fields}
         receipts: list[Receipt] = []
         for name in split_regions(str(base["region_name"])) or [str(base["region_name"])]:
             try:
@@ -257,7 +285,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
                 return {
                     "receipts": [],
                     "kind": "ask",
-                    "pending": {k: v for k, v in s["pending"].items() if k != "region_name"},
+                    "slots": {k: v for k, v in s["slots"].items() if k != "region_name"},
                     "answer": f"'{name}' 지역을 찾지 못했습니다. 시·군·구 이름으로 다시 알려 주세요(예: 경기도 구리시).",
                 }
             if not await deps.attest(receipt):
@@ -273,7 +301,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         return "end" if s.get("kind") in ("error", "ask") else "retrieve"
 
     async def retrieve(s: ChatState) -> ChatState:
-        ev = await deps.retrieve(s["question"])
+        ev = await deps.retrieve(s["classification"].search_query or s["question"])
         notices = list(s.get("notices", []))
         if not ev and s["classification"].category is Category.LAW:
             notices.append("확인된 근거 문서가 아직 없어 일반적인 안내만 합니다.")
@@ -298,6 +326,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
                 category=s["classification"].category,
                 receipts=s.get("receipts", []),
                 evidence=s.get("evidence", []),
+                known=known_values(s.get("slots", {})),
                 feedback=s.get("answer")
                 and f"앞 답변에 확인되지 않은 금액이 있었습니다: {s['answer']}",
             )
@@ -307,7 +336,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     async def check(s: ChatState) -> ChatState:
         allowed = extract_amounts(s["question"]) | {
             int(v)
-            for v in s.get("pending", {}).values()
+            for v in s.get("slots", {}).values()
             if isinstance(v, int) and not isinstance(v, bool)
         }
         receipts = s.get("receipts", [])
@@ -387,21 +416,18 @@ async def run_chat(
     deps: ChatDeps,
     question: str,
     history: list[dict[str, str]],
-    pending: dict[str, Any],
+    slots: dict[str, Any],
     on_stage: Stage | None = None,
 ) -> ChatOutcome:
     """question은 개인정보를 이미 지운 글이어야 한다(services.chat이 지운다)."""
     graph = build_graph(deps, on_stage or _no_stage)
-    s: ChatState = await graph.ainvoke(
-        {"question": question, "history": history, "pending": pending}
-    )
+    s: ChatState = await graph.ainvoke({"question": question, "history": history, "slots": slots})
     receipts = s.get("receipts", [])
-    pending_out = {} if receipts else s.get("pending", {})  # 계산을 마치면 이어받을 값은 비운다
     return ChatOutcome(
         answer=s["answer"],
         kind=s.get("kind", "answer"),
         receipts=receipts,
         evidence=s.get("evidence", []),
-        pending=pending_out,
+        slots=s.get("slots", slots),  # 계산 뒤에도 기억(그래서 얼마야?·노원구는?·값 정정)
         notices=s.get("notices", []),
     )
