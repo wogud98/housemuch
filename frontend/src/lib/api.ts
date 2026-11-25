@@ -325,6 +325,25 @@ export interface ChatReply {
   notices: string[];
   remaining: number;
   daily_limit: number; // 하루 질문 수(서버 설정)
+  understood?: UnderstoodValue[]; // 지금까지 받은 대출 계산 값("이렇게 이해했어요")
+  missing?: LoanKey[]; // 되물을 때 빠진 값(입력 칸으로 보여 줌)
+}
+
+export type LoanKey = "region_name" | "savings" | "annual_income" | "first_home";
+
+/** 화면 입력 칸·고치기로 보내는 값. 금액은 원 단위 정수. 있으면 서버는 질문 글을 AI로 읽지 않고 이 값으로 계산한다 */
+export interface LoanValues {
+  region_name?: string;
+  savings?: number;
+  annual_income?: number;
+  first_home?: boolean;
+}
+
+export interface UnderstoodValue {
+  key: string;
+  label: string;
+  display: string;
+  value: string | number | boolean;
 }
 
 export async function postChat(question: string, conversationId: string | null, init?: RequestInit): Promise<ChatReply> {
@@ -395,12 +414,13 @@ export async function postChatStream(
   conversationId: string | null,
   onStage: (stage: ChatStage) => void,
   signal?: AbortSignal,
+  values?: LoanValues,
 ): Promise<ChatReply> {
   const res = await fetch(`${getApiBaseUrl()}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversation_id: conversationId }),
+    body: JSON.stringify({ question, conversation_id: conversationId, ...(values ? { values } : {}) }),
     signal,
   });
   if (!res.ok || !res.body) {

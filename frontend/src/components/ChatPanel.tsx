@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
-import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
+import LoanValuesBox from "@/components/LoanValuesBox";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
 import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
@@ -61,11 +62,15 @@ export default function ChatPanel({
   const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // 입력 칸·고치기는 마지막 답에서만(지난 답의 값은 이미 바뀌었을 수 있음)
+  const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
+
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
 
-  const send = async (text: string) => {
+  // values: 입력 칸·고치기로 보낸 값(서버가 AI로 읽지 않고 그대로 계산). text는 대화창에 남길 글
+  const send = async (text: string, values?: LoanValues) => {
     const q = text.trim();
     if (!q || busy) return;
     setInput("");
@@ -77,7 +82,7 @@ export default function ChatPanel({
     const abort = new AbortController();
     const timer = window.setTimeout(() => abort.abort(), CLIENT_TIMEOUT_MS);
     try {
-      const reply = await postChatStream(q, conversationId, setStage, abort.signal);
+      const reply = await postChatStream(q, conversationId, setStage, abort.signal, values);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
       setDailyLimit(reply.daily_limit);
@@ -217,7 +222,13 @@ export default function ChatPanel({
               {m.text}
             </p>
           ) : (
-            <Answer key={i} reply={m.reply} />
+            <Answer
+              key={i}
+              reply={m.reply}
+              latest={i === lastAnswer}
+              busy={busy}
+              onSend={(text, values) => void send(text, values)}
+            />
           ),
         )}
         {busy && (
@@ -279,7 +290,17 @@ export default function ChatPanel({
   );
 }
 
-function Answer({ reply }: { reply: ChatReply }) {
+function Answer({
+  reply,
+  latest,
+  busy,
+  onSend,
+}: {
+  reply: ChatReply;
+  latest: boolean;
+  busy: boolean;
+  onSend: (text: string, values: LoanValues) => void;
+}) {
   const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
   const pose = poseForReply(reply.kind);
   return (
@@ -309,6 +330,12 @@ function Answer({ reply }: { reply: ChatReply }) {
       {calcs.map((c, i) => (
         <CalcCard key={c.region ?? i} c={c} />
       ))}
+      {reply.kind === "ask" && latest && reply.missing?.length ? (
+        <LoanValuesBox.Missing missing={reply.missing} understood={reply.understood ?? []} busy={busy} onSend={onSend} />
+      ) : null}
+      {(calcs.length > 0 || reply.kind === "ask") && (
+        <LoanValuesBox.Understood understood={reply.understood ?? []} editable={latest && calcs.length > 0} busy={busy} onSend={onSend} />
+      )}
       {reply.notices.map((n) => (
         <p key={n} className="text-[12px] text-[#8a4b00]">
           {n}

@@ -23,8 +23,9 @@ from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
 from app.domain.quota import Counter, Limits, counters
+from app.domain.slot_display import describe
 from app.repositories import knowledge as knowledge_repo
-from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
+from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs, UnderstoodValue
 from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ async def ask(
     on_stage: Stage | None = None,
 ) -> ChatResponse:
     # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
-    if (reply := smalltalk_reply(req.question)) is not None:
+    if req.values is None and (reply := smalltalk_reply(req.question)) is not None:
         return ChatResponse(
             conversation_id=req.conversation_id or uuid.uuid4().hex,
             kind="answer",
@@ -191,6 +192,7 @@ async def _ask(
         state.get("history", []),
         state.get("slots", {}),
         on_stage=on_stage,
+        form=req.values.model_dump(exclude_none=True) if req.values else None,
     )
     kind, answer, slots = out.kind, out.answer, out.slots
 
@@ -221,6 +223,8 @@ async def _ask(
         calc=calcs[0] if calcs else None,
         calcs=calcs,
         sources=sources,
+        understood=[UnderstoodValue(**d) for d in describe(slots)],
+        missing=out.missing,
         notices=out.notices,
         remaining=remaining,
         daily_limit=get_settings().chat_daily_limit,

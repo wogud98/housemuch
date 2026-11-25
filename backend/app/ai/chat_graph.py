@@ -23,6 +23,7 @@ from app.domain.chat_rules import asked_first_home, yes_no
 from app.domain.loan_calc import Binding
 from app.domain.money_render import INPUT_NAMES, fill, money_table, won
 from app.domain.region_text import split_regions
+from app.domain.slot_display import describe
 from app.schemas.chat import LoanCalcArgs
 
 
@@ -108,6 +109,8 @@ class ChatDeps:
 
 
 class ChatState(TypedDict, total=False):
+    form: dict[str, Any] | None
+    missing: list[str]
     unknown_slots: list[str]
     question: str  # 개인정보를 지운 뒤
     history: list[dict[str, str]]
@@ -130,6 +133,7 @@ class ChatOutcome:
     evidence: list[Evidence]
     slots: dict[str, Any]
     notices: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)  # 되물을 때 빠진 값(화면 입력 칸)
 
     @property
     def receipt(self) -> Receipt | None:
@@ -165,22 +169,14 @@ def fallback_answer(receipts: list[Receipt]) -> str:
 
 
 def known_values(slots: dict[str, Any], masked: bool = False) -> str:
-    """지금까지 받은 값을 질문 이해·답변 쓰기에 넘길 한 줄로(LLM이 이어지는 말을 이해하게).
+    """지금까지 받은 값을 질문 이해·답변 쓰기에 넘길 한 줄로(LLM이 이어지는 말을 이해하게). 화면 표기와 같다.
 
     masked면 금액을 자리 표시({{모은돈}})로: 답변 쓰기 LLM은 금액을 직접 쓰지 않는다(domain/money_render)."""
-    names = {
-        "region_name": "지역",
-        "savings": "모은 돈",
-        "annual_income": "연소득",
-        "other_monthly_payment": "다른 대출 월 상환",
-        "first_home": "생애최초",
-        "rate": "금리",
-        "years": "만기",
-    }
     parts = [
-        f"{names[k]}={{{{{INPUT_NAMES[k]}}}}}" if masked and k in INPUT_NAMES else f"{names[k]}={v}"
-        for k, v in slots.items()
-        if k in names and v not in (None, "")
+        f"{d['label']}={{{{{INPUT_NAMES[d['key']]}}}}}"
+        if masked and d["key"] in INPUT_NAMES
+        else f"{d['label']}={d['display']}"
+        for d in describe(slots)
     ]
     return ", ".join(parts) or "(없음)"
 
@@ -244,9 +240,13 @@ async def _no_stage(_: str) -> None:
 
 def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     async def classify(s: ChatState) -> ChatState:
-        c, bad = await understand(
-            deps.classify, s["question"], s.get("history", []), s.get("slots", {})
-        )
+        if form := s.get("form"):
+            # 화면의 입력 칸·고치기로 보낸 값: 사용자가 직접 고른 확실한 값이라 LLM으로 읽지 않는다(검사만)
+            c, bad = validate_values(Classification(category=Category.LOAN, **form))
+        else:
+            c, bad = await understand(
+                deps.classify, s["question"], s.get("history", []), s.get("slots", {})
+            )
         return {
             "classification": c,
             "invalid": bad,
@@ -281,7 +281,17 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
             answer += f"계산하려면 {', '.join(REQUIRED[k] for k in keys)}을(를) 알려 주세요."
         if keys == ["first_home"]:
             answer += " '네' 또는 '아니요'로 답해 주셔도 돼요."
-        return {"answer": answer.strip(), "kind": "ask"}
+        # missing: 화면이 빠진 값만 입력 칸으로 보여 준다
+        return {
+            "answer": answer.strip(),
+            "kind": "ask",
+            "missing": keys
+            + [
+                k
+                for k, label in REQUIRED.items()
+                if label in s.get("invalid", []) and k not in keys
+            ],
+        }
 
     async def calc(s: ChatState) -> ChatState:
         base = {k: v for k, v in s["slots"].items() if k in LoanCalcArgs.model_fields}
@@ -294,6 +304,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
                 return {
                     "receipts": [],
                     "kind": "ask",
+                    "missing": ["region_name"],
                     "slots": {k: v for k, v in s["slots"].items() if k != "region_name"},
                     "answer": f"'{name}' 지역을 찾지 못했습니다. 시·군·구 이름으로 다시 알려 주세요(예: 경기도 구리시).",
                 }
@@ -445,10 +456,15 @@ async def run_chat(
     history: list[dict[str, str]],
     slots: dict[str, Any],
     on_stage: Stage | None = None,
+    form: dict[str, Any] | None = None,
 ) -> ChatOutcome:
-    """question은 개인정보를 이미 지운 글이어야 한다(services.chat이 지운다)."""
+    """question은 개인정보를 이미 지운 글이어야 한다(services.chat이 지운다).
+
+    form: 화면 입력 칸·고치기로 보낸 값(있으면 질문 이해 LLM을 건너뛴다)."""
     graph = build_graph(deps, on_stage or _no_stage)
-    s: ChatState = await graph.ainvoke({"question": question, "history": history, "slots": slots})
+    s: ChatState = await graph.ainvoke(
+        {"question": question, "history": history, "slots": slots, "form": form}
+    )
     receipts = s.get("receipts", [])
     return ChatOutcome(
         answer=s["answer"],
@@ -457,4 +473,5 @@ async def run_chat(
         evidence=s.get("evidence", []),
         slots=s.get("slots", slots),  # 계산 뒤에도 기억(그래서 얼마야?·노원구는?·값 정정)
         notices=s.get("notices", []),
+        missing=s.get("missing", []),
     )

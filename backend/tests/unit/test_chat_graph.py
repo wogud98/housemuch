@@ -231,6 +231,7 @@ async def test_unknown_region_keeps_other_values_and_asks_only_region() -> None:
         "annual_income": 80_000_000,
         "first_home": False,
     }  # 지역만 다시
+    assert out.missing == ["region_name"]  # 화면은 지역 입력 칸만
 
 
 async def test_ask_does_not_repeat_storage_notice() -> None:
@@ -288,7 +289,8 @@ async def test_follow_up_after_calc_uses_remembered_values() -> None:
     assert out.receipt is not None
     assert out.receipt.inputs["region_name"] == "노원구"
     assert out.receipt.inputs["savings"] == 150_000_000 and out.receipt.inputs["first_home"] is True
-    assert "구리시" in seen[0] and "150000000" in seen[0]  # 받은 값 요약을 LLM에 넘김
+    # 받은 값 요약을 화면과 같은 읽기 쉬운 표기로 LLM에 넘김(생애최초도 True가 아니라 네/아니요)
+    assert "구리시" in seen[0] and "1억 5,000만원" in seen[0] and "생애최초=네" in seen[0]
 
 
 async def test_llm_reading_out_of_scope_during_loan_with_values_continues_loan() -> None:
@@ -426,3 +428,48 @@ async def test_amounts_from_evidence_are_allowed_in_law_answers() -> None:
         {},
     )
     assert "5,500만원" in out.answer
+
+
+async def test_form_values_skip_llm_understanding() -> None:
+    """화면 입력 칸·고치기 값은 질문 이해 LLM을 부르지 않고 바로 계산한다."""
+    called: list[str] = []
+    d = deps(Classification(category=Category.OTHER), ["최대 {{집값1}}"])
+    orig = d.classify
+
+    async def spy(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
+        called.append(q)
+        return await orig(q, h, known)
+
+    d = ChatDeps(spy, d.calc, d.attest, d.retrieve, d.write)
+    out = await run_chat(
+        d,
+        "값을 고쳐서 다시 계산",
+        [],
+        {
+            "region_name": "용산구",
+            "savings": 100_000_000,
+            "annual_income": 50_000_000,
+            "first_home": True,
+        },
+        form={"savings": 150_000_000, "first_home": False},
+    )
+    assert not called and out.receipt is not None
+    assert out.slots["savings"] == 150_000_000 and out.slots["first_home"] is False
+
+
+async def test_ask_reports_missing_keys_for_form() -> None:
+    out = await run_chat(
+        deps(Classification(category=LOAN, region_name="용산구"), []), "용산구", [], {}
+    )
+    assert out.kind == "ask" and out.missing == ["savings", "annual_income", "first_home"]
+
+
+async def test_implausible_form_amount_is_asked_again() -> None:
+    out = await run_chat(
+        deps(Classification(category=LOAN), []),
+        "값 고침",
+        [],
+        {"region_name": "용산구", "annual_income": 50_000_000, "first_home": True},
+        form={"savings": 5_000},
+    )
+    assert out.kind == "ask" and "savings" in out.missing

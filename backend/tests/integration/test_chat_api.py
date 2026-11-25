@@ -315,3 +315,34 @@ async def test_service_wide_daily_cap(client: AsyncClient, monkeypatch: pytest.M
         assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 429 and "마감" in r.json()["detail"]
+
+
+async def test_understood_missing_and_form_values(client: AsyncClient) -> None:
+    """되물을 때 빠진 값 목록, 화면 입력 칸 값으로 계산, '이렇게 이해했어요' 값."""
+    b1 = (await client.post("/chat", json={"question": "용산에 집 살 수 있을까"})).json()
+    assert b1["missing"] == ["savings", "annual_income", "first_home"]
+    assert b1["understood"] == [
+        {"key": "region_name", "label": "지역", "display": "용산구", "value": "용산구"}
+    ]
+
+    b2 = (
+        await client.post(
+            "/chat",
+            json={
+                "conversation_id": b1["conversation_id"],
+                "question": "입력한 값으로 계산",
+                "values": {
+                    "savings": 150_000_000,
+                    "annual_income": 70_000_000,
+                    "first_home": False,
+                },
+            },
+        )
+    ).json()
+    assert b2["kind"] == "answer" and b2["calc"]["max_price"] == 250_000_000 and b2["missing"] == []
+    assert {"key": "first_home", "label": "생애최초", "display": "아니요", "value": False} in b2[
+        "understood"
+    ]
+
+    bad = await client.post("/chat", json={"question": "x", "values": {"savings": -1}})
+    assert bad.status_code == 422
