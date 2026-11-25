@@ -6,6 +6,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.rate_limit import RateLimitMiddleware
 from app.api.v1 import router as v1_router
 from app.core.config import Environment, Settings, get_settings
 from app.core.logging import configure_logging
@@ -29,6 +30,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 운영에서는 API 문서 페이지(/docs)를 숨겨 공격 표면을 줄인다.
         docs_url=None if settings.env is Environment.PRODUCTION else "/docs",
         redoc_url=None,
+        # API 명세(JSON)도 운영에서는 숨긴다(문서 페이지만 숨기면 명세는 그대로 공개됨, 2026-11-25 점검)
+        openapi_url=None if settings.env is Environment.PRODUCTION else "/openapi.json",
+    )
+    # IP별 분당 요청 제한. 먼저 추가해 안쪽에 둔다(나중에 추가한 CORS가 바깥: 429 응답에도 CORS 헤더가 붙음)
+    app.add_middleware(
+        RateLimitMiddleware,
+        enabled=settings.rate_limit_on,
+        hops=settings.forwarded_client_hops,
     )
     # CORS: 프론트엔드(다른 주소)의 브라우저 코드가 이 API를 부를 수 있게 허용한다.
     # 허용 주소를 설정으로만 받는다. "*"(모든 사이트)는 쓰지 않는다.

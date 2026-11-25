@@ -64,6 +64,17 @@ class Settings(BaseSettings):
     kakao_rest_api_key: str | None = None  # 카카오 앱의 REST API 키(= client_id)
     kakao_client_secret: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
+    # 요청 횟수 제한에서 진짜 접속 IP를 X-Forwarded-For 오른쪽 몇 번째에서 읽을지(domain/rate_limit.py).
+    # 0 = 바로 앞 연결(로컬). 운영은 CloudFront → Caddy 두 단계라 2(SSM FORWARDED_CLIENT_HOPS)
+    forwarded_client_hops: int = 0
+    # 요청 횟수 제한을 켤지. 비우면 운영(ENV=production)에서만 켠다(로컬·테스트는 진짜 Redis 카운터가 쌓이지 않게)
+    rate_limit_enabled: bool | None = None
+
+    @property
+    def rate_limit_on(self) -> bool:
+        if self.rate_limit_enabled is None:
+            return self.env is Environment.PRODUCTION
+        return self.rate_limit_enabled
 
     @model_validator(mode="after")
     def _forbid_free_llm_in_production(self) -> Self:
