@@ -16,9 +16,17 @@ updates:
     groups:
       frontend-minor:
         update-types: [minor, patch]
+    # 큰 버전(예: TypeScript 7, eslint 10)은 깨지는 변경이 많아 필요할 때 직접 올린다(2026-11-25 사용자 결정)
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  # CI 작업 파일을 바꾸는 PR은 사람 확인 표시가 필요해서(scripts/check-test-integrity.sh) 한 달에 한 번, 한 PR로 묶는다
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directories: [/backend, /infra/db]
     schedule: { interval: monthly }
