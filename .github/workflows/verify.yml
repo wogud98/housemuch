@@ -17,7 +17,7 @@ jobs:
         with:
           fetch-depth: 0
       # backend: uv가 pyproject.toml의 Python 버전(3.13)을 받아 설치한다.
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"
       # frontend: Node LTS 24
