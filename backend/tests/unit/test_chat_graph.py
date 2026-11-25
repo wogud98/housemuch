@@ -233,3 +233,40 @@ async def test_fallback_lists_each_region() -> None:
     r2 = make_receipt("loan_calc", {"region_full_name": "경기도 남양주시"}, OUT, "v")
     text = fallback_answer([r1, r2])
     assert "경기도 구리시: " in text and "경기도 남양주시: " in text
+
+
+async def test_short_yes_after_first_home_question_skips_llm() -> None:
+    """생애최초냐고 물은 뒤 "네"만 오면 LLM 분류 없이 규칙으로 읽고 바로 계산한다(토큰 절약)."""
+    called: list[str] = []
+    d = deps(Classification(category=Category.OTHER), ["최대 2억 5,000만원입니다."])
+    original = d.classify
+
+    async def spy(q: str, h: list[dict[str, str]]) -> Classification:
+        called.append(q)
+        return await original(q, h)
+
+    d.classify = spy
+    history = [
+        {"role": "user", "content": "용산구, 모은 돈 1억 5천, 연봉 7천"},
+        {"role": "assistant", "content": "계산하려면 생애최초 주택 구입인지 알려 주세요."},
+    ]
+    pending = {"region_name": "용산구", "savings": 150_000_000, "annual_income": 70_000_000}
+    out = await run_chat(d, "네", history, pending)
+    assert called == [] and out.kind == "answer" and out.receipt is not None
+    assert out.receipt.inputs["first_home"] is True
+
+
+async def test_rules_override_llm_amounts_and_rescue_out_of_scope() -> None:
+    """LLM이 금액을 틀리게 읽거나 대출 계산 중인 답을 범위 밖으로 봐도, 규칙이 읽은 값이 우선한다."""
+    seen: list[WriteRequest] = []
+    wrong = Classification(category=Category.OTHER, savings=15_000_000)  # '1억5천'을 잘못 읽음
+    out = await run_chat(
+        deps(wrong, ["최대 2억 5,000만원입니다."], seen=seen),
+        "모은 돈은 1억5천이고 연봉 7천, 처음 사는 집이에요 구리",  # 40자 넘어 LLM 분류를 거친다
+        [],
+        {"region_name": "구리시"},
+    )
+    assert out.receipt is not None
+    assert out.receipt.inputs["savings"] == 150_000_000
+    assert out.receipt.inputs["annual_income"] == 70_000_000
+    assert out.receipt.inputs["first_home"] is True

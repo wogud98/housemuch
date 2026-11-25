@@ -55,6 +55,11 @@ class Settings(BaseSettings):
         "gemini-flash-lite-latest",
     ]
     chat_daily_limit: int = 10
+    # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)
+    gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)
+    gemini_thinking_level: str = "low"
+    chat_max_output_tokens: int = 900  # 답변 길이 상한(한국어 대략 600~800자)
     # 로그인(ADR-0006): Google·카카오 OAuth. 콜백 주소는 이 API의 /auth/{google|kakao}/callback
     # (쿠키가 화면과 같은 사이트로 전달되도록 로컬은 localhost로 통일한다. 127.0.0.1과 localhost는 다른 사이트다)
     auth_public_base_url: str = "http://localhost:8000"

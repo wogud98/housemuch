@@ -35,6 +35,7 @@
   - 섬 지역 테두리: 5,339곳 중 156곳이 z9 벌로(신안 1,464→726㎢, 실제 651) — 근거: build-outlines 후 PostGIS 측정
   - `/stats/affordable`: 동별 가격 목록을 유형·월·면적마다 Redis에 6시간 캐시 → 첫 요청 1.25초, 이후 어떤 예산이든 0.07~0.11초 — 근거: curl 측정
   - 배포 코드(T-009): `terraform validate` 통과(Docker 이미지 hashicorp/terraform:1.10), actionlint 통과, 운영 compose·Caddyfile 검증 통과, backend 이미지 안 `alembic current` = head. 실제 AWS 생성은 사용자 AWS 로그인 뒤(docs/runbook.md) — 근거: 명령 출력
+  - 상담 속도·토큰(2026-11-25 운영 실측): 기본 설정은 출력의 80~95%가 생각 토큰, 질문 이해 3~8초·답변 7~28초 → 생각 low + 분류 flash-lite로 질문 이해 평균 1.1초(평가 19/19), 답변 2~3초, 생각 토큰 0 — 근거: evals/run.py, 운영 측정 스크립트
   - `./scripts/verify.sh` 통과
 - 알려진 위험:
   - OpenFreeMap은 무보증 무료 서비스. 배포 전 대안 검토

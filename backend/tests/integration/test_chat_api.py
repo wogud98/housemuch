@@ -258,3 +258,16 @@ async def test_stream_sends_heartbeat_while_waiting(
     monkeypatch.setattr(llm_steps, "write", slow_write)
     r = await client.post("/chat/stream", json={"question": "용산, 모은 돈 1억 5천, 연봉 7천"})
     assert ": ping\n\n" in r.text and "event: result" in r.text
+
+
+async def test_smalltalk_is_answered_without_llm_or_quota(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def boom(q: str, h: list[dict[str, str]]) -> Classification:
+        raise AssertionError("인사에는 LLM을 부르지 않는다")
+
+    monkeypatch.setattr(llm_steps, "classify", boom)
+    r = await client.post("/chat", json={"question": "안녕"})
+    body = r.json()
+    assert r.status_code == 200 and body["kind"] == "answer" and "재리" in body["answer"]
+    assert body["remaining"] == LIMIT  # 질문 수를 쓰지 않음

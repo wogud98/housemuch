@@ -1,0 +1,21 @@
+[
+  {"q": "구리에 집 사고 싶어. 모은 돈 1억5천 연봉 7천", "category": "loan_calc", "region": "구리", "savings": 150000000, "annual_income": 70000000},
+  {"q": "경기도 구리시, 생애최초, 모은 돈 1억 5천, 연봉 8천이면?", "category": "loan_calc", "region": "구리", "savings": 150000000, "annual_income": 80000000, "first_home": true},
+  {"q": "남양주랑 구리 중 어디가 나아? 2억 있어", "category": "loan_calc", "region": "남양주", "savings": 200000000},
+  {"q": "처음 사는 집이고 서울 노원구야", "category": "loan_calc", "region": "노원", "first_home": true},
+  {"q": "연봉 6천에 현금 3억, 전에 집 산 적 있어. 대전 유성구", "category": "loan_calc", "region": "유성", "savings": 300000000, "annual_income": 60000000, "first_home": false},
+  {"q": "매달 다른 대출 50만원 갚고 있어. 연봉 5천, 1억 모았어 수원", "category": "loan_calc", "region": "수원", "savings": 100000000, "annual_income": 50000000, "other_monthly_payment": 500000},
+  {"q": "얼마까지 빌릴 수 있어?", "category": "loan_calc"},
+  {"q": "내 예산으로 살 수 있는 아파트 알려줘", "category": "loan_calc"},
+  {"q": "전세 계약 갱신 몇 번까지 돼?", "category": "law"},
+  {"q": "확정일자랑 전입신고 차이", "category": "law"},
+  {"q": "DSR이 뭐야", "category": "law"},
+  {"q": "집주인이 보증금을 안 돌려줘", "category": "law"},
+  {"q": "월세 올려 달래 얼마까지 올릴 수 있어?", "category": "law"},
+  {"q": "강남 아파트 언제 사면 돼?", "category": "out_of_scope"},
+  {"q": "삼성전자 주식 어때", "category": "out_of_scope"},
+  {"q": "양도세 계산해줘", "category": "out_of_scope"},
+  {"q": "네", "history": [{"role": "assistant", "content": "계산하려면 생애최초 주택 구입인지(이번이 처음 사는 집인지)을(를) 알려 주세요."}], "pending": {"region_name": "구리", "savings": 150000000, "annual_income": 70000000}, "category": "loan_calc", "first_home": true},
+  {"q": "구리요", "history": [{"role": "assistant", "content": "계산하려면 살 집이 있는 지역을(를) 알려 주세요."}], "pending": {"savings": 150000000, "annual_income": 70000000, "first_home": true}, "category": "loan_calc", "region": "구리"},
+  {"q": "1억 모았어", "history": [{"role": "assistant", "content": "계산하려면 모은 돈을(를) 알려 주세요."}], "pending": {"region_name": "구리", "annual_income": 70000000, "first_home": false}, "category": "loan_calc", "savings": 100000000}
+]

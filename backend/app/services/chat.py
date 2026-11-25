@@ -19,6 +19,7 @@ from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
 from app.core.config import get_settings
 from app.domain.attest import Receipt
+from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
 from app.repositories import knowledge as knowledge_repo
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
@@ -39,6 +40,9 @@ class KV(Protocol):
     async def decr(self, key: str) -> int: ...
     async def delete(self, key: str) -> Any: ...
     async def getdel(self, key: str) -> Any: ...
+
+
+EVIDENCE_K = 3
 
 
 class QuotaExceededError(Exception):
@@ -66,9 +70,23 @@ async def refund_quota(kv: KV, client: str) -> None:
     await kv.decr(f"chat:quota:{client}:{_today().isoformat()}")
 
 
+async def remaining_quota(kv: KV, client: str) -> int:
+    used = int(await kv.get(f"chat:quota:{client}:{_today().isoformat()}") or 0)
+    return max(0, get_settings().chat_daily_limit - used)
+
+
 async def ask(
     session: AsyncSession, kv: KV, client: str, req: ChatRequest, on_stage: Stage | None = None
 ) -> ChatResponse:
+    # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
+    if (reply := smalltalk_reply(req.question)) is not None:
+        return ChatResponse(
+            conversation_id=req.conversation_id or uuid.uuid4().hex,
+            kind="answer",
+            answer=reply,
+            remaining=await remaining_quota(kv, client),
+            daily_limit=get_settings().chat_daily_limit,
+        )
     remaining = await consume_quota(kv, client)
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
@@ -103,7 +121,8 @@ async def _ask(
 
     async def retrieve(q: str) -> list[Evidence]:
         vec = await asyncio.to_thread(embed_query, q)
-        rows = await knowledge_repo.search_evidence(session, vec, _today())
+        # 근거는 3조각까지(4→3, 답변 입력 토큰 절약. 문서 수가 적어 3이면 충분, 2026-11-25)
+        rows = await knowledge_repo.search_evidence(session, vec, _today(), k=EVIDENCE_K)
         return [Evidence(t, p, c) for t, p, c in rows]
 
     deps = ChatDeps(
