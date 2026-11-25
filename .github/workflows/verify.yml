@@ -21,7 +21,7 @@ jobs:
         with:
           version: "0.13.7"
       # frontend: Node LTS 24
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
