@@ -214,9 +214,18 @@ async def understand(
         c = Classification(category=Category.LOAN, first_home=yn)
     else:
         c = await classify(question, history, known_values(slots))
-        # 대출 계산을 이어 가는 중인데 범위 밖·잡담으로 봤어도 LLM이 대출 값을 읽었으면 대출 계산으로 본다
         loan_vals = c.model_dump(exclude={"category", "search_query"}, exclude_none=True)
-        if slots and loan_vals and c.category in (Category.OTHER, Category.SMALLTALK):
+        # 대출 계산을 이어 가는 중인데 범위 밖·잡담으로 봤어도 LLM이 대출 값을 읽었으면 대출 계산으로 본다
+        continuing = bool(slots and loan_vals) and c.category in (
+            Category.OTHER,
+            Category.SMALLTALK,
+        )
+        # 계산과 규정 질문이 한 메시지에 섞여 법령으로 분류됐어도("…연봉 9천, 그리고 LTV가 뭐야?") 지역·금액을 읽었으면
+        # 계산한다. 계산 뒤 근거 검색·답변 쓰기에서 규정 설명도 함께 한다(2026-11-25 평가 B2c)
+        mixed = c.category is Category.LAW and bool(
+            {"region_name", "savings", "annual_income"} & loan_vals.keys()
+        )
+        if continuing or mixed:
             c = c.model_copy(update={"category": Category.LOAN})
     return validate_values(c)
 

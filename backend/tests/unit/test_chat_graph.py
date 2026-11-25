@@ -338,3 +338,23 @@ async def test_llm_smalltalk_gets_fixed_reply_without_write() -> None:
         deps(Classification(category=Category.SMALLTALK), [], seen=seen), "ㅇㅈ", [], {}
     )
     assert out.kind == "smalltalk" and "재리" in out.answer and seen == []
+
+
+async def test_calc_and_rule_question_in_one_message_does_both() -> None:
+    """법령으로 분류됐어도 지역·금액을 읽었으면 계산하고, 근거도 찾아 함께 답한다."""
+    c = Classification(
+        category=Category.LAW,
+        region_name="노원구",
+        savings=200_000_000,
+        annual_income=90_000_000,
+        first_home=False,
+    )
+    seen: list[WriteRequest] = []
+    ev = [Evidence("LTV", "loan/loan-ltv.md", "LTV 설명")]
+    out = await run_chat(
+        deps(c, ["계산과 LTV 설명"], evidence=ev, seen=seen),
+        "노원구 2억 연봉 9천 생애최초 아님, 그리고 LTV가 뭐야?",
+        [],
+        {},
+    )
+    assert out.receipt is not None and seen[0].evidence  # 계산 + 규정 근거

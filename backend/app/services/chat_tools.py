@@ -55,6 +55,13 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
     if region is None:
         res = await search(session, name, limit=3)
         region = next((i for i in res.items if i.kind == "region"), None)
+    if region is None and len(tokens) > 1:
+        # 앞 낱말이 틀려도(LLM이 '경긵도 구리시'처럼 글자를 잘못 낸 경우, 2026-11-25 평가 B2a) 마지막 낱말과
+        # 이름이 똑같은 지역이 하나뿐이면 그 지역으로 본다. 여럿이면(예: 중구) 추측하지 않고 다시 묻는다
+        res = await search(session, tokens[-1], limit=8)
+        same = [i for i in res.items if i.kind == "region" and i.name == tokens[-1]]
+        if len(same) == 1:
+            region = same[0]
     if region is None and len(name) > 2 and name.endswith("로"):
         # "구리로"처럼 조사 "로"가 붙은 채 온 이름: 뗀 이름으로 한 번 더(종로·구로는 위에서 이미 찾힘)
         return await resolve_region(session, name[:-1])

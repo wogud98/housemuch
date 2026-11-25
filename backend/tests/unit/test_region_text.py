@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.domain.region_text import split_regions
+from app.domain.region_text import region_grounded, split_regions
 
 
 @pytest.mark.parametrize(
@@ -24,3 +24,18 @@ from app.domain.region_text import split_regions
 )
 def test_split_regions(text: str, expected: list[str]) -> None:
     assert split_regions(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("region", "text", "ok"),
+    [
+        ("구리시", "구리에 집 사고 싶어", True),  # LLM이 붙인 '시'는 무시
+        ("경기도 구리시", "경기도 구리시, 생애최초", True),
+        ("서울특별시 노원구", "서울 노원구 2억", True),
+        ("구리, 남양주", "구리랑 남양주 둘 다", True),
+        ("노왼그", "노원구 2억 연봉 9천", False),  # 가벼운 모델이 글자를 틀리게 낸 실제 사례
+        ("경긵도 구리시", "경기도 구리시, 생애최초", False),
+    ],
+)
+def test_region_grounded(region: str, text: str, ok: bool) -> None:
+    assert region_grounded(region, text) is ok
