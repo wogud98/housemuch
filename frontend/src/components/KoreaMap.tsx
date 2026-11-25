@@ -1264,10 +1264,10 @@ export default function KoreaMap() {
           높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
       <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
         <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
-          {/* 워드마크: 본문과 같은 Pretendard(추가 글꼴 없음)를 아주 굵게, 자간을 좁혀서. 소문자 s만 강조색 */}
-          <h1 className="shrink-0 select-none whitespace-nowrap text-[18px] font-extrabold leading-none tracking-[-0.035em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
+          {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo). 세로로 긴 글꼴이라 폭이 좁아 검색칸을 거의 줄이지 않는다. 소문자 s만 강조색 */}
+          <h1 className="shrink-0 select-none whitespace-nowrap font-[family-name:var(--font-logo)] text-[30px] font-normal leading-none tracking-[0.02em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
             HOW<span className="text-[#0071e3]">s</span>
-            <span className="ml-[0.28em]">MUCH</span>
+            <span className="ml-[0.3em]">MUCH</span>
           </h1>
           <SearchBox onSelect={onSearchSelect} />
         </div>
