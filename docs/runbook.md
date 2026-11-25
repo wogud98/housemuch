@@ -97,7 +97,7 @@ AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만)
 - SQL: 모든 DB 접근은 매개변수 바인딩(SQLAlchemy), 검색 LIKE는 이스케이프. 비밀번호 없음(OAuth+PKCE), 세션 토큰 256비트·DB엔 SHA-256만.
 - 요청 제한: IP별 분당 — 일반 300, 검색 120, 대출 60, 살 수 있는 곳 30, 로그인 30, 상담 20(`domain/rate_limit.py`).
   운영에서만 켜짐. 진짜 IP는 X-Forwarded-For 오른쪽 2번째(SSM `FORWARDED_CLIENT_HOPS=2`, Caddy `trusted_proxies`).
-- 상담 하루 질문 수: 계정 10·기기(쿠키 hm_device) 10·IP 20·서비스 전체 300(`domain/quota.py`), 하나라도 차면 거절.
+- 상담 하루 질문 수: 계정 5·기기(쿠키 hm_device) 5·IP 10·서비스 전체 130(월 Gemini 예산 약 8천 원 기준)(`domain/quota.py`), 하나라도 차면 거절.
   IP는 SSM `QUOTA_HASH_SECRET`을 섞은 해시로만 Redis에 2일.
 - 운영에서 /docs·/openapi.json 숨김. 화면 응답 보안 헤더(CloudFront 관리형), API 보안 헤더(Caddy).
 - 서버: SSH 키만·root 로그인 금지·인증 3회, 보안 업데이트 자동, DB·Redis는 외부 포트 없음, 서버 IP 직접 요청 403.
