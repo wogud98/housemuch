@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import llm_steps
 from app.ai.chat_graph import Category, Classification, WriteRequest
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
 from app.domain.auth_tokens import new_session_token, token_hash
@@ -258,3 +258,57 @@ async def test_stream_sends_heartbeat_while_waiting(
     monkeypatch.setattr(llm_steps, "write", slow_write)
     r = await client.post("/chat/stream", json={"question": "용산, 모은 돈 1억 5천, 연봉 7천"})
     assert ": ping\n\n" in r.text and "event: result" in r.text
+
+
+async def test_smalltalk_is_answered_without_llm_or_quota(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def boom(q: str, h: list[dict[str, str]]) -> Classification:
+        raise AssertionError("인사에는 LLM을 부르지 않는다")
+
+    monkeypatch.setattr(llm_steps, "classify", boom)
+    r = await client.post("/chat", json={"question": "안녕"})
+    body = r.json()
+    assert r.status_code == 200 and body["kind"] == "answer" and "재리" in body["answer"]
+    assert body["remaining"] == LIMIT  # 질문 수를 쓰지 않음
+
+
+async def test_llm_detected_smalltalk_refunds_quota(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """규칙이 모르는 잡담("ㅇㅈ")을 LLM이 잡으면 정해진 안내로 답하고 질문 수를 되돌린다."""
+
+    async def smalltalk(q: str, h: list[dict[str, str]]) -> Classification:
+        return Classification(category=Category.SMALLTALK)
+
+    monkeypatch.setattr(llm_steps, "classify", smalltalk)
+    r = await client.post("/chat", json={"question": "ㅇㅈ"})
+    body = r.json()
+    assert body["kind"] == "answer" and "재리" in body["answer"] and body["remaining"] == LIMIT
+
+
+async def test_second_account_on_same_browser_shares_device_quota(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """한 사람이 Google·카카오 두 계정으로 한도를 두 배로 쓰지 못하게 같은 브라우저(기기 쿠키)는 합쳐서 센다."""
+    for _ in range(LIMIT):
+        assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
+    assert client.cookies.get("hm_device")  # 첫 응답에서 기기 쿠키를 받음
+    other = await auth_repo.find_or_create_user(session, "kakao", "k-2", "두번째")
+    other_id = other.id
+    await auth_svc.give_consent(session, other)
+    token = new_session_token()
+    await auth_repo.create_session(
+        session, token_hash(token), other_id, datetime.now(UTC) + timedelta(days=1)
+    )
+    client.cookies.set("hm_session", token)  # 같은 브라우저에서 다른 계정으로 로그인
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 429
+
+
+async def test_service_wide_daily_cap(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "chat_total_daily_limit", 2)
+    for _ in range(2):
+        assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
+    r = await client.post("/chat", json={"question": "주식 추천"})
+    assert r.status_code == 429 and "마감" in r.json()["detail"]

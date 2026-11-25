@@ -1,6 +1,6 @@
 """상담 챗봇 서비스(T-007): 질문 수 제한 → 개인정보 지우기 → 대화 흐름 → 대화 상태 저장.
 
-- 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(테스트용 10회), 한국 시간 자정에 초기화. Redis 카운터.
+- 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(5회), 한국 시간 자정에 초기화. Redis 카운터.
 - 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 1시간(사용자 결정 2026-11-24). DB에는 저장하지 않는다.
 - 대화 흐름(app.ai)에 실제 LLM 단계·계산 도구·근거 검색을 넣어 준다(계층: services → ai).
 """
@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
@@ -19,7 +20,9 @@ from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
 from app.core.config import get_settings
 from app.domain.attest import Receipt
+from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
+from app.domain.quota import Counter, Limits, counters
 from app.repositories import knowledge as knowledge_repo
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
 from app.services.chat_tools import attest_receipt, loan_calc
@@ -41,42 +44,109 @@ class KV(Protocol):
     async def getdel(self, key: str) -> Any: ...
 
 
+EVIDENCE_K = 3
+
+
 class QuotaExceededError(Exception):
     pass
+
+
+class ServiceBusyError(Exception):
+    """서비스 전체 하루 상한에 닿음(비용 폭주 방지)."""
 
 
 def _today() -> date:
     return datetime.now(KST).date()
 
 
-async def consume_quota(kv: KV, client: str) -> int:
-    """질문 한 번 쓰고 남은 수를 돌려준다. 다 썼으면 QuotaExceededError."""
-    limit = get_settings().chat_daily_limit
-    key = f"chat:quota:{client}:{_today().isoformat()}"
-    used = await kv.incr(key)
-    if used == 1:
-        await kv.expire(key, 2 * 24 * 3600)
-    if used > limit:
-        raise QuotaExceededError
-    return limit - used
+@dataclass(frozen=True)
+class Quota:
+    """한 질문을 셀 카운터들(계정·기기·IP·서비스 전체). api가 요청에서 만들어 넘긴다."""
+
+    account: str
+    device: str | None = None
+    ip: str | None = None
+
+    def counters(self) -> list[Counter]:
+        s = get_settings()
+        limits = Limits(
+            account=s.chat_daily_limit,
+            device=s.chat_device_daily_limit,
+            ip=s.chat_ip_daily_limit,
+            total=s.chat_total_daily_limit,
+        )
+        secret = s.quota_hash_secret.get_secret_value() if s.quota_hash_secret else "dev"
+        return counters(
+            _today(), limits, account=self.account, device=self.device, ip=self.ip, secret=secret
+        )
 
 
-async def refund_quota(kv: KV, client: str) -> None:
-    """서비스 쪽 장애(LLM 몰림)로 답하지 못한 질문은 세지 않는다."""
-    await kv.decr(f"chat:quota:{client}:{_today().isoformat()}")
+def _as_quota(client: "str | Quota") -> Quota:
+    return client if isinstance(client, Quota) else Quota(account=client)
+
+
+async def consume_quota(kv: KV, client: "str | Quota") -> int:
+    """질문 한 번을 모든 카운터에 세고 남은 수(가장 적게 남은 것)를 돌려준다.
+    하나라도 다 찼으면 센 것을 되돌리고 QuotaExceededError(서비스 전체면 ServiceBusyError)."""
+    done: list[Counter] = []
+    remaining: list[int] = []
+    for c in _as_quota(client).counters():
+        used = int(await kv.incr(c.key))
+        done.append(c)
+        if used == 1:
+            await kv.expire(c.key, 2 * 24 * 3600)
+        if used > c.limit:
+            for d in done:
+                await kv.decr(d.key)
+            raise ServiceBusyError if c.kind == "all" else QuotaExceededError
+        if c.kind != "all":
+            remaining.append(c.limit - used)
+    return min(remaining)
+
+
+async def refund_quota(kv: KV, client: "str | Quota") -> None:
+    """서비스 쪽 장애(LLM 몰림)·잡담·취소로 답하지 못한 질문은 세지 않는다(모든 카운터에서)."""
+    for c in _as_quota(client).counters():
+        await kv.decr(c.key)
+
+
+async def remaining_quota(kv: KV, client: "str | Quota") -> int:
+    left = [
+        max(0, c.limit - int(await kv.get(c.key) or 0))
+        for c in _as_quota(client).counters()
+        if c.kind != "all"
+    ]
+    return min(left)
 
 
 async def ask(
-    session: AsyncSession, kv: KV, client: str, req: ChatRequest, on_stage: Stage | None = None
+    session: AsyncSession,
+    kv: KV,
+    client: "str | Quota",
+    req: ChatRequest,
+    on_stage: Stage | None = None,
 ) -> ChatResponse:
+    # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
+    if (reply := smalltalk_reply(req.question)) is not None:
+        return ChatResponse(
+            conversation_id=req.conversation_id or uuid.uuid4().hex,
+            kind="answer",
+            answer=reply,
+            remaining=await remaining_quota(kv, client),
+            daily_limit=get_settings().chat_daily_limit,
+        )
     remaining = await consume_quota(kv, client)
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
-            return await _ask(session, kv, req, remaining, on_stage)
+            res, smalltalk = await _ask(session, kv, req, remaining, on_stage)
+            if smalltalk:  # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다
+                await refund_quota(kv, client)
+                res = res.model_copy(update={"remaining": remaining + 1})
+            return res
     except ProviderNotConfiguredError:
         await refund_quota(kv, client)
         raise
-    except QuotaExceededError:
+    except (QuotaExceededError, ServiceBusyError):
         raise
     except (
         asyncio.CancelledError
@@ -91,7 +161,8 @@ async def ask(
 
 async def _ask(
     session: AsyncSession, kv: KV, req: ChatRequest, remaining: int, on_stage: Stage | None
-) -> ChatResponse:
+) -> tuple[ChatResponse, bool]:
+    """(응답, 잡담이었나)."""
     conv_id = req.conversation_id or uuid.uuid4().hex
     key = f"chat:conv:{conv_id}"
     raw = await kv.get(key)
@@ -103,7 +174,8 @@ async def _ask(
 
     async def retrieve(q: str) -> list[Evidence]:
         vec = await asyncio.to_thread(embed_query, q)
-        rows = await knowledge_repo.search_evidence(session, vec, _today())
+        # 근거는 3조각까지(4→3, 답변 입력 토큰 절약. 문서 수가 적어 3이면 충분, 2026-11-25)
+        rows = await knowledge_repo.search_evidence(session, vec, _today(), k=EVIDENCE_K)
         return [Evidence(t, p, c) for t, p, c in rows]
 
     deps = ChatDeps(
@@ -142,7 +214,7 @@ async def _ask(
         if ev.doc_path not in seen:
             seen.add(ev.doc_path)
             sources.append(ChatSource(title=ev.title, doc_path=ev.doc_path))
-    return ChatResponse(
+    response = ChatResponse(
         conversation_id=conv_id,
         kind=kind if kind in ("answer", "ask", "refuse", "error") else "answer",
         answer=answer,
@@ -153,3 +225,4 @@ async def _ask(
         remaining=remaining,
         daily_limit=get_settings().chat_daily_limit,
     )
+    return response, out.kind == "smalltalk"

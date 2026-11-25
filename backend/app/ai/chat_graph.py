@@ -19,6 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.domain.attest import Receipt, amounts_in, extract_amounts, unattested_amounts
+from app.domain.chat_rules import asked_first_home, first_home_answer, money_fields
 from app.domain.loan_calc import Binding
 from app.domain.region_text import split_regions
 from app.schemas.chat import LoanCalcArgs
@@ -28,13 +29,17 @@ class Category(StrEnum):
     LOAN = "loan_calc"
     LAW = "law"
     OTHER = "out_of_scope"
+    SMALLTALK = (
+        "smalltalk"  # 인사·감사·칭찬·감탄 같은 상담 아닌 짧은 말(규칙이 모르는 표현을 LLM이 잡음)
+    )
 
 
 class Classification(BaseModel):
     """LLM이 질문을 분류하고, 대출 계산이면 말한 값만 채운다(말하지 않은 값은 비운다)."""
 
     category: Category = Field(
-        description="loan_calc(대출 한도·살 수 있는 집값 계산), law(임대차·대출 규정 설명), out_of_scope"
+        description="loan_calc(대출 한도·살 수 있는 집값 계산), law(임대차·대출 규정 설명), "
+        "smalltalk(인사·감사·칭찬·감탄 같은 짧은 말), out_of_scope"
     )
     region_name: str | None = Field(
         None,
@@ -158,6 +163,50 @@ def fallback_answer(receipts: list[Receipt]) -> str:
     )
 
 
+# 이 말이 있으면 대출 계산 중이라도 규정 질문일 수 있어 LLM에 맡긴다
+_LAW_HINT = ("?", "뭐", "왜", "어떻게", "확정일자", "전세", "월세", "계약", "규정", "보증금")
+
+
+def _rule_values(question: str, history: list[dict[str, str]]) -> dict[str, Any]:
+    vals: dict[str, Any] = dict(money_fields(question))
+    fh = first_home_answer(question, asked_first_home(history))
+    if fh is not None:
+        vals["first_home"] = fh
+    return vals
+
+
+def classify_with_rules(
+    question: str, history: list[dict[str, str]], pending: dict[str, Any]
+) -> Classification | None:
+    """대출 계산을 이어 가는 중 생애최초냐고 물은 데 대한 짧은 "네/아니요"는 LLM 없이 읽는다(가장 흔한 짧은 답).
+    그 밖은 None(LLM에 맡기고 merge_rules로 보정): 짧은 답에도 규칙이 못 읽는 말(지역 등)이 섞일 수 있어서다."""
+    if not pending or len(question) > 15 or any(h in question for h in _LAW_HINT):
+        return None
+    fh = first_home_answer(question, asked_first_home(history))
+    if fh is None:
+        return None
+    return Classification(category=Category.LOAN, first_home=fh, **money_fields(question))
+
+
+def merge_rules(
+    c: Classification, question: str, history: list[dict[str, str]], pending: dict[str, Any]
+) -> Classification:
+    """LLM 분류에 규칙으로 읽은 값을 덧씌운다(규칙이 읽은 금액·생애최초가 우선). 대출 계산을 이어 가는 중인데
+    LLM이 범위 밖으로 봤어도 규칙이 값을 읽었으면 대출 계산으로 본다."""
+    vals = _rule_values(question, history)
+    if not vals:
+        return c
+    category = Category.LOAN if (pending and c.category is Category.OTHER) else c.category
+    if category is not Category.LOAN:
+        return c
+    return c.model_copy(update={"category": category, **vals})
+
+
+SMALLTALK_REPLY = (
+    "헤헤, 고마워요! 재리는 대출 한도·살 수 있는 집값 계산과 전월세·대출 규정 안내를 도와드려요. "
+    "궁금한 걸 편하게 물어봐 주세요."
+)
+
 Stage = Callable[[str], Awaitable[None]]
 
 
@@ -167,7 +216,14 @@ async def _no_stage(_: str) -> None:
 
 def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     async def classify(s: ChatState) -> ChatState:
-        c = await deps.classify(s["question"], s.get("history", []))
+        c = classify_with_rules(s["question"], s.get("history", []), s.get("pending", {}))
+        if c is None:
+            c = merge_rules(
+                await deps.classify(s["question"], s.get("history", [])),
+                s["question"],
+                s.get("history", []),
+                s.get("pending", {}),
+            )
         return {"classification": c, "attempts": 0, "notices": [], "receipts": [], "evidence": []}
 
     def route(s: ChatState) -> str:
@@ -184,11 +240,11 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         return "ask" if [k for k in REQUIRED if s["pending"].get(k) in (None, "")] else "calc"
 
     async def ask(s: ChatState) -> ChatState:
-        missing = [REQUIRED[k] for k in REQUIRED if s["pending"].get(k) in (None, "")]
-        return {
-            "answer": f"계산하려면 {', '.join(missing)}을(를) 알려 주세요.",
-            "kind": "ask",
-        }
+        keys = [k for k in REQUIRED if s["pending"].get(k) in (None, "")]
+        answer = f"계산하려면 {', '.join(REQUIRED[k] for k in keys)}을(를) 알려 주세요."
+        if keys == ["first_home"]:  # 짧은 답은 LLM 없이 바로 읽는다(classify_with_rules)
+            answer += " '네' 또는 '아니요'로 답해 주셔도 돼요."
+        return {"answer": answer, "kind": "ask"}
 
     async def calc(s: ChatState) -> ChatState:
         base = {k: v for k, v in s["pending"].items() if k in LoanCalcArgs.model_fields}
@@ -272,6 +328,10 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     def after_check(s: ChatState) -> str:
         return "write" if s.get("kind") == "retry" else "end"
 
+    async def smalltalk(s: ChatState) -> ChatState:
+        # 정해진 안내(답변 LLM 없음). kind="smalltalk"이면 서비스가 질문 수를 되돌린다
+        return {"kind": "smalltalk", "answer": SMALLTALK_REPLY}
+
     async def refuse(s: ChatState) -> ChatState:
         return {
             "kind": "refuse",
@@ -299,6 +359,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     g.add_node("write", staged("write", write))
     g.add_node("check", check)
     g.add_node("refuse", refuse)
+    g.add_node("smalltalk", smalltalk)
     g.add_edge(START, "classify")
     g.add_conditional_edges(
         "classify",
@@ -307,6 +368,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
             Category.LOAN.value: "gather",
             Category.LAW.value: "retrieve",
             Category.OTHER.value: "refuse",
+            Category.SMALLTALK.value: "smalltalk",
         },
     )
     g.add_conditional_edges("gather", need_more, {"ask": "ask", "calc": "calc"})
@@ -316,7 +378,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     )
     g.add_edge("write", "check")
     g.add_conditional_edges("check", after_check, {"write": "write", "end": END})
-    for n in ("ask", "no_evidence", "refuse"):
+    for n in ("ask", "no_evidence", "refuse", "smalltalk"):
         g.add_edge(n, END)
     return g.compile()
 

@@ -47,14 +47,28 @@ class Settings(BaseSettings):
     vworld_api_key: SecretStr | None = None
     # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
     ecos_api_key: SecretStr | None = None
-    # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 계정 기준, 테스트용 10회 — 사용자 결정 2026-11-24)
+    # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 계정 기준, 5회 — 사용자 결정 2026-11-25)
     # 앞 모델이 몰리면(503) 다음 모델로 넘어간다(무료 등급은 자주 몰림, 2026-11-23 실측)
     gemini_chat_models: list[str] = [
         "gemini-flash-latest",
         "gemini-3-flash-preview",
         "gemini-flash-lite-latest",
     ]
-    chat_daily_limit: int = 10
+    chat_daily_limit: int = 5
+    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py)
+    chat_device_daily_limit: int = 5
+    chat_ip_daily_limit: int = 10  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
+    # 서비스 전체(비용 폭주 방지). 월 Gemini 예산 약 8천 원 ÷ 질문당 약 2원 ÷ 30일 ≈ 130(사용자 결정 2026-11-25)
+    chat_total_daily_limit: int = 130
+    # IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET). 없으면 고정 개발용 값
+    quota_hash_secret: SecretStr | None = None
+    # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)
+    gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)
+    gemini_thinking_level: str = "low"
+    # 답변 길이 상한(한국어 대략 600~800자). 생각 토큰도 이 상한에 들어간다: 생각을 high로 올리면 생각이
+    # 1,400~1,700토큰을 써서 답변이 중간에 잘린다(2026-11-25 비교에서 5개 중 3개 잘림). 올릴 땐 상한도 함께 올린다
+    chat_max_output_tokens: int = 900
     # 로그인(ADR-0006): Google·카카오 OAuth. 콜백 주소는 이 API의 /auth/{google|kakao}/callback
     # (쿠키가 화면과 같은 사이트로 전달되도록 로컬은 localhost로 통일한다. 127.0.0.1과 localhost는 다른 사이트다)
     auth_public_base_url: str = "http://localhost:8000"
