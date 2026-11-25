@@ -87,6 +87,11 @@ def test_money_fields(text: str, fields: dict[str, int]) -> None:
         ("생애최초예요", False, True),
         ("처음 사는 집이야", False, True),
         ("생애최초 아니에요", False, False),
+        ("노원구 2억 연봉 9천 생애최초 아님", False, False),  # '아님' 버그(평가 기준점)
+        ("생애최초 아냐", False, False),
+        ("생애최초는 아녜요", False, False),
+        ("생애최초 해당 안 됨", False, False),
+        ("생애최초 해당 없음", False, False),
         ("전에 산 적 있어", False, False),
         ("네", True, True),
         ("응 맞아", True, True),
