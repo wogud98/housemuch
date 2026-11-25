@@ -93,6 +93,15 @@ AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만)
 - 관리 계정 `housemuch-org-monthly`: 조직 전체 월 10달러, 실제 50%·80%·100%와 예상 100%에서 이메일(CLI로 생성, terraform 밖)
 - 배포 계정 `housemuch-monthly`: 월 5달러, 60%·100%(terraform `ops.tf`)
 
+## 보안 설정 (2026-11-25 점검)
+- SQL: 모든 DB 접근은 매개변수 바인딩(SQLAlchemy), 검색 LIKE는 이스케이프. 비밀번호 없음(OAuth+PKCE), 세션 토큰 256비트·DB엔 SHA-256만.
+- 요청 제한: IP별 분당 — 일반 300, 검색 120, 대출 60, 살 수 있는 곳 30, 로그인 30, 상담 20(`domain/rate_limit.py`).
+  운영에서만 켜짐. 진짜 IP는 X-Forwarded-For 오른쪽 2번째(SSM `FORWARDED_CLIENT_HOPS=2`, Caddy `trusted_proxies`).
+- 운영에서 /docs·/openapi.json 숨김. 화면 응답 보안 헤더(CloudFront 관리형), API 보안 헤더(Caddy).
+- 서버: SSH 키만·root 로그인 금지·인증 3회, 보안 업데이트 자동, DB·Redis는 외부 포트 없음, 서버 IP 직접 요청 403.
+- 의존성: verify가 pip-audit·npm audit(실행 의존성) 검사, Dependabot 주간 PR·취약점 알림 켜짐. git 전체 이력 gitleaks 통과.
+- 남은 것(비용·결정 필요): CSP(지도 라이브러리 때문에 시험 필요), WAF(월 $5+), 가동 감시, 브랜치 보호(비공개 저장소는 유료).
+
 ## 평소 운영
 - 배포: main에 합친 뒤 Actions → deploy → Run workflow. 롤백: 이전 커밋을 골라 다시 실행(이미지 태그 = 커밋).
 - 백업: 매일 04시 자동(`backup` 작업), S3 `db/YYYY-MM-DD.dump`, 30일 보관.

@@ -16,7 +16,7 @@ CloudFront ─┬─ /*     → S3 (정적 파일·경계 타일 PMTiles)
                                    └─ db     : PostgreSQL + PostGIS + pgvector (세션 포함)
                                          └─ 매일 백업 → S3
 비밀값: SSM Parameter Store(배포 작업이 읽어 서버 .env로) · 인프라: Terraform · CI/CD: GitHub Actions(OIDC) · 오류: Sentry
-운영 절차: docs/runbook.md
+운영 절차·보안 설정: docs/runbook.md
 ```
 
 지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계; 인디고 7단계, 기본은 보이는 지역 기준 분위수 — ADR-0003 보완)

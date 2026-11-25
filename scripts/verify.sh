@@ -21,6 +21,10 @@ step "backend: test";      (cd backend && uv run pytest -q)
 step "frontend: lint";      (cd frontend && npm run -s lint)
 step "frontend: typecheck"; (cd frontend && npm run -s typecheck)
 step "frontend: test";      (cd frontend && npm test --silent)
+# 의존성 취약점(실행에 들어가는 것만): 알려진 취약점이 있으면 실패. 네트워크 필요(취약점 DB 조회)
+step "backend: 의존성 취약점"; (cd backend && uv export --frozen --no-dev --no-hashes --format requirements-txt -q \
+  | uvx -q pip-audit --strict --progress-spinner off -r /dev/stdin)
+step "frontend: 의존성 취약점"; (cd frontend && npm audit --omit=dev --audit-level=high)
 step "frontend: build";     (cd frontend && NEXT_DIST_DIR=.next-verify npm run -s build >/dev/null)  # 개발 서버의 .next와 분리
 # ─────────────────────────────────────────────────────────────────────────────
 

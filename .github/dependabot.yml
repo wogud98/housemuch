@@ -1,0 +1,27 @@
+# 의존성 업데이트·보안 패치 PR(주 1회, 월요일 오전 한국 시간). 묶어서 PR 수를 줄인다.
+# 취약점 알림(Dependabot alerts)은 저장소 설정에서 켜 둔다. 합치기 전 verify(의존성 취약점 검사 포함)가 통과해야 한다.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: docker
+    directories: [/backend, /infra/db]
+    schedule: { interval: monthly }
+  - package-ecosystem: terraform
+    directory: /infra/terraform
+    schedule: { interval: monthly }

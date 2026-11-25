@@ -20,6 +20,10 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 un
 systemctl enable --now docker
 usermod -aG docker ubuntu
 
+# SSH: 키로만, root 로그인 금지, 인증 시도 3회(2026-11-25 보안 점검)
+printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nMaxAuthTries 3\n' > /etc/ssh/sshd_config.d/99-housemuch.conf
+systemctl reload ssh || true
+
 # 보안 업데이트 자동 설치
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
