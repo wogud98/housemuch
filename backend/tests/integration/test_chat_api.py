@@ -271,3 +271,17 @@ async def test_smalltalk_is_answered_without_llm_or_quota(
     body = r.json()
     assert r.status_code == 200 and body["kind"] == "answer" and "재리" in body["answer"]
     assert body["remaining"] == LIMIT  # 질문 수를 쓰지 않음
+
+
+async def test_llm_detected_smalltalk_refunds_quota(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """규칙이 모르는 잡담("ㅇㅈ")을 LLM이 잡으면 정해진 안내로 답하고 질문 수를 되돌린다."""
+
+    async def smalltalk(q: str, h: list[dict[str, str]]) -> Classification:
+        return Classification(category=Category.SMALLTALK)
+
+    monkeypatch.setattr(llm_steps, "classify", smalltalk)
+    r = await client.post("/chat", json={"question": "ㅇㅈ"})
+    body = r.json()
+    assert body["kind"] == "answer" and "재리" in body["answer"] and body["remaining"] == LIMIT

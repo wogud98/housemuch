@@ -4,6 +4,7 @@ import pytest
 
 from app.domain.chat_rules import (
     GREETING_REPLY,
+    REACT_REPLY,
     THANKS_REPLY,
     asked_first_home,
     first_home_answer,
@@ -21,6 +22,20 @@ from app.domain.chat_rules import (
         ("재리야", GREETING_REPLY),
         ("고마워", THANKS_REPLY),
         ("감사합니다", THANKS_REPLY),
+        ("ㄱㅅ", THANKS_REPLY),
+        ("ㄳㄳ", THANKS_REPLY),
+        ("땡큐", THANKS_REPLY),
+        ("땡삼", THANKS_REPLY),
+        ("쌩유~", THANKS_REPLY),
+        ("올~", REACT_REPLY),
+        ("오오오", REACT_REPLY),
+        ("ㅋㅋㅋ", REACT_REPLY),
+        ("지리노", REACT_REPLY),
+        ("지린다 ㄷㄷ", REACT_REPLY),
+        ("대박", REACT_REPLY),
+        ("굿굿", REACT_REPLY),
+        ("올리면 어떻게 돼", None),  # '올'로 시작해도 반응이 아님
+        ("오늘 금리 얼마야", None),
         ("안녕, 구리에 집 사고 싶어", None),  # 상담 내용이 있으면 잡담이 아님
         ("확정일자가 뭐야", None),
         ("1억 5천", None),

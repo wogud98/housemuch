@@ -270,3 +270,11 @@ async def test_rules_override_llm_amounts_and_rescue_out_of_scope() -> None:
     assert out.receipt.inputs["savings"] == 150_000_000
     assert out.receipt.inputs["annual_income"] == 70_000_000
     assert out.receipt.inputs["first_home"] is True
+
+
+async def test_llm_smalltalk_gets_fixed_reply_without_write() -> None:
+    seen: list[WriteRequest] = []
+    out = await run_chat(
+        deps(Classification(category=Category.SMALLTALK), [], seen=seen), "ㅇㅈ", [], {}
+    )
+    assert out.kind == "smalltalk" and "재리" in out.answer and seen == []

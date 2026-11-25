@@ -9,9 +9,20 @@ import re
 from dataclasses import dataclass
 
 # ── 잡담 ────────────────────────────────────────────────────────────
-_GREET = re.compile(r"^(안녕|하이|헬로|hi|hello|ㅎㅇ|반가|처음 ?뵙|재리야?|저기요|여보세요)")
-_THANKS = re.compile(r"^(고마|감사|땡큐|thank|ㄱㅅ|잘 ?알겠|알겠어|오케이|ok|좋아요?$)")
-_TOPIC = re.compile(r"대출|전세|월세|집|매매|확정일자|보증금|계약|연봉|모은|억|만원|구입|살 수")
+_GREET = re.compile(
+    r"^(안녕|하이|헬로|hi|hello|ㅎㅇ|ㅎ2|반가|처음 ?뵙|재리야?|저기요|여보세요|하잉|방가)"
+)
+_THANKS = re.compile(
+    r"^(고마|고맙|감사|감삼|감사링|땡큐|땡스|땡삼|땡쓰|쌩큐|쌩유|thank|thx|ㄱㅅ|ㄳ|잘 ?알겠|알겠|오케|ok|ㅇㅋ|오키|넵|넹|웅|좋아요?$|덕분)"
+)
+# 칭찬·감탄·반응: "올~", "오오", "ㅋㅋ", "굿", "짱", "대박", "지린다/지리노", "최고", "쩐다", "나이스"
+_REACT = re.compile(
+    r"^(올+[~!]*$|오+[~!]*$|와+[~!]*$|ㅋ+|ㅎ+|굿|굳|짱|대박|지리|지린|지렸|최고|쩐다|쩔어|나이스|멋지|멋져|훌륭|똑똑|오지|good|nice|cool|wow|👍|❤|😀|😂)"
+)
+_TOPIC = re.compile(
+    r"대출|전세|월세|집|매매|확정일자|보증금|계약|연봉|모은|억|만원|구입|살 수|이사|금리|DSR|LTV",
+    re.I,
+)
 
 GREETING_REPLY = (
     "안녕하세요, 재리예요! 이런 걸 도와드릴 수 있어요.\n"
@@ -20,17 +31,20 @@ GREETING_REPLY = (
     "예시: 구리시, 생애최초, 모은 돈 1억 5천, 연봉 7천이면?"
 )
 THANKS_REPLY = "도움이 됐다니 다행이에요. 더 궁금한 게 있으면 편하게 물어봐 주세요."
+REACT_REPLY = "헤헤, 고마워요! 대출 한도나 전월세 규정이 궁금하면 언제든 물어봐 주세요."
 
 
 def smalltalk_reply(text: str) -> str | None:
-    """짧은 인사·감사면 정해진 답, 아니면 None(상담 질문)."""
+    """짧은 인사·감사·칭찬이면 정해진 답, 아니면 None(상담 질문이거나 규칙이 모르는 말 → LLM이 판단)."""
     t = text.strip().lower()
-    if len(t) > 20 or _TOPIC.search(t) or re.search(r"\d", t):
+    if not t or len(t) > 20 or _TOPIC.search(t) or re.search(r"\d", t):
         return None
     if _GREET.search(t):
         return GREETING_REPLY
     if _THANKS.search(t):
         return THANKS_REPLY
+    if _REACT.search(t):
+        return REACT_REPLY
     return None
 
 

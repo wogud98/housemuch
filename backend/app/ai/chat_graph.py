@@ -29,13 +29,17 @@ class Category(StrEnum):
     LOAN = "loan_calc"
     LAW = "law"
     OTHER = "out_of_scope"
+    SMALLTALK = (
+        "smalltalk"  # 인사·감사·칭찬·감탄 같은 상담 아닌 짧은 말(규칙이 모르는 표현을 LLM이 잡음)
+    )
 
 
 class Classification(BaseModel):
     """LLM이 질문을 분류하고, 대출 계산이면 말한 값만 채운다(말하지 않은 값은 비운다)."""
 
     category: Category = Field(
-        description="loan_calc(대출 한도·살 수 있는 집값 계산), law(임대차·대출 규정 설명), out_of_scope"
+        description="loan_calc(대출 한도·살 수 있는 집값 계산), law(임대차·대출 규정 설명), "
+        "smalltalk(인사·감사·칭찬·감탄 같은 짧은 말), out_of_scope"
     )
     region_name: str | None = Field(
         None,
@@ -198,6 +202,11 @@ def merge_rules(
     return c.model_copy(update={"category": category, **vals})
 
 
+SMALLTALK_REPLY = (
+    "헤헤, 고마워요! 재리는 대출 한도·살 수 있는 집값 계산과 전월세·대출 규정 안내를 도와드려요. "
+    "궁금한 걸 편하게 물어봐 주세요."
+)
+
 Stage = Callable[[str], Awaitable[None]]
 
 
@@ -319,6 +328,10 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     def after_check(s: ChatState) -> str:
         return "write" if s.get("kind") == "retry" else "end"
 
+    async def smalltalk(s: ChatState) -> ChatState:
+        # 정해진 안내(답변 LLM 없음). kind="smalltalk"이면 서비스가 질문 수를 되돌린다
+        return {"kind": "smalltalk", "answer": SMALLTALK_REPLY}
+
     async def refuse(s: ChatState) -> ChatState:
         return {
             "kind": "refuse",
@@ -346,6 +359,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     g.add_node("write", staged("write", write))
     g.add_node("check", check)
     g.add_node("refuse", refuse)
+    g.add_node("smalltalk", smalltalk)
     g.add_edge(START, "classify")
     g.add_conditional_edges(
         "classify",
@@ -354,6 +368,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
             Category.LOAN.value: "gather",
             Category.LAW.value: "retrieve",
             Category.OTHER.value: "refuse",
+            Category.SMALLTALK.value: "smalltalk",
         },
     )
     g.add_conditional_edges("gather", need_more, {"ask": "ask", "calc": "calc"})
@@ -363,7 +378,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
     )
     g.add_edge("write", "check")
     g.add_conditional_edges("check", after_check, {"write": "write", "end": END})
-    for n in ("ask", "no_evidence", "refuse"):
+    for n in ("ask", "no_evidence", "refuse", "smalltalk"):
         g.add_edge(n, END)
     return g.compile()
 

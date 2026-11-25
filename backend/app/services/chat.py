@@ -90,7 +90,11 @@ async def ask(
     remaining = await consume_quota(kv, client)
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
-            return await _ask(session, kv, req, remaining, on_stage)
+            res, smalltalk = await _ask(session, kv, req, remaining, on_stage)
+            if smalltalk:  # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다
+                await refund_quota(kv, client)
+                res = res.model_copy(update={"remaining": remaining + 1})
+            return res
     except ProviderNotConfiguredError:
         await refund_quota(kv, client)
         raise
@@ -109,7 +113,8 @@ async def ask(
 
 async def _ask(
     session: AsyncSession, kv: KV, req: ChatRequest, remaining: int, on_stage: Stage | None
-) -> ChatResponse:
+) -> tuple[ChatResponse, bool]:
+    """(응답, 잡담이었나)."""
     conv_id = req.conversation_id or uuid.uuid4().hex
     key = f"chat:conv:{conv_id}"
     raw = await kv.get(key)
@@ -161,7 +166,7 @@ async def _ask(
         if ev.doc_path not in seen:
             seen.add(ev.doc_path)
             sources.append(ChatSource(title=ev.title, doc_path=ev.doc_path))
-    return ChatResponse(
+    response = ChatResponse(
         conversation_id=conv_id,
         kind=kind if kind in ("answer", "ask", "refuse", "error") else "answer",
         answer=answer,
@@ -172,3 +177,4 @@ async def _ask(
         remaining=remaining,
         daily_limit=get_settings().chat_daily_limit,
     )
+    return response, out.kind == "smalltalk"
