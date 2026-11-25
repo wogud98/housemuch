@@ -190,14 +190,9 @@ export default function ChatPanel({
               <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="h-[72px] w-auto" />
               <p className="flex flex-col pb-1">
                 <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
-                <span>대출과 임대차·대출 규정을 물어보세요.</span>
+                <span>대출 한도나 전월세 규정을 물어보세요.</span>
               </p>
             </div>
-            <p className="flex flex-col text-[13px]">
-              <span>숫자는 계산기가 만들어요.</span>
-              <span>법령은 확인된 문서만 근거로 써요.</span>
-            </p>
-            <p className="text-[11px] text-[#8e8e93]">재리 그림은 AI 이미지 생성 도구(Gemini)로 만들었어요.</p>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTIONS.map((s) => (
                 <button
