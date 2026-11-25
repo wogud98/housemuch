@@ -3,10 +3,13 @@
 <!-- 짧게 유지한다. 지난 이력은 git log에 있다. 사실(검증된 것)과 계획을 섞지 않는다. -->
 
 ## 현재 상태
-- 마지막 갱신: 2026-11-24, Claude Code
-- 브랜치: `feat/t008-auth`
-- 목표: T-008 로그인 + 상담·지도 기능 다듬기(PR #15), T-009 AWS 배포 코드(`feat/t009-deploy`)
-- 상태: ready-for-review — Google·카카오 팝업 로그인(새로고침 없음)·첫 동의·처리방침 초안. 상담·살 수 있는 곳·지도 설정은 로그인 후. 살 수 있는 곳 히트맵(예산 안 거래 비율), 재리 도우미, C안 커서, 로딩 화면·화면 복원, 섬 지역 테두리
+- 마지막 갱신: 2026-11-25, Claude Code
+- 브랜치: `feat/llm-quality-evals`(상담 품질 1~3단계, 배포 전), `design/pixel-logo`(로고 Micro 5, `07fea4d`, 배포 전)
+- 목표: 상담(재리) 품질 개선 5단계 — 1 값 기억+AI 읽기·코드 검사(`9d23a03`), 2 금액은 코드만(`ef58b3c`), 3 화면 확인·고치기·입력 칸(`9ebcebc`), 4 평가 개선, 5 이용 기록·👍/👎
+- 상태: 3단계까지 구현·verify 통과. **다음 한 단계: 사용자가 3단계 화면 확인**(`docker compose -f infra/docker-compose.yml up -d --build --no-deps api` 후 상담 창에서 "구리에 집 사고 싶어") → 4단계는 사용자 지시 뒤
+- 평가 근거: `docs/llm-quality-log.md`(기준점 36/46 → 1단계 42/45 → 금액 시나리오 14/14)
+- 대기: `backend/evals/dialogues_adversarial.json`(변칙·공격 21개 초안, 커밋 전, "연봉 7000"=7천만 원 확정), 안 쓰는 의존성 3개(authlib·langchain·langchain-text-splitters) 정리는 승인 필요, 본인인증은 `docs/backlog.md`
+- 막힌 점: 질문 이해 평가(`evals.run`)는 무료 키 혼잡으로 11/22까지만 실행
 
 ## 검증된 사실
 - 동작함:
