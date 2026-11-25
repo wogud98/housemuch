@@ -65,7 +65,9 @@ class Settings(BaseSettings):
     gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
     # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)
     gemini_thinking_level: str = "low"
-    chat_max_output_tokens: int = 900  # 답변 길이 상한(한국어 대략 600~800자)
+    # 답변 길이 상한(한국어 대략 600~800자). 생각 토큰도 이 상한에 들어간다: 생각을 high로 올리면 생각이
+    # 1,400~1,700토큰을 써서 답변이 중간에 잘린다(2026-11-25 비교에서 5개 중 3개 잘림). 올릴 땐 상한도 함께 올린다
+    chat_max_output_tokens: int = 900
     # 로그인(ADR-0006): Google·카카오 OAuth. 콜백 주소는 이 API의 /auth/{google|kakao}/callback
     # (쿠키가 화면과 같은 사이트로 전달되도록 로컬은 localhost로 통일한다. 127.0.0.1과 localhost는 다른 사이트다)
     auth_public_base_url: str = "http://localhost:8000"
