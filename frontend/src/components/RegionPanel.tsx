@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import TradeSort from "@/components/TradeSort";
 import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
+import { type SortDir, type TradeSortKey, sortTrades } from "@/lib/tradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
 
 /**
@@ -30,6 +32,9 @@ export default function RegionPanel({
   // 이렇게 하면 effect 안에서 state를 미리 비울 필요가 없다(응답이 왔을 때만 바꾼다).
   const key = `${code}:${housingType}`;
   const [result, setResult] = useState<{ key: string; detail?: RegionDetail; error?: string } | null>(null);
+  // 거래 목록 정렬(기본: 날짜 내림차순 = 최신순)
+  const [sortKey, setSortKey] = useState<TradeSortKey>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const detail = result?.key === key ? (result.detail ?? null) : null;
   const error = result?.key === key ? (result.error ?? null) : null;
 
@@ -133,12 +138,17 @@ export default function RegionPanel({
             )}
 
             <div className="hm-group overflow-hidden">
-              <h3 className="px-4 pb-1 pt-3 text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
+              <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
+                <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
+                {detail.recent_trades.length > 1 && (
+                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => { setSortKey(k); setSortDir(d); }} />
+                )}
+              </div>
               {detail.recent_trades.length === 0 ? (
                 <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">최근 거래가 없습니다.</p>
               ) : (
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
-                  {detail.recent_trades.map((t, i) => (
+                  {sortTrades(detail.recent_trades, sortKey, sortDir).map((t, i) => (
                     <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
                       <span className="min-w-0">
                         <span className="block truncate">{t.complex_name ?? t.dong_name}</span>

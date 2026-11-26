@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import TradeSort from "@/components/TradeSort";
+
 import { type ComplexDetail, fetchComplexDetail } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
+import { type SortDir, type TradeSortKey, sortTrades } from "@/lib/tradeSort";
 
 const TYPE_LABEL = { apartment: "아파트", officetel: "오피스텔", row_house: "연립·다세대", detached: "단독·다가구" };
 
@@ -18,6 +21,9 @@ export default function ComplexPanel({
   onOpenRegion: (code: string) => void;
 }) {
   const [result, setResult] = useState<{ id: number; detail?: ComplexDetail; error?: string } | null>(null);
+  // 거래 목록 정렬(기본: 날짜 내림차순 = 최신순)
+  const [sortKey, setSortKey] = useState<TradeSortKey>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const detail = result?.id === complexId ? (result.detail ?? null) : null;
   const error = result?.id === complexId ? (result.error ?? null) : null;
 
@@ -73,12 +79,17 @@ export default function ComplexPanel({
               </div>
             )}
             <div className="hm-group overflow-hidden">
-              <h3 className="px-4 pb-1 pt-3 text-[13px] font-semibold text-[#1d1d1f]">거래 내역</h3>
+              <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
+                <h3 className="text-[13px] font-semibold text-[#1d1d1f]">거래 내역</h3>
+                {detail.trades.length > 1 && (
+                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => { setSortKey(k); setSortDir(d); }} />
+                )}
+              </div>
               {detail.trades.length === 0 ? (
                 <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">거래가 없습니다.</p>
               ) : (
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
-                  {detail.trades.map((t, i) => (
+                  {sortTrades(detail.trades, sortKey, sortDir).map((t, i) => (
                     <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5 tabular-nums">
                       <span className="text-[#3a3a3c]">
                         {t.deal_date.replaceAll("-", ".")}

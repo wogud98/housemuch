@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+
+import { sortTrades } from "./tradeSort";
+
+const rows = [
+  { deal_date: "2026-11-16", price_krw: 45 },
+  { deal_date: "2026-11-11", price_krw: 25 },
+  { deal_date: "2026-10-30", price_krw: 41 },
+  { deal_date: "2026-10-30", price_krw: 25 },
+];
+
+describe("거래 정렬", () => {
+  it("날짜 내림차순·오름차순", () => {
+    expect(sortTrades(rows, "date", "desc").map((r) => r.deal_date)).toEqual(["2026-11-16", "2026-11-11", "2026-10-30", "2026-10-30"]);
+    expect(sortTrades(rows, "date", "asc")[0].deal_date).toBe("2026-10-30");
+  });
+
+  it("가격 순, 같은 가격이면 원래 순서", () => {
+    expect(sortTrades(rows, "price", "desc").map((r) => r.price_krw)).toEqual([45, 41, 25, 25]);
+    const asc = sortTrades(rows, "price", "asc");
+    expect(asc.map((r) => r.price_krw)).toEqual([25, 25, 41, 45]);
+    expect(asc[0].deal_date).toBe("2026-11-11"); // 같은 25면 원래(최신) 순서
+  });
+
+  it("원본은 바꾸지 않는다", () => {
+    sortTrades(rows, "price", "asc");
+    expect(rows[0].price_krw).toBe(45);
+  });
+});
