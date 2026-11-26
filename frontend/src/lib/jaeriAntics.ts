@@ -44,6 +44,16 @@ export const SPRITE_SCALE = 110 / 320;
 export const ANTIC_SPRITES = Object.keys(SPRITE_PX) as AnticSprite[];
 /** 통통할 때 평소(앉은) 그림 */
 export const FAT_REST: AnticSprite = "chubby_tail_1";
+/**
+ * 깨어 앉아 있을 때 평소 그림(2026-11-26 점검: 예전 앉은 그림 sit.webp와 새 그림은 몸 비율이 달라 놀이를 시작·끝낼 때마다
+ * 크기가 튀었다 → 깨어 있는 동안은 새 그림 묶음만 쓴다. sit.webp는 상담 답 옆 등 다른 곳에만)
+ */
+export const SLIM_REST: AnticSprite = "tail_1";
+
+/** 깨어 앉아 있을 때 보일 그림(놀이 그림이 있으면 그것, 아니면 몸무게에 맞는 평소 그림) */
+export function restSprite(frame: AnticSprite | null, fat: boolean): AnticSprite {
+  return frame ?? (fat ? FAT_REST : SLIM_REST);
+}
 
 // ── 말 ─────────────────────────────────────────────────────────────
 /** 상황마다 여러 문장 중 하나(사용자 요청 2026-11-26) */
