@@ -14,6 +14,7 @@ import {
   poseForStage,
   poseSrc,
   formatHm,
+  jaeriScale,
   nextQuotaReset,
   useChatActivity,
 } from "@/lib/assistant";
@@ -23,9 +24,8 @@ import {
 const INTRO_KEY = "hm.jaeriIntroSeen";
 const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값(이제 숨김은 이 화면에서만, 새로고침하면 다시 보임)
 // 재리 자리: 숨기거나 잠들어 그림 크기가 바뀌어도 옆 단추(홈·나침반·설정)가 움직이지 않게 늘 같은 크기
-const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
+const SLOT = "relative hidden flex-none self-end sm:block"; // 크기는 창 크기 배율(jaeriScale)로 style에서
 // 잠든 재리는 눕혀 그려 키가 62px라, 말풍선을 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다
-const SLEEP_BUBBLE_BOTTOM = "bottom-[72px]";
 // 오른쪽 클릭 놀이(사용자 요청 2026-11-24): 잠깐 다른 그림과 소품, 한마디를 보여 주고 원래대로
 type Treat = "churu" | "play";
 const TREAT_MS = 2800;
@@ -55,6 +55,18 @@ function writeFlag(storage: () => Storage, key: string): void {
  * 누르면 레트로 말풍선이 열리고, 말풍선에 바로 질문을 쓰면 상담 패널이 열리며 이어서 답한다.
  * 재리를 누르지 않고 상담도 쓰지 않은 채 3분이 지나면 잠든다(누르면 깨고, 다시 3분 뒤 잠듦).
  */
+/** 창 크기에 맞춘 재리 배율(창 크기가 바뀌면 다시 계산). 서버 그리기·첫 화면은 1배 */
+function useJaeriScale(): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const update = () => setScale(jaeriScale(window.innerWidth, window.innerHeight));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return scale;
+}
+
 export default function JaeriAssistant({
   loggedIn,
   chatOpen,
@@ -72,6 +84,7 @@ export default function JaeriAssistant({
   }, [chatOpen, unread]);
   const alert = unread && !chatOpen && loggedIn;
   const [open, setOpen] = useState(false);
+  const scale = useJaeriScale();
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
@@ -215,11 +228,13 @@ export default function JaeriAssistant({
   };
 
   return (
-    <div ref={slotRef} className={SLOT}>
+    <div ref={slotRef} className={SLOT} style={{ width: 104 * scale, height: 110 * scale }}>
       {open && (
         <section
           aria-label="재리"
-          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
+          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0`}
+          // 잠든 재리는 눕혀 그려 키가 62px라 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다. 둘 다 크기 배율을 따른다
+          style={{ bottom: pose === "sleep" ? 72 * scale : `calc(100% + 10px)` }}
         >
           <button
             type="button"
@@ -298,7 +313,8 @@ export default function JaeriAssistant({
           role="menu"
           aria-label="재리와 놀기"
           onPointerDown={(e) => e.stopPropagation()}
-          className={`hm-sheet-enter hm-retro-bubble absolute -left-4 flex flex-col gap-1 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
+          className="hm-sheet-enter hm-retro-bubble absolute -left-4 flex flex-col gap-1"
+          style={{ bottom: pose === "sleep" ? 72 * scale : "calc(100% + 10px)" }}
         >
           {(Object.keys(TREATS) as Treat[]).map((k) => (
             <button key={k} type="button" role="menuitem" onClick={() => give(k)} className="hm-retro-btn justify-start whitespace-nowrap">
@@ -320,7 +336,8 @@ export default function JaeriAssistant({
         <p
           key={nudge}
           role="status"
-          className={`hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute ${SLEEP_BUBBLE_BOTTOM} -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
+          style={{ bottom: 72 * scale }}
         >
           로그인이 필요하다냥
         </p>
@@ -347,6 +364,7 @@ export default function JaeriAssistant({
         aria-label={alert ? "상담 답이 왔어요. 상담 열기" : pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
         className="group absolute bottom-0 right-0 block select-none"
+        style={{ zoom: scale }} // 그림·알림 표시를 함께 키우고 줄인다(말풍선 글자 크기는 그대로)
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img

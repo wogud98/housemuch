@@ -119,3 +119,13 @@ export function useChatActivity(): typeof state {
     () => SERVER_STATE,
   );
 }
+
+
+/**
+ * 창 크기에 따른 재리 크기 배율(사용자 요청 2026-11-26). 1440×900 창이 1배.
+ * 가로·세로 중 더 좁은 쪽 기준으로, 작은 창에서도 알아볼 수 있게 0.85배, 큰 모니터에서도 지도를 가리지 않게 1.35배까지만.
+ */
+export function jaeriScale(width: number, height: number): number {
+  const k = Math.min(width / 1440, height / 900);
+  return Math.round(Math.min(1.35, Math.max(0.85, k)) * 100) / 100;
+}
