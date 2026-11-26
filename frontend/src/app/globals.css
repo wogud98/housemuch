@@ -928,6 +928,22 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 @keyframes hm-mark-press {
   50% { transform: scale(0.82); }
 }
+/* 누른 뒤 커서는 사라지고(아래 조각들로 바뀜), 조각들이 위로 흩어지며 사라진다 */
+.hm-mark-cursor-gone {
+  animation: hm-mark-cursor-out 0.01s 0.62s both;
+}
+@keyframes hm-mark-cursor-out {
+  to { opacity: 0; }
+}
+.hm-mark-bit {
+  opacity: 0;
+  animation: hm-mark-bit 0.9s var(--hm-ease-out) both;
+  animation-delay: calc(0.6s + var(--d, 0s));
+}
+@keyframes hm-mark-bit {
+  0% { opacity: 1; transform: translate(0, 0); }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)); }
+}
 .hm-mark-ripple {
   transform-box: fill-box;
   transform-origin: center;
@@ -941,7 +957,7 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 .hm-mark-line,
 .hm-mark-glow {
   stroke-dasharray: 100;
-  transition: stroke-dashoffset 0.45s var(--hm-ease-out);
+  transition: stroke-dashoffset 0.12s linear; /* 진행률이 0.1초마다 조금씩 바뀌므로 그 사이만 잇는다 */
 }
 .hm-mark-frost {
   transition: opacity 0.3s var(--hm-ease-out);
@@ -949,8 +965,13 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 @media (prefers-reduced-motion: reduce) {
   .hm-loader-mark,
   .hm-mark-cursor-press,
-  .hm-mark-ripple {
+  .hm-mark-ripple,
+  .hm-mark-bit {
     animation: none;
+  }
+  .hm-mark-cursor-gone {
+    animation: none;
+    opacity: 0;
   }
   .hm-mark-line,
   .hm-mark-glow,

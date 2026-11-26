@@ -71,8 +71,8 @@ export default function PixelMapMark({ className = "", progress = 100 }: { class
       <path className="hm-mark-line" d={SELECTED} pathLength={100} fill="none" stroke="#0a84ff" strokeWidth={0.32} strokeLinejoin="round" style={{ strokeDashoffset: 100 - progress }} />
       {/* 누른 자리의 물결 */}
       <circle className="hm-mark-ripple" cx={10.5} cy={7} r={1.6} fill="none" stroke="#f2f2f4" strokeWidth={0.18} />
-      {/* 사이트 커서: 끝이 (10.5, 7)에 닿는다. 32단위 커서 그림을 0.11배 */}
-      <g>
+      {/* 사이트 커서: 끝이 (10.5, 7)에 닿는다. 32단위 커서 그림을 0.11배. 누른 뒤 픽셀 조각으로 흩어진다 */}
+      <g className="hm-mark-cursor-gone">
         <g transform="translate(10.5 7) scale(0.11) translate(-5 -3.2)">
           <g className="hm-mark-cursor-press">
             <path d="M5 3.2 L5 23.6 L10.3 19.2 L13.8 27.2 L17.6 25.5 L14.2 17.8 L21 17.8 Z" transform="translate(2 2.4)" fill="#2c2c2e" />
@@ -81,6 +81,33 @@ export default function PixelMapMark({ className = "", progress = 100 }: { class
           </g>
         </g>
       </g>
+      {BITS.map((b, i) => (
+        <rect
+          key={i}
+          className="hm-mark-bit"
+          x={b.x}
+          y={b.y}
+          width={0.42}
+          height={0.42}
+          fill={b.c}
+          shapeRendering="crispEdges"
+          style={{ "--x": `${b.dx}px`, "--y": `${b.dy}px`, "--d": `${b.d}s` } as React.CSSProperties}
+        />
+      ))}
     </svg>
   );
 }
+
+// 커서가 흩어질 픽셀 조각: 커서 모양 안의 자리(커서 끝 10.5,7 기준)에서 위로 흩어진다. 위치·방향은 고정값(매번 같은 모습)
+const BITS = [
+  [10.6, 7.3, -0.6, -3.6, 0.0, "#c2ff2e"],
+  [10.6, 7.9, 0.4, -4.4, 0.04, "#8fd400"],
+  [10.6, 8.5, -1.0, -3.0, 0.08, "#c2ff2e"],
+  [11.0, 8.0, 0.9, -3.8, 0.02, "#e3ff7a"],
+  [11.0, 8.6, 1.4, -2.8, 0.1, "#c2ff2e"],
+  [11.4, 8.4, 0.2, -4.8, 0.06, "#121214"],
+  [11.4, 9.0, 1.8, -3.4, 0.12, "#8fd400"],
+  [10.6, 9.1, -1.4, -4.0, 0.14, "#121214"],
+  [11.8, 8.8, 2.2, -4.2, 0.05, "#c2ff2e"],
+  [11.0, 9.3, 0.6, -5.0, 0.16, "#e3ff7a"],
+].map(([x, y, dx, dy, d, c]) => ({ x: x as number, y: y as number, dx: dx as number, dy: dy as number, d: d as number, c: c as string }));

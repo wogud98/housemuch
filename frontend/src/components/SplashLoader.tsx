@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 
 import PixelMapMark from "@/components/PixelMapMark";
+import { nextProgress } from "@/lib/loadProgress";
 import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
 
 export type LoadStage = "map" | "data" | "draw" | "done";
 
-const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number }> = {
-  map: { text: "지도를 준비하는 중", progress: 22 },
-  data: { text: "실거래가를 불러오는 중", progress: 58 },
-  draw: { text: "지역 경계를 그리는 중", progress: 86 },
+const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number; creep: number }> = {
+  map: { text: "지도를 준비하는 중", progress: 22, creep: 52 },
+  data: { text: "실거래가를 불러오는 중", progress: 58, creep: 82 },
+  draw: { text: "지역 경계를 그리는 중", progress: 86, creep: 97 },
 };
 const MIN_SHOW_MS = 600; // 너무 빨리 끝나도 깜빡이지 않게
 const FADE_MS = 600;
@@ -47,8 +48,18 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
     };
   }, [stage]);
 
+  const s = stage === "done" ? { text: "거의 다 됐어요", progress: 100, creep: 100 } : STAGE[stage];
+  // 보이는 진행률: 단계 사이에도 멈추지 않고 부드럽게 차오른다(lib/loadProgress)
+  const [shown, setShown] = useState(0);
+  const target = useRef(s);
+  useEffect(() => {
+    target.current = s;
+  });
+  useEffect(() => {
+    const t = window.setInterval(() => setShown((v) => nextProgress(v, target.current)), 100);
+    return () => window.clearInterval(t);
+  }, []);
   if (gone) return null;
-  const s = stage === "done" ? { text: "거의 다 됐어요", progress: 100 } : STAGE[stage];
   if (compact)
     return (
       <p role="status" className={`hm-loader-mini hm-glass ${leaving ? "hm-loader-mini-done" : ""}`}>
@@ -87,7 +98,7 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
       <div className="relative flex flex-col items-center gap-5 p-6">
         {/* 마크: 픽셀 지도에서 커서가 지역을 누르고, 파란 테두리가 로딩 진행률만큼 차오른다(진행 막대 대신, 2026-11-26) */}
         <div className="hm-loader-mark">
-          <PixelMapMark className="h-auto w-full overflow-visible" progress={s.progress} />
+          <PixelMapMark className="h-auto w-full overflow-visible" progress={shown} />
         </div>
 
         {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
