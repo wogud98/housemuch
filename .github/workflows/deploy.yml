@@ -77,14 +77,6 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: upload frontend
-        run: |
-          # 해시가 붙은 파일은 1년, 나머지(html 등)는 매번 확인. 지도 타일(tiles/)은 따로 올리므로 지우지 않는다
-          aws s3 sync frontend/out "s3://${{ vars.WEB_BUCKET }}" --delete --exclude "tiles/*" \
-            --exclude "_next/static/*" --cache-control "no-cache"
-          aws s3 sync frontend/out/_next/static "s3://${{ vars.WEB_BUCKET }}/_next/static" \
-            --cache-control "public, max-age=31536000, immutable"
-
       # ── 서버: 비밀값(SSM) → .env, compose 파일 올리기, 마이그레이션, 재시작 ──
       - name: server env
         run: |
@@ -126,6 +118,17 @@ jobs:
             && docker compose -f docker-compose.prod.yml run --rm api alembic upgrade head \
             && docker compose -f docker-compose.prod.yml up -d --remove-orphans \
             && docker image prune -f && docker logout ghcr.io'
+
+      # 화면은 서버를 바꾼 뒤에 올린다(2026-11-26): 서버 변경은 더하기만 하므로 예전 화면도 새 서버와 동작하지만,
+      # 반대로 새 화면이 먼저 올라가면 예전 서버가 모르는 값(예: 새 시설 종류)을 보내 요청이 통째로 거절된다.
+      # 서버 재시작이 실패하면 화면도 올리지 않아 둘이 어긋나지 않는다
+      - name: upload frontend
+        run: |
+          # 해시가 붙은 파일은 1년, 나머지(html 등)는 매번 확인. 지도 타일(tiles/)은 따로 올리므로 지우지 않는다
+          aws s3 sync frontend/out "s3://${{ vars.WEB_BUCKET }}" --delete --exclude "tiles/*" \
+            --exclude "_next/static/*" --cache-control "no-cache"
+          aws s3 sync frontend/out/_next/static "s3://${{ vars.WEB_BUCKET }}/_next/static" \
+            --cache-control "public, max-age=31536000, immutable"
 
       - name: invalidate cache
         run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths "/*" > /dev/null
