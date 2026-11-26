@@ -392,19 +392,63 @@ export async function fetchMe(init?: RequestInit): Promise<Me> {
   return (await res.json()) as Me;
 }
 
-async function authPost(path: string, method: "POST" | "DELETE", body?: unknown): Promise<void> {
+/** 로그인 쿠키를 싣는 요청(공통). 바꾸는 요청(POST·DELETE)에는 CSRF 헤더를. 실패하면 서버가 준 안내(detail)를 담은 ApiError */
+async function memberRequest(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<Response> {
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     method,
     credentials: "include",
-    headers: { ...CSRF_HEADERS, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: {
+      ...(method === "GET" ? {} : CSRF_HEADERS),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new ApiError(res.status, `요청을 처리하지 못했습니다 (HTTP ${res.status})`);
+  if (!res.ok) {
+    let detail = `요청을 처리하지 못했습니다 (HTTP ${res.status})`;
+    try {
+      const b = (await res.json()) as { detail?: unknown };
+      if (typeof b.detail === "string") detail = b.detail;
+    } catch {
+      // 본문이 JSON이 아니면 기본 문구
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res;
+}
+
+async function authPost(path: string, method: "POST" | "DELETE", body?: unknown): Promise<void> {
+  await memberRequest(path, method, body);
 }
 
 export const postConsent = () => authPost("/auth/consent", "POST", { age14: true, agree_policy: true });
 export const logout = () => authPost("/auth/logout", "POST");
 export const deleteAccount = () => authPost("/auth/account", "DELETE");
+
+/** 즐겨찾기(사용자 결정 2026-11-26): 단지 또는 지역. 로그인·첫 동의를 마친 사용자만 */
+export type FavoriteTarget = { complex_id: number } | { region_code: string };
+export interface FavoriteItem {
+  id: number;
+  complex_id: number | null;
+  region_code: string | null;
+  name: string;
+  place: string; // 단지: 소속 지역 전체 이름, 지역: 자기 전체 이름
+  housing_type: HousingType | null;
+  level: RegionLevel | null;
+  last_deal_date: string | null; // 단지만: 가장 최근 거래(취소 제외)
+  last_price_krw: number | null;
+  created_at: string;
+}
+export interface FavoritesResponse {
+  items: FavoriteItem[];
+  limit: number;
+}
+
+export const fetchFavorites = async (): Promise<FavoritesResponse> =>
+  (await (await memberRequest("/me/favorites", "GET")).json()) as FavoritesResponse;
+export const addFavorite = async (target: FavoriteTarget): Promise<FavoritesResponse> =>
+  (await (await memberRequest("/me/favorites", "POST", target)).json()) as FavoritesResponse;
+export const removeFavorite = async (id: number): Promise<FavoritesResponse> =>
+  (await (await memberRequest(`/me/favorites/${id}`, "DELETE")).json()) as FavoritesResponse;
 
 /** 상담 진행 단계(서버가 각 단계를 시작할 때 보낸다). */
 export type ChatStage = "classify" | "calc" | "retrieve" | "write";

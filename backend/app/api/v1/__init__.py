@@ -2,7 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, chat, complexes, facilities, health, loan, regions, search, stats
+from app.api.v1 import (
+    auth,
+    chat,
+    complexes,
+    facilities,
+    favorites,
+    health,
+    loan,
+    regions,
+    search,
+    stats,
+)
 
 router = APIRouter()
 router.include_router(health.router)
@@ -14,3 +25,4 @@ router.include_router(facilities.router)
 router.include_router(loan.router)
 router.include_router(chat.router)
 router.include_router(auth.router)
+router.include_router(favorites.router)

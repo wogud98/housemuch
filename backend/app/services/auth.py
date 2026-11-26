@@ -35,7 +35,7 @@ SESSION_COOKIE = "hm_session"
 LOGIN_COOKIE = "hm_login"  # 로그인을 시작한 브라우저 표시(state 값, 10분)
 SESSION_DAYS = 30
 STATE_TTL_S = 10 * 60
-POLICY_VERSION = "2026-11-24"  # docs/privacy-policy.md 버전
+POLICY_VERSION = "2026-11-26"  # docs/privacy-policy.md 버전(2026-11-26: 즐겨찾기 항목 추가 → 다음 로그인 때 다시 동의)
 
 
 class AuthError(Exception):

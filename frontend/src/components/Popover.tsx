@@ -22,7 +22,8 @@ export default function Popover({
 }: {
   trigger: ReactNode;
   label: string;
-  children: ReactNode;
+  // 내용. 안에서 상자를 닫아야 하면(예: 메뉴 항목을 누르면 닫힘) 닫기 함수를 받는 함수로 준다
+  children: ReactNode | ((close: () => void) => ReactNode);
   triggerClassName?: string;
   boxClassName?: string; // 상자 바탕(기본 흰색). 흰 패널 위에서 구분되게 바꿀 때
 }) {
@@ -105,7 +106,7 @@ export default function Popover({
             style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: WIDTH }}
             className={`${cls} ${boxClassName} fixed z-50 block rounded-xl p-3 text-left text-[13px] font-normal leading-relaxed text-[#1d1d1f] shadow-[0_0_0_0.5px_rgba(0,0,0,0.1),0_12px_32px_rgba(0,0,0,0.18)]`}
           >
-            {children}
+            {typeof children === "function" ? children(() => setOpen(false)) : children}
           </span>,
           document.body,
         )

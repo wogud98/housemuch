@@ -26,6 +26,7 @@ export interface SelectionState {
   code: string | null;
   complexId: number | null;
   scroll?: number; // 그때 지역 패널 본문의 스크롤 위치
+  myPage?: boolean; // 마이페이지가 열려 있었나(즐겨찾기에서 이동한 뒤 "‹ 이전"으로 돌아오게)
 }
 
 /**
