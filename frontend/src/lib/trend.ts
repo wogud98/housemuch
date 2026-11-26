@@ -13,6 +13,24 @@ export function labelEvery(n: number, maxLabels = 7): number {
   return Math.max(1, Math.ceil(n / maxLabels));
 }
 
+/**
+ * 월 이름을 찍을 칸(순번 집합). 마지막 달에서 거꾸로 같은 간격으로 고른다:
+ * 예전엔 "앞에서 N칸마다 + 마지막 달"이라 마지막 바로 앞 칸과 글자가 붙었다(9월·10월 겹침, 2026-11-26)
+ */
+export function labelIndices(n: number, maxLabels = 7): Set<number> {
+  const every = labelEvery(n, maxLabels);
+  const out = new Set<number>();
+  for (let i = n - 1; i >= 0; i -= every) out.add(i);
+  return out;
+}
+
+/** 첫 값 대비 마지막 값 변화율(%, 소수 한 자리). 값이 둘 미만이면 null */
+export function periodChange(values: readonly (number | null)[]): number | null {
+  const v = values.filter((x): x is number => x !== null);
+  if (v.length < 2 || v[0] === 0) return null;
+  return Math.round(((v[v.length - 1] - v[0]) / v[0]) * 1000) / 10;
+}
+
 /** "202509" → "2025년 9월" */
 export function fullMonth(ym: string): string {
   return `${ym.slice(0, 4)}년 ${Number(ym.slice(4))}월`;

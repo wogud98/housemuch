@@ -126,7 +126,8 @@ export default function ComplexPanel({
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
                   {sortTrades(filterTrades(detail.trades, { area: areaFilter, floor: floorFilter }), sortKey, sortDir).map((t, i) => (
                     <li key={`${t.deal_date}-${t.price_krw}-${t.area_m2}-${t.floor}-${t.complex_name ?? ""}-${i}`} className="flex items-center justify-between gap-3 px-4 py-2.5 tabular-nums transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)]">
-                      <span className="text-[#3a3a3c]">
+                      {/* 날짜·면적·층은 한 줄(넘치면 말줄임), 2026-11-26 */}
+                      <span className="min-w-0 truncate whitespace-nowrap text-[13px] text-[#3a3a3c]">
                         {t.deal_date.replaceAll("-", ".")}
                         {t.area_m2 != null && (
                             <>

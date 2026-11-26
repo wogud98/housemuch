@@ -225,7 +225,7 @@ export default function RegionPanel({
                     >
                       <span className="min-w-0">
                         <span className="block truncate">{t.complex_name ?? t.dong_name}</span>
-                        <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                        <span className="block truncate whitespace-nowrap text-[12px] text-[#6e6e73] tabular-nums">
                           {t.deal_date.slice(5).replace("-", ".")}
                           {t.area_m2 != null && (
                             <>
