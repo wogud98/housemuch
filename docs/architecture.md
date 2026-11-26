@@ -57,7 +57,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
-| `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·유치원·병원·마트) 마커. kinds는 여러 번(school·kindergarten·hospital·store) — 구현됨 | 불필요 |
+| `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·유치원·병원·약국·마트·공원) 마커. kinds는 여러 번(school·kindergarten·hospital·pharmacy·store·park) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
 | `GET /auth/{provider}/login`, `/callback`, `POST /auth/logout` | 소셜 로그인 | — |
 | `GET /me`, `DELETE /me` | 내 정보, 회원 탈퇴(즉시 파기) | 필요 |

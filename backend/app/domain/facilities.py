@@ -1,4 +1,4 @@
-"""생활 시설(학교·유치원·병원·마트) 분류 규칙 (T-010, 유치원 2026-11-26).
+"""생활 시설(학교·유치원·병원·약국·마트·공원) 분류 규칙 (T-010, 유치원·약국·공원 2026-11-26).
 
 지도 칩 3개(학교·병원·마트)가 그대로 kind가 된다. category는 칩 안의 세부 종류다.
 범위(2026-11-19 사용자 결정): 초·중·고 학교, 병원급 이상 병원, 대형마트·백화점·전통시장.
@@ -16,6 +16,8 @@ class FacilityKind(StrEnum):
     HOSPITAL = "hospital"  # 병원
     STORE = "store"  # 마트(대형마트·백화점·쇼핑몰·전통시장)
     KINDERGARTEN = "kindergarten"  # 유치원(국공립·사립)
+    PHARMACY = "pharmacy"  # 약국
+    PARK = "park"  # 공원(근린·역사·문화·수변·체육 등, 어린이공원·소공원 제외)
 
 
 class FacilitySource(StrEnum):
@@ -26,6 +28,8 @@ class FacilitySource(StrEnum):
     LARGE_STORE = "large_store"  # 행정안전부 생활_대규모점포 조회서비스
     MARKET_STD = "market_std"  # 전국전통시장표준데이터(소상공인시장진흥공단)
     KINDERGARTEN = "kindergarten"  # 유치원알리미 기본현황(교육부)
+    HIRA_PHARMACY = "hira_pharmacy"  # 건강보험심사평가원 약국정보서비스
+    PARK_STD = "park_std"  # 전국도시공원정보표준데이터
 
 
 # 대한민국 범위(대략). 이 밖의 좌표는 잘못된 값으로 보고 버린다(0,0 같은 빈 값 포함).
@@ -210,4 +214,68 @@ def parse_kindergarten(item: dict[str, Any]) -> FacilityRecord | None:
         source=FacilitySource.KINDERGARTEN,
         source_id=source_id,
         source_date=None,
+    )
+
+
+def parse_pharmacy(item: dict[str, Any]) -> FacilityRecord | None:
+    """약국정보서비스 getParmacyBasisList 한 건 → FacilityRecord.
+
+    실제 응답(2026-11-26, 전국 25,848곳): ykiho(고유 ID), yadmNm, clCd 81(약국), addr, XPos·YPos(WGS84 문자열), estbDd.
+    병원정보와 같은 형식이고 폐업 약국은 목록에 없다.
+    """
+    source_id, name = _text(item, "ykiho"), _text(item, "yadmNm")
+    if not source_id or not name:
+        return None
+    point = parse_point(item.get("XPos"), item.get("YPos"))
+    return FacilityRecord(
+        kind=FacilityKind.PHARMACY,
+        category="약국",
+        name=name,
+        address=_text(item, "addr") or None,
+        lng=point[0] if point else None,
+        lat=point[1] if point else None,
+        source=FacilitySource.HIRA_PHARMACY,
+        source_id=source_id,
+        source_date=None,
+    )
+
+
+# 공원: 도시공원법의 공원 구분 중 동네 생활 시설로 볼 만한 것(사용자 요청 2026-11-26, 범위는 이 목록).
+# 어린이공원·소공원은 전체의 절반이 넘고 아주 작아 지도 아이콘이 넘쳐서 뺀다. 묘지공원·기타도 뺀다.
+PARK_CATEGORIES = (
+    "근린공원",
+    "역사공원",
+    "문화공원",
+    "수변공원",
+    "체육공원",
+    "생태공원",
+    "도시자연공원",
+    "도시농업공원",
+    "방재공원",
+)
+
+
+def parse_park(item: dict[str, Any]) -> FacilityRecord | None:
+    """전국도시공원정보표준데이터 한 건 → FacilityRecord. 범위 밖 공원은 None.
+
+    실제 응답(2026-11-26, 전국 18,376곳): manageNo(관리번호), parkNm, parkSe(근린공원 등), rdnmadr·lnmadr,
+    latitude·longitude(WGS84 문자열), parkAr(면적 ㎡), referenceDate.
+    """
+    category = _text(item, "parkSe")
+    if category not in PARK_CATEGORIES:
+        return None
+    source_id, name = _text(item, "manageNo"), _text(item, "parkNm")
+    if not source_id or not name:
+        return None
+    point = parse_point(item.get("longitude"), item.get("latitude"))
+    return FacilityRecord(
+        kind=FacilityKind.PARK,
+        category=category,
+        name=name,
+        address=_text(item, "rdnmadr") or _text(item, "lnmadr") or None,
+        lng=point[0] if point else None,
+        lat=point[1] if point else None,
+        source=FacilitySource.PARK_STD,
+        source_id=source_id,
+        source_date=parse_date(_text(item, "referenceDate")),
     )

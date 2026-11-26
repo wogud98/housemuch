@@ -21,7 +21,8 @@ export interface MapView {
 
 /**
  * 지도 설정 단추 두 개(사용자 결정 2026-11-26: 표기 켜고 끄기와 테마를 나눔). 여닫기 동작은 DockPanel 공통 부품.
- * - 지도 표시: 생활 시설, 지하철 노선, 재개발·재건축 구역, 대출 규제지역(켜고 끄기). 접힌 단추에 켠 시설을 작게
+ * - 지도 표시: 생활 시설, 지하철 노선, 재개발·재건축 구역, 대출 규제지역(켜고 끄기).
+ *   접힌 단추에는 켠 시설을 보이지 않는다(시설이 많아져 단추가 길어짐, 사용자 결정 2026-11-26)
  * - 테마: 지도 색, 지역 색 진하기, 커서 크기. 접힌 단추에 지금 지도 색 막대를 작게
  * 3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). 지하철 노선은 켜고 끌 수 있다(처음엔 켜짐, 2026-11-23).
  * 펼친 채로 지도를 누르거나 끌거나 휠로 확대·축소하면, 또는 Esc를 누르면 저절로 접힌다(사용자 요청 2026-11-23).
@@ -56,16 +57,6 @@ export default function MapControls({
             <path d="M3 17l9 5 9-5" />
           </svg>
         }
-        summary={activeKinds.map((k) => (
-          <span
-            key={k}
-            aria-hidden="true"
-            className="-ml-1 grid size-5 place-items-center rounded-full ring-2 ring-white"
-            style={{ backgroundColor: FACILITY_STYLE[k].color }}
-          >
-            <FacilityIcon kind={k} size={11} color="#ffffff" />
-          </span>
-        ))}
       >
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold">생활 시설</span>

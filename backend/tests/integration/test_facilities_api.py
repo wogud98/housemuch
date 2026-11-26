@@ -91,8 +91,8 @@ async def test_bad_requests(client: AsyncClient) -> None:
         await client.get("/facilities", params={"bbox": "126,36,128,38", "kinds": "school"})
     ).status_code == 422  # 너무 넓음
     assert (
-        await client.get("/facilities", params={"bbox": BBOX, "kinds": "pharmacy"})
-    ).status_code == 422  # 없는 종류
+        await client.get("/facilities", params={"bbox": BBOX, "kinds": "cafe"})
+    ).status_code == 422  # 없는 종류(약국은 2026-11-26부터 있는 종류라 예시를 바꿈)
 
 
 async def test_upsert_updates_and_delete_missing(session: AsyncSession) -> None:

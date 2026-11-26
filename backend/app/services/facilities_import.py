@@ -19,6 +19,8 @@ from app.domain.facilities import (
     FacilitySource,
     parse_hospital,
     parse_kindergarten,
+    parse_park,
+    parse_pharmacy,
     parse_school,
     parse_store,
 )
@@ -49,6 +51,17 @@ SOURCES: dict[FacilitySource, SourceSpec] = {
         param_sets=tuple({"_type": "json", "clCd": code} for code in HOSPITAL_CATEGORIES),
         parse=parse_hospital,
         timeout=150,  # 100건에 최대 약 50초
+    ),
+    FacilitySource.HIRA_PHARMACY: SourceSpec(
+        url="https://apis.data.go.kr/B551182/pharmacyInfoService/getParmacyBasisList",
+        param_sets=({"_type": "json"},),
+        parse=parse_pharmacy,
+        timeout=150,  # 병원정보서비스와 같은 서버라 느릴 때가 있다
+    ),
+    FacilitySource.PARK_STD: SourceSpec(
+        url="https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api",
+        param_sets=({"type": "json"},),
+        parse=parse_park,
     ),
     FacilitySource.LARGE_STORE: SourceSpec(
         url="https://apis.data.go.kr/1741000/large_scale_retail_stores/info",

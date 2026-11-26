@@ -215,7 +215,7 @@ def main() -> None:
     )
     bo.add_argument("--missing-only", action="store_true", help="아직 계산 안 된 지역만")
     fi = sub.add_parser(
-        "import-facilities", help="생활 시설(학교·병원·마트·유치원) 수집 → facilities"
+        "import-facilities", help="생활 시설(학교·병원·약국·마트·공원·유치원) 수집 → facilities"
     )
     fi.add_argument(
         "--source",

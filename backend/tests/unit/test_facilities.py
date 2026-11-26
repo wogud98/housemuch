@@ -8,6 +8,8 @@ from app.domain.facilities import (
     parse_date,
     parse_hospital,
     parse_kindergarten,
+    parse_park,
+    parse_pharmacy,
     parse_point,
     parse_school,
     parse_store,
@@ -147,3 +149,51 @@ def test_kindergarten_without_id_or_coordinates() -> None:
     assert parse_kindergarten({**KINDERGARTEN, "kindercode": ""}) is None
     r = parse_kindergarten({**KINDERGARTEN, "lttdcdnt": "", "lngtcdnt": ""})
     assert r is not None and r.lng is None  # 좌표가 없으면 주소로 좌표 찾기 대상
+
+
+# 약국정보서비스 실제 응답(2026-11-26) 한 건에서 필요한 필드만 옮김
+PHARMACY = {
+    "ykiho": "JDU4MTI3MSM2MSMkMSMkMiMkMDMkMzgxMzUxIzEx",
+    "yadmNm": "생명샘약국",
+    "clCd": "81",
+    "addr": "인천광역시 미추홀구 염전로168번길 15, 106호 (도화동)",
+    "XPos": "126.6608656",
+    "YPos": "37.4769708",
+}
+
+
+def test_pharmacy_is_parsed() -> None:
+    r = parse_pharmacy(PHARMACY)
+    assert r is not None
+    assert (r.kind, r.source, r.category) == (
+        FacilityKind.PHARMACY,
+        FacilitySource.HIRA_PHARMACY,
+        "약국",
+    )
+    assert r.lng is not None and abs(r.lng - 126.66087) < 1e-4
+
+
+# 전국도시공원정보표준데이터 실제 응답(2026-11-26) 한 건
+PARK = {
+    "manageNo": "41287-00055",
+    "parkNm": "국제전시2단계(제1호문화공원)",
+    "parkSe": "문화공원",
+    "rdnmadr": "",
+    "lnmadr": "경기도 고양시 일산서구 대화동 2718",
+    "latitude": "37.66684436",
+    "longitude": "126.7432461",
+    "referenceDate": "2025-12-15",
+}
+
+
+def test_park_is_parsed_with_lot_address_fallback() -> None:
+    r = parse_park(PARK)
+    assert r is not None
+    assert (r.kind, r.category) == (FacilityKind.PARK, "문화공원")
+    assert r.address == "경기도 고양시 일산서구 대화동 2718"  # 도로명이 비면 지번
+    assert r.source_date == date(2025, 12, 15)
+
+
+def test_small_parks_are_out_of_scope() -> None:
+    for kind in ("어린이공원", "소공원", "묘지공원", "기타"):
+        assert parse_park({**PARK, "parkSe": kind}) is None
