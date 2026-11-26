@@ -4,9 +4,9 @@ import { useState } from "react";
 
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
-import type { FavoriteItem, Me } from "@/lib/api";
+import type { FavoriteItem, HousingType, Me } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
-import { deleteFavorite, useFavorites } from "@/lib/favorites";
+import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
 /**
@@ -22,8 +22,8 @@ export default function MyPagePanel({
 }: {
   me: Me;
   onClose: () => void;
-  onOpenComplex: (complexId: number) => void;
-  onOpenRegion: (code: string) => void;
+  onOpenComplex: (complexId: number, housingType: HousingType | null) => void;
+  onOpenRegion: (code: string, name: string) => void;
 }) {
   const favorites = useFavorites();
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export default function MyPagePanel({
   const regions = favorites?.items.filter((f) => f.region_code != null) ?? [];
 
   const open = (f: FavoriteItem) =>
-    f.complex_id != null ? onOpenComplex(f.complex_id) : f.region_code && onOpenRegion(f.region_code);
+    f.complex_id != null ? onOpenComplex(f.complex_id, f.housing_type) : f.region_code && onOpenRegion(f.region_code, f.name);
   const remove = async (f: FavoriteItem) => setError(await deleteFavorite(f.id));
 
   const section = (title: string, items: FavoriteItem[]) =>
@@ -107,7 +107,14 @@ export default function MyPagePanel({
         </div>
         <Presence value={error} render={(msg, cls) => <p role="alert" className={`${cls} px-1 text-[13px] text-[#c4251b]`}>{msg}</p>} />
         {favorites === undefined && <p className="px-1 text-sm text-[#6e6e73]">불러오는 중입니다…</p>}
-        {favorites === null && <p className="px-1 text-sm text-[#c4251b]">즐겨찾기를 불러오지 못했습니다.</p>}
+        {favorites === null && (
+          <p className="flex items-center gap-2 px-1 text-sm text-[#c4251b]">
+            즐겨찾기를 불러오지 못했습니다.
+            <button type="button" onClick={reloadFavorites} className="font-semibold text-[#0066cc] hover:underline">
+              다시 시도
+            </button>
+          </p>
+        )}
         {favorites && favorites.items.length === 0 && (
           <p className="rounded-[14px] bg-white px-4 py-5 text-center text-[14px] leading-relaxed text-[#6e6e73] shadow-[0_0_0_0.5px_rgba(0,0,0,0.06)]">
             아직 즐겨찾기가 없어요.

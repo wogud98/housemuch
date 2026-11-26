@@ -102,7 +102,8 @@ class WorkerSettings:
         # 매일 새벽 4시(KST). 약 3,100회 호출이라 기본 제한 시간(5분)으로는 부족해 1시간을 준다.
         # unique=True: 이전 실행이 아직 돌고 있으면 겹쳐서 시작하지 않는다.
         cron(daily_refresh, hour=4, minute=0, timeout=3600, unique=True, max_tries=1),
-        cron(
-            purge_feedback, hour=3, minute=30, unique=True
-        ),  # 매일 새벽 3시 반: 오래된 의견 지우기
+        # 매일 새벽 3시 반: 보관 기간(1년)이 지난 의견 지우기
+        cron(purge_feedback, hour=3, minute=30, unique=True, max_tries=1),
+        # 매일 아침 7시: 쌓인 의견을 원문 그대로 메일 한 통으로(사용자 결정 2026-11-26)
+        cron(feedback_digest, hour=7, minute=0, unique=True, max_tries=1),
     ]

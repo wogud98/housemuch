@@ -39,7 +39,7 @@ export default function FavoriteButton({ target, onLocked }: { target: FavoriteT
           setError(await toggleFavorite(target));
           setBusy(false);
         }}
-        aria-label={on ? "즐겨찾기에서 빼기" : "즐겨찾기에 넣기"}
+        aria-label="즐겨찾기" // 켜짐 여부는 aria-pressed가 알린다(이름까지 바꾸면 화면 낭독기에서 뒤집혀 들림)
         title={on ? "즐겨찾기에서 빼기 · 마이페이지에서 모아 보기" : "즐겨찾기에 넣기 · 마이페이지에서 모아 보기"}
         className={`grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] transition-colors disabled:opacity-60 ${
           on ? "text-[#ff9f0a]" : "text-[#6e6e73] hover:text-[#1d1d1f]"

@@ -24,6 +24,7 @@ export interface CameraState {
 /** 되돌아갈 때 함께 되살릴 선택(지역·단지). 없으면 카메라만 되돌린다 */
 export interface SelectionState {
   code: string | null;
+  name?: string | null; // 그 지역 이름(되돌아갈 때 이름도 함께 되살림)
   complexId: number | null;
   scroll?: number; // 그때 지역 패널 본문의 스크롤 위치
   myPage?: boolean; // 마이페이지가 열려 있었나(즐겨찾기에서 이동한 뒤 "‹ 이전"으로 돌아오게)

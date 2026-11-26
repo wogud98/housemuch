@@ -63,9 +63,11 @@ export function findFavorite(items: readonly FavoriteItem[], target: FavoriteTar
 
 /** 넣기·빼기. 실패하면 서버 안내 문구(예: 100개 한도)를 돌려준다, 성공하면 null */
 export async function toggleFavorite(target: FavoriteTarget): Promise<string | null> {
+  const gen = generation; // 도중에 계정이 바뀌면 응답(앞 계정 목록)을 버린다
   try {
     const found = current ? findFavorite(current.items, target) : undefined;
-    set(found ? await removeFavorite(found.id) : await addFavorite(target));
+    const next = found ? await removeFavorite(found.id) : await addFavorite(target);
+    if (gen === generation) set(next);
     return null;
   } catch (e) {
     return e instanceof ApiError ? e.message : "즐겨찾기를 바꾸지 못했습니다";
@@ -73,12 +75,19 @@ export async function toggleFavorite(target: FavoriteTarget): Promise<string | n
 }
 
 export async function deleteFavorite(id: number): Promise<string | null> {
+  const gen = generation;
   try {
-    set(await removeFavorite(id));
+    const next = await removeFavorite(id);
+    if (gen === generation) set(next);
     return null;
   } catch (e) {
     return e instanceof ApiError ? e.message : "즐겨찾기를 지우지 못했습니다";
   }
+}
+
+/** 받기에 실패했을 때(null) 다시 받기(마이페이지 "다시 시도") */
+export function reloadFavorites(): void {
+  set(undefined); // 비우면 useFavorites가 다시 받는다
 }
 
 function subscribe(l: () => void): () => void {

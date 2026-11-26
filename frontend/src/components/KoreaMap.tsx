@@ -229,6 +229,12 @@ export default function KoreaMap() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   // 고른 지역 이름(대출 계산 패널에 "OO 기준"으로 보여 줌). 이름을 모르는 경로로 고르면 null
   const [selectedName, setSelectedName] = useState<string | null>(null);
+  // 지역 선택은 코드와 이름을 늘 함께 바꾼다(2026-11-26 검토: 즐겨찾기·되돌아가기에서 코드만 바뀌어 예산 패널·의견에
+  // 앞 지역 이름이 남았다). 이름을 모르면 null("선택한 지역"). 상태 setter만 쓰므로 지도 이벤트 안에서 불러도 안전
+  const selectRegion = (code: string | null, name: string | null = null) => {
+    setSelectedCode(code);
+    setSelectedName(code ? name : null);
+  };
   // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
   const [mode, setMode] = useState<"price" | "budget">("price");
   // 대출 규제지역(규칙 파일 기준). 지도 테두리·범례·상세 패널 배지에 쓴다
@@ -465,8 +471,7 @@ export default function KoreaMap() {
         // 이미 로그아웃으로 확인됐으면 살 수 있는 곳은 복원하지 않는다(로그인 확인과의 순서 경합 방지)
         setMode(saved.mode === "budget" && loggedOutRef.current ? "price" : saved.mode);
         if (saved.code) {
-          setSelectedCode(saved.code);
-          setSelectedName(saved.name);
+          selectRegion(saved.code, saved.name);
         }
       }, 0);
     }
@@ -602,8 +607,7 @@ export default function KoreaMap() {
           const f = e.features?.[0];
           if (f) {
             setSelectedComplexId(null);
-            setSelectedCode(String(f.properties.code));
-            setSelectedName(f.properties.name ? String(f.properties.name) : null);
+            selectRegion(String(f.properties.code), f.properties.name ? String(f.properties.name) : null);
           }
         });
       }
@@ -957,14 +961,14 @@ export default function KoreaMap() {
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const duration = reduce ? 0 : MOTION.moveMs;
         if (action === "deselect") {
-          setSelectedCode(null);
+          selectRegion(null);
           setSelectedComplexId(null);
         } else if (action === "back") {
           goBackRef.current(duration);
         } else {
           historyRef.current.clear();
           syncBack();
-          setSelectedCode(null);
+          selectRegion(null);
           setSelectedComplexId(null);
           resetCamera(map);
         }
@@ -1261,7 +1265,7 @@ export default function KoreaMap() {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; // 입력 중인 Esc는 그 칸 몫
-      setSelectedCode(null);
+      selectRegion(null);
       setSelectedComplexId(null);
       setRedevZone(null);
     };
@@ -1412,7 +1416,7 @@ export default function KoreaMap() {
     if (!map) return;
     historyRef.current.clear();
     syncBack();
-    setSelectedCode(null);
+    selectRegion(null);
     setSelectedComplexId(null);
     resetCamera(map);
   };
@@ -1428,7 +1432,7 @@ export default function KoreaMap() {
     map.easeTo({ ...entry.camera, duration: reduce ? 0 : duration, easing: easeInOutCubic });
     if (entry.sel) {
       setSelectedComplexId(entry.sel.complexId);
-      setSelectedCode(entry.sel.code);
+      selectRegion(entry.sel.code, entry.sel.name ?? null);
       setMyPageOpen(!!entry.sel.myPage);
       if (entry.sel.scroll) {
         setRestoreScroll(entry.sel.scroll);
@@ -1474,22 +1478,24 @@ export default function KoreaMap() {
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
     code: selectedCode,
+    name: selectedName,
     complexId: selectedComplexId,
     scroll: regionScrollRef.current,
     myPage: myPageOpen,
   });
 
   /** 마이페이지 즐겨찾기에서 지역으로: 지금 화면·선택을 기록하고 그 지역을 고른 뒤 화면에 맞춘다 */
-  const openRegionFromFavorite = (code: string) => {
+  const openRegionFromFavorite = (code: string, name: string) => {
     const sel = selectionNow();
     setSelectedComplexId(null);
-    setSelectedCode(code);
+    selectRegion(code, name);
     fitRegion(code, sel);
   };
 
   /** 지역 거래 목록·즐겨찾기에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
-  const openComplexFromTrade = (complexId: number) => {
+  const openComplexFromTrade = (complexId: number, type: HousingType | null = null) => {
     const map = mapRef.current;
+    if (type) setHousingType(type); // 즐겨찾기에서 열면 그 단지의 유형으로(검색과 같게)
     if (map) historyRef.current.push(cameraOf(map), selectionNow());
     syncBack();
     setSelectedComplexId(complexId);
@@ -1516,8 +1522,7 @@ export default function KoreaMap() {
     }
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
     setSelectedComplexId(null);
-    setSelectedCode(item.code);
-    setSelectedName(item.kind === "region" ? item.name : null);
+    selectRegion(item.code, item.kind === "region" ? item.name : null);
   };
 
   // 위쪽 막대 아래 끝(px): 오른쪽 패널·상담 창의 시작 높이(사용자 지적 2026-11-25: 패널이 상담·로그인 단추를 가림)
@@ -1623,7 +1628,7 @@ export default function KoreaMap() {
           onOpenFeedback={() => setFeedbackOpen(true)}
           onOpenMyPage={() => {
             setSelectedComplexId(null);
-            setSelectedCode(null);
+            selectRegion(null);
             setMyPageOpen(true);
           }}
         />
@@ -1808,7 +1813,7 @@ export default function KoreaMap() {
             <RegionPanel
               code={code}
               housingType={housingType}
-              onClose={() => setSelectedCode(null)}
+              onClose={() => selectRegion(null)}
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
               onOpenComplex={openComplexFromTrade}
