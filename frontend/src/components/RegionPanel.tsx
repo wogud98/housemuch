@@ -86,7 +86,7 @@ export default function RegionPanel({
         </button>
       </header>
 
-      <div className="flex flex-col gap-3.5 overflow-y-auto px-4 pb-4">
+      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4">
         {error && (
           <p role="alert" className="text-sm text-[#c4251b]">
             {error}
