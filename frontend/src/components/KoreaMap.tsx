@@ -206,6 +206,8 @@ export default function KoreaMap() {
   const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
   // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
   const [affordable, setAffordable] = useState<AffordableStats | null>(null);
+  // 살 수 있는 곳을 벗어나면 집계도 비운다(돌아올 때 옛 색이 잠깐 보이지 않게)
+  if (mode !== "budget" && affordable) setAffordable(null);
   useEffect(() => {
     if (mode !== "budget" || !affordability || !stats) return;
     const controller = new AbortController();
@@ -244,9 +246,15 @@ export default function KoreaMap() {
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
   const [view, setView] = useState<MapView>(INITIAL_VIEW);
+  // 재개발 구역 표시를 끄면 열린 구역 카드도 닫는다(가리기만 하면 다시 켤 때 옛 카드가 되살아남)
+  if (!view.redevelopment && redevZone) setRedevZone(null);
   // 살 수 있는 곳·지도 설정은 로그인(첫 동의까지)한 사용자만(사용자 결정 2026-11-24). 로그아웃이면 기본 지도로 되돌린다
   const me = useMe();
   const loggedIn = isReady(me);
+  const loggedOutRef = useRef(false); // 로그인 확인이 끝났고 로그아웃 상태(복원 시 확인용)
+  useEffect(() => {
+    loggedOutRef.current = me !== undefined && !loggedIn;
+  }, [me, loggedIn]);
   const [loginFor, setLoginFor] = useState<string | null>(null);
   // 팝업으로 로그인을 마치면 띄워 둔 로그인 안내 카드를 닫는다
   useEffect(() => {
@@ -310,7 +318,8 @@ export default function KoreaMap() {
       // 고른 지역·모드·주택 유형도 되살린다(살 수 있는 곳은 로그인 확인 뒤 아니면 시세로 돌아간다)
       window.setTimeout(() => {
         setHousingType(saved.housingType);
-        setMode(saved.mode);
+        // 이미 로그아웃으로 확인됐으면 살 수 있는 곳은 복원하지 않는다(로그인 확인과의 순서 경합 방지)
+        setMode(saved.mode === "budget" && loggedOutRef.current ? "price" : saved.mode);
         if (saved.code) {
           setSelectedCode(saved.code);
           setSelectedName(saved.name);
@@ -1309,7 +1318,8 @@ export default function KoreaMap() {
             </button>
           </h1>
           <div className="hm-glass flex h-12 min-w-0 flex-1 items-center rounded-[14px] px-2 sm:w-[17rem] sm:flex-none">
-            <SearchBox onSelect={onSearchSelect} />
+            {/* 선택이 바뀌거나 풀리면 검색칸 글자도 비운다(옛 지역 이름이 남지 않게) */}
+            <SearchBox key={selectedCode ?? "none"} onSelect={onSearchSelect} />
           </div>
         </div>
         <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex gap-0.5 rounded-xl p-[3px] text-[14px]">
@@ -1442,6 +1452,7 @@ export default function KoreaMap() {
         </button>
         <Compass map={mapInstance} />
         <MapControls
+          key={loggedIn ? "in" : "out"} // 로그아웃하면 열려 있던 지도 설정 창을 닫는다
           locked={!loggedIn}
           onLocked={() => setLoginFor("지도 설정")}
           value={view}
@@ -1467,7 +1478,10 @@ export default function KoreaMap() {
               : `pointer-events-none opacity-0 max-sm:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:translate-x-[calc(100%+2rem)]" : "sm:-translate-x-[calc(100%+2rem)]"}`
           }`}
         >
-          <ChatPanel side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} askRequest={askRequest} />
+          <ChatPanel
+            // 로그인한 사람이 바뀌면(로그아웃 포함) 대화·남은 수를 새로(이전 계정 대화가 남지 않게, 2026-11-26 검토)
+            key={loggedIn ? `${me?.provider}:${me?.nickname}` : "out"}
+            side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} askRequest={askRequest} />
         </div>
       )}
       {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}

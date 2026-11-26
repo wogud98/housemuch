@@ -43,7 +43,8 @@ function UnderstoodRow({
           </button>
         )}
       </div>
-      {editing ? (
+      {/* 고치기 칸은 마지막 답에서만: 새 답이 오면(editable=false) 지난 답의 칸은 닫힌 것으로(낡은 값 전송 방지, 2026-11-26 검토) */}
+      {editing && editable ? (
         <ValuesForm
           keys={ALL_KEYS}
           initial={initialForm(understood)}

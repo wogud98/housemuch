@@ -85,6 +85,10 @@ export default function JaeriAssistant({
   const alert = unread && !chatOpen && loggedIn;
   const [open, setOpen] = useState(false);
   const scale = useJaeriScale();
+  const chatOpenRef = useRef(chatOpen);
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
@@ -111,6 +115,16 @@ export default function JaeriAssistant({
   }, [menu]);
   // 로그인 전에 재리를 누르면 큰 말풍선 대신 잠깐 뜨는 작은 말풍선(첫 인사만 큰 말풍선)
   const [nudge, setNudge] = useState(0);
+  // 상담 창이 열리면 말풍선·메뉴·안내를 닫는다(숨기기만 하면 창을 닫은 뒤 옛 말풍선이 되살아남, 2026-11-26 검토)
+  const [wasChatOpen, setWasChatOpen] = useState(chatOpen);
+  if (wasChatOpen !== chatOpen) {
+    setWasChatOpen(chatOpen);
+    if (chatOpen) {
+      setOpen(false);
+      setMenu(false);
+      setNudge(0);
+    }
+  }
   useEffect(() => {
     if (!nudge) return;
     const t = window.setTimeout(() => setNudge(0), 2600);
@@ -129,12 +143,12 @@ export default function JaeriAssistant({
     if (readFlag(() => window.localStorage, INTRO_KEY)) return () => window.clearTimeout(t);
     let greet = 0;
     const later = () => {
-      greet = window.setTimeout(() => setOpen(true), 600);
+      greet = window.setTimeout(() => !chatOpenRef.current && setOpen(true), 600);
     };
     // 지도가 먼저 뜨고, 사용법 카드가 있으면 그걸 닫은 뒤에 인사
     const first = window.setTimeout(() => {
       if (gestureHintPending()) window.addEventListener(GESTURE_HINT_CLOSED, later, { once: true });
-      else setOpen(true);
+      else if (!chatOpenRef.current) setOpen(true); // 상담 창이 이미 열려 있으면 인사하지 않음
     }, 1300);
     return () => {
       window.clearTimeout(t);
