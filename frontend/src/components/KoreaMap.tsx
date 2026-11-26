@@ -67,6 +67,7 @@ import {
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { fillFor } from "@/lib/fillPaint";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
@@ -182,6 +183,26 @@ export default function KoreaMap() {
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
   useSavedPanelWidth(); // 사용자가 끌어 바꾼 오른쪽 패널 폭(이 브라우저에 기억)
+  // 지역 색칠은 이 한 곳(paintFills)에서만 한다(2026-11-26 정리).
+  // 예전엔 시세 도착·지도 멈춤·예산 도착 세 곳이 각자 칠해서, 모드와 다른 색이 잠깐 또는 계속 남았다
+  // (살 수 있는 곳에서 시세 색, 시세에서 초록). 이제 단계마다 시세 색·예산 색을 기억해 두고,
+  // 지금 모드에 맞는 색을 모든 단계 레이어에 칠한다. 아직 그 단계 색이 없으면 빈 색(다른 모드 색을 남기지 않음).
+  const priceExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const budgetExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const paintModeRef = useRef<"price" | "budget">("price");
+  const paintedRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const paintFills = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const lv of LEVELS) {
+      const layer = `hm-fill-${lv}`;
+      if (!map.getLayer(layer)) continue;
+      const expr = fillFor(paintModeRef.current, lv, priceExprRef.current, budgetExprRef.current);
+      if (paintedRef.current[lv] === expr) continue; // 같은 색이면 다시 칠하지 않음(idle 반복 방지)
+      paintedRef.current[lv] = expr;
+      map.setPaintProperty(layer, "fill-color", expr as never);
+    }
+  }, []);
   const historyRef = useRef(new ViewHistory());
   // 되돌아가기 단추를 보일지(기록이 있을 때만). 기록은 ref라 바뀔 때 이 값을 함께 맞춘다
   const [canGoBack, setCanGoBack] = useState(false);
@@ -902,7 +923,8 @@ export default function KoreaMap() {
     const apply = (s: MapStats) => {
       const map = mapRef.current;
       if (!map) return;
-      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks, rampRef.current) as never);
+      priceExprRef.current[level] = buildFillColorExpression(s.items, s.breaks, rampRef.current);
+      paintFills();
       // 빗금: 이 단계의 지역 중 대표값이 "없는" 곳(목록에 없거나 값이 null)
       map.setFilter(`hm-nodata-${level}`, [
         "all",
@@ -927,7 +949,17 @@ export default function KoreaMap() {
         setError(e instanceof Error ? e.message : "시세를 불러오지 못했습니다");
       });
     return () => controller.abort();
-  }, [mapReady, level, housingType]);
+  }, [mapReady, level, housingType, paintFills]);
+
+  // 기억해 둔 색이 바뀐 조건과 맞지 않게 되면 버린다: 주택 유형이 바뀌면 시세·예산 색 모두, 예산 입력이 바뀌면 예산 색.
+  // 지금 단계는 곧 새 데이터로 다시 칠해지고, 다른 단계는 그 단계로 갈 때 새로 받는다(옛 조건의 색이 잠깐 보이지 않게)
+  useEffect(() => {
+    priceExprRef.current = {};
+    budgetExprRef.current = {};
+  }, [housingType]);
+  useEffect(() => {
+    budgetExprRef.current = {};
+  }, [affordability]);
 
   // 3) 단지 마커: 지도를 움직이거나 유형을 바꾸면, 충분히 확대돼 있을 때만 화면 범위의 단지를 받는다
   useEffect(() => {
@@ -964,9 +996,6 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map || !stats) return;
-    // 살 수 있는 곳 모드에서는 시세 색을 칠하지 않는다(예산 색 effect 14가 칠함). 예전엔 "예산 데이터가 아직 없음"일 때도
-    // 시세 색을 칠해서, 확대 단계가 바뀌는 순간 시세 색이 잠깐 번쩍였다(2026-11-26)
-    if (mode === "budget") return;
     let last = "";
     const recolor = () => {
       const layer = `hm-fill-${stats.level}`;
@@ -977,8 +1006,10 @@ export default function KoreaMap() {
       const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}|${ramp.join(",")}`;
       if (key === last) return;
       last = key;
-      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks, ramp) as never);
+      // 시세 색은 늘 계산해 기억만 하고, 칠하기는 지금 모드에 맞춰 paintFills가 한다
+      priceExprRef.current[stats.level] = buildFillColorExpression(stats.items, next.breaks, ramp);
       setScale(next);
+      paintFills();
     };
     // 시세가 도착한 순간 타일이 덜 그려져 있으면 보이는 지역이 적게 잡혀 전국 기준으로 떨어진다(실제로 겪음).
     // 행정구역 타일이 다 들어올 때와, 한 번 더 그린 뒤의 idle에서 다시 계산해 바로잡는다.
@@ -993,19 +1024,21 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, ramp, mode]);
+  }, [mapReady, stats, ramp, paintFills]);
 
-  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다.
-  //     새 단계의 예산 데이터를 기다리는 동안은 그 단계에서 마지막으로 칠한 예산 색을(없으면 빈 색) 유지한다
-  const budgetExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  // 14) 살 수 있는 곳: 예산 색(초록·회색)을 그 단계 몫으로 기억하고 칠한다(예산 데이터를 기다리는 동안은
+  //     그 단계에서 마지막으로 받은 예산 색, 없으면 빈 색 — paintFills)
   useEffect(() => {
-    const map = mapRef.current;
-    if (!mapReady || !map || !stats || mode !== "budget") return;
-    const layer = `hm-fill-${stats.level}`;
-    if (!map.getLayer(layer)) return;
-    if (budgetColoring) budgetExprRef.current[stats.level] = budgetColoring.expression;
-    map.setPaintProperty(layer, "fill-color", (budgetExprRef.current[stats.level] ?? NO_DATA_COLOR) as never);
-  }, [mapReady, stats, budgetColoring, mode]);
+    if (!mapReady || !budgetColoring || !stats) return;
+    budgetExprRef.current[stats.level] = budgetColoring.expression;
+    paintFills();
+  }, [mapReady, stats, budgetColoring, paintFills]);
+
+  // 모드가 바뀌면 모든 단계 레이어를 그 모드 색으로 다시 칠한다
+  useEffect(() => {
+    paintModeRef.current = mode;
+    if (mapReady) paintFills();
+  }, [mode, mapReady, paintFills]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
