@@ -127,9 +127,15 @@ import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
-const DONG_LABELS_TILES_PATH = "/tiles/dong-labels.pmtiles"; // 동마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
+const LABELS_TILES_PATH = "/tiles/region-labels.pmtiles"; // 지역마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
 const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
+/** 지역 이름 표시 범위(확대 단계)와 글자 크기(처음→끝). 지도 색칠 단계(lib/levels LEVEL_ZOOM)와 맞춘다 */
+const REGION_LABELS: { level: RegionLevel; from: number; to: number; size: [number, number] }[] = [
+  { level: "sido", from: 4, to: 7, size: [11, 14] },
+  { level: "sigungu", from: 7, to: 10, size: [11, 13] },
+  { level: "dong", from: 12, to: 16, size: [11, 14] },
+];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
@@ -581,30 +587,33 @@ export default function KoreaMap() {
           "circle-pitch-scale": "viewport",
         },
       });
-      // 동 이름(사용자 요청 2026-11-26): 동마다 한 곳(가장 넓은 자리)에 "○○구 ○○동" 하나만. 동네 단위로 볼 만큼 확대했을 때(12~16단계).
-      // 단지 이름표보다 아래에 깔고, 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
-      map.addSource("dong-labels", { type: "vector", url: `pmtiles://${window.location.origin}${DONG_LABELS_TILES_PATH}` });
-      map.addLayer({
-        id: "hm-dong-labels",
-        type: "symbol",
-        source: "dong-labels",
-        "source-layer": "labels",
-        minzoom: 12,
-        maxzoom: 16,
-        layout: {
-          "text-field": ["get", "label"],
-          "text-font": ["Noto Sans Bold"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 15, 14] as unknown as number,
-          "text-padding": 6,
-        },
-        paint: {
-          "text-color": "#3a3a3c",
-          "text-halo-color": "rgba(255,255,255,0.92)",
-          "text-halo-width": 1.6,
-          // 단계 경계에서 갑자기 생기고 사라지지 않게 흐려지며
-          "text-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 12.4, 1, 15.6, 1, 16, 0] as unknown as number,
-        },
-      });
+      // 지역 이름(사용자 요청 2026-11-26): 지역마다 가장 넓은 자리 한 곳에 이름 하나. 단계마다 보이는 확대 범위를
+      // 지도 색칠 단계와 맞춘다(시·도 4~7: "전북특별자치도", 시·군·구 7~10: "구리시", 동 12~16: "서초구 잠원동").
+      // 단계 경계에서는 흐려지며 바뀌고, 겹치면 지도가 덜 중요한 이름을 뺀다. 지도 색 위에서도 읽히게 흰 테두리
+      map.addSource("region-labels", { type: "vector", url: `pmtiles://${window.location.origin}${LABELS_TILES_PATH}` });
+      for (const lab of REGION_LABELS) {
+        map.addLayer({
+          id: `hm-label-${lab.level}`,
+          type: "symbol",
+          source: "region-labels",
+          "source-layer": "labels",
+          filter: ["==", ["get", "level"], lab.level] as unknown as never,
+          minzoom: lab.from,
+          maxzoom: lab.to,
+          layout: {
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], lab.from, lab.size[0], lab.to, lab.size[1]] as unknown as number,
+            "text-padding": 6,
+          },
+          paint: {
+            "text-color": "#3a3a3c",
+            "text-halo-color": "rgba(255,255,255,0.92)",
+            "text-halo-width": 1.6,
+            "text-opacity": ["interpolate", ["linear"], ["zoom"], lab.from, 0, lab.from + 0.4, 1, lab.to - 0.4, 1, lab.to, 0] as unknown as number,
+          },
+        });
+      }
       map.addLayer({
         id: "hm-complex-labels",
         type: "symbol",

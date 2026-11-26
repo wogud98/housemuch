@@ -66,8 +66,8 @@ fi
 # 선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 regions.outline에 저장(전 지역 약 5분)
 (cd backend && uv run python -m app.workers.cli build-outlines)
 
-# 6) 지도에 띄울 동 이름 지점(동마다 1개, "○○구 ○○동"): 경계 도형에 이름을 붙이면 타일 조각마다 반복돼서 점으로 따로(2026-11-26)
-(cd backend && uv run python -m app.workers.cli export-dong-labels --out ../build/dong-labels.geojsonl)
-tippecanoe -q -o frontend/public/tiles/dong-labels.pmtiles --force -Z11 -z14 -r1 -l labels \
-  --no-feature-limit --no-tile-size-limit --name "housemuch dong labels" build/dong-labels.geojsonl
-ls -lh frontend/public/tiles/dong-labels.pmtiles
+# 6) 지도에 띄울 지역 이름 지점(시·도·시·군·구·동마다 1개): 경계 도형에 이름을 붙이면 타일 조각마다 반복돼서 점으로 따로(2026-11-26)
+(cd backend && uv run python -m app.workers.cli export-region-labels --out ../build/region-labels.geojsonl)
+tippecanoe -q -o frontend/public/tiles/region-labels.pmtiles --force -Z4 -z14 -r1 -l labels \
+  --no-feature-limit --no-tile-size-limit --name "housemuch region labels" build/region-labels.geojsonl
+ls -lh frontend/public/tiles/region-labels.pmtiles

@@ -211,8 +211,10 @@ async def union_outline_geojson(
     return str(result) if result else None
 
 
-async def dong_label_points(session: AsyncSession) -> list[tuple[str, str, str]]:
-    """동마다 이름을 하나만 띄울 지점: (코드, 전체 이름, 점 GeoJSON).
+async def label_points(
+    session: AsyncSession, level: RegionLevel
+) -> list[tuple[str, str, str, str]]:
+    """지역마다 이름을 하나만 띄울 지점: (코드, 이름, 전체 이름, 점 GeoJSON). 시·도·시·군·구·동 모두.
 
     도형 안에서 가장 넓게 여유가 있는 곳(가장 큰 내접원의 중심)이라 좁고 긴 동도 글자가 경계 안에 놓인다.
     """
@@ -221,8 +223,8 @@ async def dong_label_points(session: AsyncSession) -> list[tuple[str, str, str]]
         "ST_AsGeoJSON((ST_MaximumInscribedCircle(regions.geom)).center, 6)"
     )
     stmt = (
-        select(Region.code, Region.full_name, center)
-        .where(Region.level == RegionLevel.DONG, Region.geom.is_not(None))
+        select(Region.code, Region.name, Region.full_name, center)
+        .where(Region.level == level, Region.geom.is_not(None))
         .order_by(Region.code)
     )
-    return [(c, n, g) for c, n, g in (await session.execute(stmt)).all()]
+    return [(c, n, f, g) for c, n, f, g in (await session.execute(stmt)).all()]
