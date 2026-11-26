@@ -296,6 +296,13 @@ export default function KoreaMap() {
       // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
       dragPan: MOUSE_MOTION.dragPan,
       doubleClickZoom: false,
+      // 출처 표시(ⓘ): 늘 접힌 단추로 두고 눌러야 펼친다(사용자 의견 2026-11-26: 큰 화면에서 펼쳐진 채 아래 단추에 깔림).
+      // 모양은 사이트 유리 테마로(globals.css .maplibregl-ctrl-attrib)
+      attributionControl: { compact: true },
+    });
+    map.once("load", () => {
+      // MapLibre는 큰 화면에서 접는 출처 표시도 처음엔 펼쳐 둔다 → 처음부터 접힌 상태로
+      containerRef.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
     if (saved) {

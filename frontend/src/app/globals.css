@@ -717,3 +717,33 @@ html[data-hm-seen] .hm-loader {
     animation: none;
   }
 }
+
+/* 지도 출처 표시(ⓘ, MapLibre): 사이트 유리 테마로, 아래 가운데 단추(홈·나침반·지도 설정)보다 위에(2026-11-26) */
+.maplibregl-ctrl-bottom-right {
+  z-index: 20;
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0 12px 12px 0;
+  min-height: 28px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.1);
+  font-family: inherit;
+  font-size: 11px;
+  color: #3a3a3c;
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: 4px 32px 4px 12px;
+}
+.maplibregl-ctrl-attrib a {
+  color: #0066cc;
+}
+.maplibregl-ctrl-attrib-button {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+}
