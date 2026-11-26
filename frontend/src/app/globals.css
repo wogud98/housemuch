@@ -737,12 +737,38 @@ html[data-hm-seen] .hm-loader {
   color: #3a3a3c;
 }
 .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
-  padding: 4px 32px 4px 12px;
+  /* 펼쳤을 때: 글자 한 줄 높이·글자 폭만큼(예전엔 여러 줄로 접혀 세로로 길었다, 2026-11-26) */
+  display: flex;
+  align-items: center;
+  padding: 0 32px 0 12px;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+}
+.maplibregl-ctrl-attrib-inner {
+  line-height: 28px;
+}
+@media (max-width: 639px) {
+  /* 휴대폰은 화면이 좁아 줄바꿈 허용 */
+  .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
+    white-space: normal;
+  }
+  .maplibregl-ctrl-attrib-inner {
+    line-height: 16px;
+    padding: 6px 0;
+  }
+}
+/* 출처 사이 구분선(|)은 파란색(KoreaMap이 MapLibre가 쓴 " | "를 이 span으로 감싼다) */
+.hm-attrib-sep {
+  color: #0071e3;
+  font-weight: 600;
+  padding: 0 4px;
 }
 .maplibregl-ctrl-attrib a {
   color: #0066cc;
 }
 .maplibregl-ctrl-attrib-button {
+  top: 0;
+  right: 0;
   width: 28px;
   height: 28px;
   border-radius: 14px;

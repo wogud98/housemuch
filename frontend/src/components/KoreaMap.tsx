@@ -311,6 +311,27 @@ export default function KoreaMap() {
     map.once("load", () => {
       // MapLibre는 큰 화면에서 접는 출처 표시도 처음엔 펼쳐 둔다 → 처음부터 접힌 상태로
       containerRef.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+      // 출처 사이 구분선 " | "를 파란색으로(globals.css .hm-attrib-sep). 레이어가 바뀌면 MapLibre가 글을 다시 쓰므로 그때마다
+      const inner = containerRef.current?.querySelector(".maplibregl-ctrl-attrib-inner");
+      if (!inner) return;
+      const paint = () => {
+        for (const node of Array.from(inner.childNodes)) {
+          if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.includes("|")) continue;
+          const frag = document.createDocumentFragment();
+          node.textContent.split("|").forEach((part, i) => {
+            if (i > 0) {
+              const sep = document.createElement("span");
+              sep.className = "hm-attrib-sep";
+              sep.textContent = "|";
+              frag.append(sep);
+            }
+            if (part.trim()) frag.append(part.trim());
+          });
+          node.replaceWith(frag);
+        }
+      };
+      paint();
+      new MutationObserver(paint).observe(inner, { childList: true });
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
     if (saved) {
