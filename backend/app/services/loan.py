@@ -69,7 +69,8 @@ async def default_rate(defaults: dict[str, Any]) -> tuple[float, str]:
     except EcosError as e:
         logger.warning("기본 금리를 받지 못해 임시값을 씀: %s", e)
         return fallback
-    note = f"한국은행 예금은행 주택담보대출 평균 금리(신규취급액, {v.ym[:4]}년 {int(v.ym[4:])}월)"
+    # 화면에서 한 줄에 들어가게 짧게(사용자 요청 2026-11-26). 원 출처: 한국은행 예금은행 주택담보대출 금리(신규취급액)
+    note = f"한국은행 주담대 평균 금리({v.ym[:4]}.{v.ym[4:]} 신규)"
     _rate_cache["rate"] = (time.monotonic(), round(v.value / 100, 4), note)
     return round(v.value / 100, 4), note
 

@@ -37,3 +37,16 @@ describe("마우스 동작", () => {
     expect(boundsOf(null)).toBeNull();
   });
 });
+
+
+describe("되돌아가기 기록에 선택 담기", () => {
+  it("카메라와 그때 선택을 함께 꺼낸다", () => {
+    const h = new ViewHistory();
+    const cam = { center: [127, 37] as [number, number], zoom: 12, bearing: 0 };
+    h.push(cam, { code: "1165010600", complexId: null });
+    h.push({ ...cam, zoom: 16 });
+    expect(h.popEntry()?.sel).toBeUndefined();
+    expect(h.popEntry()).toEqual({ camera: cam, sel: { code: "1165010600", complexId: null } });
+    expect(h.size).toBe(0);
+  });
+});

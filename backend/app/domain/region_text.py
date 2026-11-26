@@ -36,3 +36,20 @@ def split_regions(text: str) -> list[str]:
         if name not in parts:
             parts.append(name)
     return parts[:MAX_REGIONS]
+
+
+# 행정 단위 끝말(사용자는 "구리", LLM은 "구리시"처럼 붙여 낼 수 있다)
+_UNIT = re.compile(r"(특별자치시|특별자치도|특별시|광역시|시|군|구|동|읍|면|도)$")
+
+
+def region_grounded(region_name: str, text: str) -> bool:
+    """LLM이 읽은 지역 이름이 사용자 글에 실제로 있는가(단위 끝말·띄어쓰기는 무시). 낱말마다 확인한다.
+
+    가벼운 모델이 글자를 틀리게 내는 경우('노원구'→'노왼그', '경기도'→'경긵도', 2026-11-25 평가)를 잡아
+    더 정확한 모델로 다시 읽게 하는 데 쓴다(값을 원문과 대조해 검증하는 현업 관행)."""
+    flat = re.sub(r"\s+", "", text)
+    for token in region_name.replace(",", " ").split():
+        base = _UNIT.sub("", token) or token
+        if base not in flat:
+            return False
+    return True

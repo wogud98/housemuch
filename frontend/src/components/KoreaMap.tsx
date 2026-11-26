@@ -5,13 +5,15 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, type MapMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
 import LoginPrompt from "@/components/LoginPrompt";
 import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
+import BudgetHint from "@/components/BudgetHint";
+import BudgetLegend from "@/components/BudgetLegend";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
@@ -21,6 +23,9 @@ import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
+import MorphBox from "@/components/MorphBox";
+import { useSavedPanelWidth } from "@/components/PanelResizer";
+import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
 import SearchBox from "@/components/SearchBox";
@@ -35,6 +40,7 @@ import {
   fetchRegionOutline,
   fetchMapStats,
   affordableUrl,
+  fetchComplexDetail,
   type AffordableStats,
   fetchAffordable,
   type FacilityKind,
@@ -60,6 +66,8 @@ import {
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
@@ -118,6 +126,7 @@ import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
+const DONG_LABELS_TILES_PATH = "/tiles/dong-labels.pmtiles"; // 동마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
 const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
@@ -172,7 +181,17 @@ export default function KoreaMap() {
   const [mapReady, setMapReady] = useState(false);
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
+  useSavedPanelWidth(); // 사용자가 끌어 바꾼 오른쪽 패널 폭(이 브라우저에 기억)
   const historyRef = useRef(new ViewHistory());
+  // 되돌아가기 단추를 보일지(기록이 있을 때만). 기록은 ref라 바뀔 때 이 값을 함께 맞춘다
+  const [canGoBack, setCanGoBack] = useState(false);
+  const syncBack = () => setCanGoBack(historyRef.current.size > 0);
+  // 지도 이벤트(오른쪽 두 번 클릭)에서 최신 되돌아가기 함수를 부르려고(아래 goBack이 렌더마다 넣는다)
+  const goBackRef = useRef<(duration?: number) => void>(() => {});
+  const regionScrollRef = useRef(0); // 지역 패널 본문 스크롤(단지로 갔다 돌아올 때 되살림)
+  const [restoreScroll, setRestoreScroll] = useState<number | null>(null);
+  // 되살릴 스크롤은 되돌아간 그 지역에만: 다른 지역을 고르면 버린다
+  const [restoreFor, setRestoreFor] = useState<string | null>(null);
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -193,6 +212,9 @@ export default function KoreaMap() {
   const [chatMounted, setChatMounted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSide, setChatSide] = useState<"left" | "right">("right");
+  // 범례 접기(사용자 결정 2026-11-26): 1024px보다 좁은 창에서 오른쪽 패널(지역·단지·상담)이 열렸거나,
+  // 상담 창을 왼쪽에 붙였으면(창 크기와 상관없이 범례와 같은 자리) 범례를 작은 단추로 접는다
+  const narrow = useMediaQuery("(max-width: 1023px)");
   // 처음 로딩 화면: 첫 시세 색까지 다 그렸는가(지도가 처음 한가해진 순간)
   const [firstPaint, setFirstPaint] = useState(false);
   const [loaderTimedOut, setLoaderTimedOut] = useState(false);
@@ -200,6 +222,8 @@ export default function KoreaMap() {
   const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
   // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
   const [affordable, setAffordable] = useState<AffordableStats | null>(null);
+  // 살 수 있는 곳을 벗어나면 집계도 비운다(돌아올 때 옛 색이 잠깐 보이지 않게)
+  if (mode !== "budget" && affordable) setAffordable(null);
   useEffect(() => {
     if (mode !== "budget" || !affordability || !stats) return;
     const controller = new AbortController();
@@ -219,14 +243,45 @@ export default function KoreaMap() {
     [mode, affordable, stats, housingType],
   );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
+  const legendCompact =
+    (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
+    (chatOpen && chatSide === "left");
+  // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
+  const legendBoxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = legendBoxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      el.parentElement?.style.setProperty("--hm-legend-h", `${el.offsetHeight}px`);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
+  const [legendFold, setLegendFold] = useState<CollapseState>(INITIAL_COLLAPSE);
+  const [foldCompact, setFoldCompact] = useState(false);
+  if (foldCompact !== legendCompact) {
+    setFoldCompact(legendCompact);
+    setLegendFold((f) => onCompactChange(f, legendCompact));
+  }
+  const legendProps = {
+    collapsed: legendFold.collapsed,
+    onCollapsedChange: (c: boolean) => setLegendFold(onUserToggle(c)),
+  };
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
   const [view, setView] = useState<MapView>(INITIAL_VIEW);
+  // 재개발 구역 표시를 끄면 열린 구역 카드도 닫는다(가리기만 하면 다시 켤 때 옛 카드가 되살아남)
+  if (!view.redevelopment && redevZone) setRedevZone(null);
   // 살 수 있는 곳·지도 설정은 로그인(첫 동의까지)한 사용자만(사용자 결정 2026-11-24). 로그아웃이면 기본 지도로 되돌린다
   const me = useMe();
   const loggedIn = isReady(me);
+  const loggedOutRef = useRef(false); // 로그인 확인이 끝났고 로그아웃 상태(복원 시 확인용)
+  useEffect(() => {
+    loggedOutRef.current = me !== undefined && !loggedIn;
+  }, [me, loggedIn]);
   const [loginFor, setLoginFor] = useState<string | null>(null);
   // 팝업으로 로그인을 마치면 띄워 둔 로그인 안내 카드를 닫는다
   useEffect(() => {
@@ -276,6 +331,34 @@ export default function KoreaMap() {
       // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
       dragPan: MOUSE_MOTION.dragPan,
       doubleClickZoom: false,
+      // 출처 표시(ⓘ): 늘 접힌 단추로 두고 눌러야 펼친다(사용자 의견 2026-11-26: 큰 화면에서 펼쳐진 채 아래 단추에 깔림).
+      // 모양은 사이트 유리 테마로(globals.css .maplibregl-ctrl-attrib)
+      attributionControl: { compact: true },
+    });
+    map.once("load", () => {
+      // MapLibre는 큰 화면에서 접는 출처 표시도 처음엔 펼쳐 둔다 → 처음부터 접힌 상태로
+      containerRef.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+      // 출처 사이 구분선 " | "를 파란색으로(globals.css .hm-attrib-sep). 레이어가 바뀌면 MapLibre가 글을 다시 쓰므로 그때마다
+      const inner = containerRef.current?.querySelector(".maplibregl-ctrl-attrib-inner");
+      if (!inner) return;
+      const paint = () => {
+        for (const node of Array.from(inner.childNodes)) {
+          if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.includes("|")) continue;
+          const frag = document.createDocumentFragment();
+          node.textContent.split("|").forEach((part, i) => {
+            if (i > 0) {
+              const sep = document.createElement("span");
+              sep.className = "hm-attrib-sep";
+              sep.textContent = "|";
+              frag.append(sep);
+            }
+            if (part.trim()) frag.append(part.trim());
+          });
+          node.replaceWith(frag);
+        }
+      };
+      paint();
+      new MutationObserver(paint).observe(inner, { childList: true });
     });
     map.scrollZoom.setWheelZoomRate(MOUSE_MOTION.wheelZoomRate);
     if (saved) {
@@ -283,7 +366,8 @@ export default function KoreaMap() {
       // 고른 지역·모드·주택 유형도 되살린다(살 수 있는 곳은 로그인 확인 뒤 아니면 시세로 돌아간다)
       window.setTimeout(() => {
         setHousingType(saved.housingType);
-        setMode(saved.mode);
+        // 이미 로그아웃으로 확인됐으면 살 수 있는 곳은 복원하지 않는다(로그인 확인과의 순서 경합 방지)
+        setMode(saved.mode === "budget" && loggedOutRef.current ? "price" : saved.mode);
         if (saved.code) {
           setSelectedCode(saved.code);
           setSelectedName(saved.name);
@@ -303,6 +387,7 @@ export default function KoreaMap() {
             const b = boundsOf(lod?.geometry ?? null);
             if (!b) return;
             historyRef.current.push(cameraOf(map));
+            syncBack();
             // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
             const wide = window.innerWidth >= 640;
             map.fitBounds(b, {
@@ -473,6 +558,30 @@ export default function KoreaMap() {
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
           "circle-pitch-scale": "viewport",
+        },
+      });
+      // 동 이름(사용자 요청 2026-11-26): 동마다 한 곳(가장 넓은 자리)에 "○○구 ○○동" 하나만. 동네 단위로 볼 만큼 확대했을 때(12~16단계).
+      // 단지 이름표보다 아래에 깔고, 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
+      map.addSource("dong-labels", { type: "vector", url: `pmtiles://${window.location.origin}${DONG_LABELS_TILES_PATH}` });
+      map.addLayer({
+        id: "hm-dong-labels",
+        type: "symbol",
+        source: "dong-labels",
+        "source-layer": "labels",
+        minzoom: 12,
+        maxzoom: 16,
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 15, 14] as unknown as number,
+          "text-padding": 6,
+        },
+        paint: {
+          "text-color": "#3a3a3c",
+          "text-halo-color": "rgba(255,255,255,0.92)",
+          "text-halo-width": 1.6,
+          // 단계 경계에서 갑자기 생기고 사라지지 않게 흐려지며
+          "text-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 12.4, 1, 15.6, 1, 16, 0] as unknown as number,
         },
       });
       map.addLayer({
@@ -761,10 +870,10 @@ export default function KoreaMap() {
           setSelectedCode(null);
           setSelectedComplexId(null);
         } else if (action === "back") {
-          const prev = historyRef.current.pop();
-          if (prev) map.easeTo({ ...prev, duration, easing: easeInOutCubic });
+          goBackRef.current(duration);
         } else {
           historyRef.current.clear();
+          syncBack();
           setSelectedCode(null);
           setSelectedComplexId(null);
           resetCamera(map);
@@ -1223,14 +1332,55 @@ export default function KoreaMap() {
     const map = mapRef.current;
     if (!map) return;
     historyRef.current.clear();
+    syncBack();
     setSelectedCode(null);
     setSelectedComplexId(null);
     resetCamera(map);
   };
 
+  /** 이전 화면으로: 카메라를 되돌리고, 그때 선택(지역·단지)을 담아 뒀으면 함께 되살린다 */
+  const clearRestoreScroll = useCallback(() => setRestoreScroll(null), []);
+  const goBack = (duration: number = MOTION.moveMs) => {
+    const map = mapRef.current;
+    const entry = historyRef.current.popEntry();
+    syncBack();
+    if (!map || !entry) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.easeTo({ ...entry.camera, duration: reduce ? 0 : duration, easing: easeInOutCubic });
+    if (entry.sel) {
+      setSelectedComplexId(entry.sel.complexId);
+      setSelectedCode(entry.sel.code);
+      if (entry.sel.scroll) {
+        setRestoreScroll(entry.sel.scroll);
+        setRestoreFor(entry.sel.code);
+      }
+    }
+  };
+  useEffect(() => {
+    goBackRef.current = goBack;
+  });
+
+  /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
+  const openComplexFromTrade = (complexId: number) => {
+    const map = mapRef.current;
+    if (map) historyRef.current.push(cameraOf(map), { code: selectedCode, complexId: selectedComplexId, scroll: regionScrollRef.current });
+    syncBack();
+    setSelectedComplexId(complexId);
+    fetchComplexDetail(complexId)
+      .then((d) => {
+        if (!map || d.lng == null || d.lat == null) return;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.flyTo({ center: [d.lng, d.lat], zoom: Math.max(map.getZoom(), 16), duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+      })
+      .catch(() => {
+        // 위치를 못 받으면 패널만 연다
+      });
+  };
+
   const onSearchSelect = (item: SearchItem) => {
     const map = mapRef.current;
     if (map) historyRef.current.push(cameraOf(map)); // 오른쪽 두 번 클릭으로 검색 전 화면으로 돌아갈 수 있게
+    syncBack();
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
@@ -1257,21 +1407,46 @@ export default function KoreaMap() {
   }, []);
 
   return (
-    <div className="relative h-full w-full" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
+    // overflow-clip: 패널이 화면 밖에서 미끄러져 들어오는 동안 창에 스크롤 막대가 잠깐 생겼다 사라지던(번쩍임) 문제 방지(2026-11-26)
+    <div className="relative h-full w-full overflow-clip" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
       <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
           높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
-      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
-        <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
-          {/* 워드마크: 본문과 같은 Pretendard(추가 글꼴 없음)를 아주 굵게, 자간을 좁혀서. 소문자 s만 강조색 */}
-          <h1 className="shrink-0 select-none whitespace-nowrap text-[18px] font-extrabold leading-none tracking-[-0.035em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
-            HOW<span className="text-[#0071e3]">s</span>
-            <span className="ml-[0.28em]">MUCH</span>
+      {/* 위쪽 막대: 컴퓨터 화면(640px~)에서는 창을 줄여도 한 줄을 유지하고, 대신 로고·검색칸·단추를 단계적으로 줄인다
+          (사용자 요청 2026-11-26). 1280px 미만: 로고·여백 축소, 상담은 아이콘만.
+          1024px 미만: 로고를 줄인 "HsM", 주택 유형은 펼침 단추 하나로. 휴대폰(640px 미만)은 두 줄 */}
+      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-2 p-4 sm:flex-nowrap sm:p-5 lg:gap-3 [&>*]:pointer-events-auto">
+        <div className="flex w-full items-center gap-3 sm:w-auto sm:min-w-0 sm:flex-1 sm:gap-2 lg:gap-3 xl:flex-none">
+          {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo)를 배경 없이 지도 위에 크게(2026-11-26).
+              밝은 글자 + 진한 테두리 + 오른쪽 아래 입체 그림자(hm-logo, 사용자 시안). 소문자 s만 강조색(밝은 파랑).
+              크기: Micro 5 대문자는 글자 크기의 750/1650. 검색칸(48px)과 꼭 같은 106px는 너무 커서(사용자 의견 2026-11-26)
+              72px(대문자 약 33px, 검색칸의 약 2/3)로. 줄 높이를 대문자 높이와 같게 두어 검색칸과 가운데 맞춤(휴대폰 52px)
+              누르면 처음 화면으로(선택 해제 + 한반도 전체, "처음 화면" 단추와 같음) */}
+          <h1 className="shrink-0">
+            <button
+              type="button"
+              onClick={resetView}
+              aria-label="HOWs MUCH (하우스머치) 처음 화면으로"
+              title="처음 화면으로"
+              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#f2f2f4] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[44px] sm:leading-[20px] lg:text-[56px] lg:leading-[26px] xl:text-[72px] xl:leading-[33px]"
+            >
+              {/* 1024px 미만은 줄인 로고 HsM(같은 글꼴·색·입체 그림자) */}
+              <span className="lg:hidden" aria-hidden="true">
+                H<span className="text-[#4da3ff]">s</span>M
+              </span>
+              <span className="max-lg:hidden" aria-hidden="true">
+                HOW<span className="text-[#4da3ff]">s</span>
+                <span className="ml-[0.3em]">MUCH</span>
+              </span>
+            </button>
           </h1>
-          <SearchBox onSelect={onSearchSelect} />
+          <div className="hm-glass flex h-12 min-w-0 flex-1 items-center rounded-[14px] px-2 sm:min-w-[7rem] xl:w-[17rem] xl:flex-none">
+            {/* 선택이 바뀌거나 풀리면 검색칸 글자도 비운다(옛 지역 이름이 남지 않게) */}
+            <SearchBox key={selectedCode ?? "none"} onSelect={onSearchSelect} />
+          </div>
         </div>
-        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex gap-0.5 rounded-xl p-[3px] text-[14px]">
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex shrink-0 gap-0.5 rounded-xl p-[3px] text-[13px] lg:text-[14px]">
           <SegIndicator watch={mode} />
           <button
             type="button"
@@ -1279,7 +1454,7 @@ export default function KoreaMap() {
             aria-checked={mode === "price"}
             onClick={() => setMode("price")}
             data-label="시세"
-            className="hm-seg-item px-4 py-2"
+            className="hm-seg-item whitespace-nowrap px-2.5 py-2 lg:px-3 xl:px-4"
           >
             시세
           </button>
@@ -1290,7 +1465,7 @@ export default function KoreaMap() {
             onClick={() => (loggedIn ? setMode("budget") : setLoginFor("살 수 있는 곳"))}
             title={loggedIn ? "내 예산으로 살 수 있는 최대 집값 계산" : "로그인 후 이용할 수 있습니다"}
             data-label="살 수 있는 곳"
-            className={`hm-seg-item relative px-4 py-2 ${loggedIn ? "" : "text-[#8e8e93]"}`}
+            className={`hm-seg-item relative whitespace-nowrap px-2.5 py-2 lg:px-3 xl:px-4 ${loggedIn ? "" : "text-[#8e8e93]"}`}
           >
             {/* 자물쇠는 모서리에: 글자 폭(굵은 글씨 자리 확보)을 바꾸지 않게 */}
             {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
@@ -1306,22 +1481,27 @@ export default function KoreaMap() {
             markChatActivity();
           }}
           aria-expanded={chatOpen}
+          aria-label="상담"
           title={loggedIn ? "재리에게 물어보기" : "로그인 후 이용할 수 있습니다"}
-          className={`hm-glass relative flex h-[46px] items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
+          className={`hm-glass relative flex h-[46px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[14px] font-medium xl:px-4 ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
         >
           {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
           </svg>
-          상담
+          {/* 좁은 컴퓨터 화면에서는 아이콘만(이름은 aria-label·title로) */}
+          <span className="max-xl:hidden">상담</span>
         </button>
         <AuthMenu />
-        {loginFor && <LoginPrompt feature={loginFor} onClose={() => setLoginFor(null)} />}
-        {error && (
-          <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
-            {error}. 잠시 뒤 다시 시도해 주세요.
-          </p>
-        )}
+        <Presence value={loginFor} render={(f, cls) => <LoginPrompt feature={f} cls={cls} onClose={() => setLoginFor(null)} />} />
+        <Presence
+          value={error}
+          render={(err, cls) => (
+            <p role="alert" className={`${cls} rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow`}>
+              {err}. 잠시 뒤 다시 시도해 주세요.
+            </p>
+          )}
+        />
       </div>
       <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
         <SlidePresence
@@ -1341,8 +1521,38 @@ export default function KoreaMap() {
           )}
         />
       </div>
-      <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend stats={stats} scale={scale} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
+      {/* 범례 자리: 시세·살 수 있는 곳 모두 왼쪽 아래. 살 수 있는 곳의 예산 패널(범례와 같은 20rem 폭)은 범례 높이만큼 짧아진다.
+          휴대폰은 예산 패널이 아래에서 올라와 가리므로 패널 안의 색 설명만 쓴다 */}
+      <div
+        ref={legendBoxRef}
+        // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
+        // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
+        className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+      >
+        {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
+        {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
+        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`}>
+        {mode === "budget" ? (
+          // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
+          <BudgetLegend
+            {...legendProps}
+            count={
+              budgetColoring && stats
+                ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
+                : null
+            }
+          />
+        ) : (
+          <Legend
+            stats={stats}
+            scale={scale}
+            ramp={ramp}
+            regulated={view.regulated && !!regulated}
+            redevelopment={view.redevelopment}
+            {...legendProps}
+          />
+        )}
+        </MorphBox>
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
@@ -1376,6 +1586,7 @@ export default function KoreaMap() {
         </button>
         <Compass map={mapInstance} />
         <MapControls
+          key={loggedIn ? "in" : "out"} // 로그아웃하면 열려 있던 지도 설정 창을 닫는다
           locked={!loggedIn}
           onLocked={() => setLoginFor("지도 설정")}
           value={view}
@@ -1389,19 +1600,25 @@ export default function KoreaMap() {
       </div>
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
+        <BudgetHint active={mode === "budget"} />
       </div>
       {chatMounted && (
         <div
           inert={!chatOpen}
-          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] sm:inset-x-auto sm:bottom-auto sm:top-[var(--hm-top)] ${
+          // 움직임 대상은 translate(Tailwind 4의 translate-x/y는 transform이 아니라 translate 속성이라 예전엔 움직임이 없었다, 2026-11-26).
+          // starting:는 처음 나타날 때(상담 창을 처음 열 때)의 출발 모습: 옆(휴대폰은 아래)에서 미끄러져 들어온다
+          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[translate,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none sm:inset-x-auto sm:bottom-auto sm:top-[var(--hm-top)] ${
             chatSide === "right" ? "sm:right-4" : "sm:left-4"
           } ${
             chatOpen
-              ? "translate-x-0 translate-y-0 opacity-100"
+              ? `translate-x-0 translate-y-0 opacity-100 starting:opacity-0 max-sm:starting:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:starting:translate-x-[calc(100%+2rem)]" : "sm:starting:-translate-x-[calc(100%+2rem)]"}`
               : `pointer-events-none opacity-0 max-sm:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:translate-x-[calc(100%+2rem)]" : "sm:-translate-x-[calc(100%+2rem)]"}`
           }`}
         >
-          <ChatPanel side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} askRequest={askRequest} />
+          <ChatPanel
+            // 로그인한 사람이 바뀌면(로그아웃 포함) 대화·남은 수를 새로(이전 계정 대화가 남지 않게, 2026-11-26 검토)
+            key={loggedIn ? `${me?.provider}:${me?.nickname}` : "out"}
+            side={chatSide} onDock={setChatSide} onClose={() => setChatOpen(false)} askRequest={askRequest} />
         </div>
       )}
       {/* 패널은 모두 SlidePresence로 미끄러져 여닫는다(사용자 결정 2026-11-23) */}
@@ -1421,11 +1638,7 @@ export default function KoreaMap() {
             <ComplexPanel
               complexId={id}
               onClose={() => setSelectedComplexId(null)}
-              onOpenRegion={(code) => {
-                setSelectedComplexId(null);
-                setSelectedCode(code);
-                setSelectedName(null);
-              }}
+              onBack={canGoBack ? () => goBack() : undefined}
             />
           )}
         />
@@ -1442,6 +1655,13 @@ export default function KoreaMap() {
               onClose={() => setSelectedCode(null)}
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
+              onOpenComplex={openComplexFromTrade}
+              onBack={canGoBack ? () => goBack() : undefined}
+              onScrollPos={(y) => {
+                regionScrollRef.current = y;
+              }}
+              restoreScroll={restoreFor === code ? restoreScroll : null}
+              onScrollRestored={clearRestoreScroll}
             />
           )}
         />

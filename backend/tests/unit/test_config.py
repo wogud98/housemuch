@@ -31,3 +31,14 @@ def test_env_variables_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_secret_values_are_masked_in_repr() -> None:
     settings = Settings(gemini_api_key="real-key-value")
     assert "real-key-value" not in repr(settings)
+
+
+def test_quota_window_must_divide_a_day() -> None:
+    """질문 수 구간은 자정에 맞도록 24의 약수만(0·5 같은 값은 거절)."""
+    import pytest
+    from pydantic import ValidationError
+
+    for bad in (0, 5, 25):
+        with pytest.raises(ValidationError):
+            Settings(chat_quota_window_hours=bad)
+    assert Settings(chat_quota_window_hours=6).chat_quota_window_hours == 6

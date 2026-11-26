@@ -2,21 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import PixelMapMark from "@/components/PixelMapMark";
+import { nextProgress } from "@/lib/loadProgress";
 import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
 
 export type LoadStage = "map" | "data" | "draw" | "done";
 
-const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number }> = {
-  map: { text: "지도를 준비하는 중", progress: 22 },
-  data: { text: "실거래가를 불러오는 중", progress: 58 },
-  draw: { text: "지역 경계를 그리는 중", progress: 86 },
+const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number; creep: number }> = {
+  // 초반에 빨리 차오르도록 앞 단계 목표를 높게, 뒤로 갈수록 천천히(lib/loadProgress의 속도와 함께)
+  map: { text: "지도를 준비하는 중", progress: 38, creep: 58 },
+  data: { text: "실거래가를 불러오는 중", progress: 66, creep: 84 },
+  draw: { text: "지역 경계를 그리는 중", progress: 88, creep: 96 },
 };
 const MIN_SHOW_MS = 600; // 너무 빨리 끝나도 깜빡이지 않게
 const FADE_MS = 600;
 
 /**
  * 처음 열 때의 로딩 화면(사용자 시안 hows-much-loader.html을 사이트 디자인에 맞춤, 2026-11-24).
- * 바다는 지도 바다색, 지도 조각은 기본 색 체계(그라파이트), 핀·강조 지역은 선택 테두리 파랑, 워드마크의 s는 형광 연두.
+ * 바다는 지도 바다색, 지도 조각은 기본 색 체계(그라파이트), 핀·강조 지역은 선택 테두리 파랑.
+ * 2026-11-26: 로고 테마(픽셀 글꼴·진한 테두리·블록 그림자)로 워드마크·글·진행 막대·마크를 통일(globals.css 끝).
  * 진행 막대는 실제 단계(지도 준비 → 실거래가 받기 → 경계 그리기 → 첫 화면 완성)를 따른다.
  * 서버가 그린 HTML에 처음부터 들어 있어 스크립트가 뜨기 전부터 보인다.
  */
@@ -45,8 +49,19 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
     };
   }, [stage]);
 
+  const s = stage === "done" ? { text: "거의 다 됐어요", progress: 100, creep: 100 } : STAGE[stage];
+  // 보이는 진행률: 단계 사이에도 멈추지 않고 부드럽게 차오른다(lib/loadProgress)
+  const [shown, setShown] = useState(0);
+  const target = useRef(s);
+  useEffect(() => {
+    target.current = s;
+  });
+  useEffect(() => {
+    if (gone) return; // 로딩 화면이 사라지면 멈춘다
+    const t = window.setInterval(() => setShown((v) => nextProgress(v, target.current)), 100);
+    return () => window.clearInterval(t);
+  }, [gone]);
   if (gone) return null;
-  const s = stage === "done" ? { text: "거의 다 됐어요", progress: 100 } : STAGE[stage];
   if (compact)
     return (
       <p role="status" className={`hm-loader-mini hm-glass ${leaving ? "hm-loader-mini-done" : ""}`}>
@@ -83,49 +98,15 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
       <div className="hm-loader-vignette" aria-hidden="true" />
 
       <div className="relative flex flex-col items-center gap-5 p-6">
-        <div className="hm-loader-tile">
-          <svg viewBox="200 372 850 540" aria-hidden="true" className="h-auto w-[90%] overflow-visible">
-            <defs>
-              <linearGradient id="hm-ld-hot" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#5aaeff" />
-                <stop offset="1" stopColor="#0a63d8" />
-              </linearGradient>
-              <linearGradient id="hm-ld-pin" x1="0.1" y1="0" x2="0.9" y2="1">
-                <stop offset="0" stopColor="#6db4ff" />
-                <stop offset=".55" stopColor="#0a84ff" />
-                <stop offset="1" stopColor="#0a5bc4" />
-              </linearGradient>
-            </defs>
-            {/* 지도 조각: 시세 구간처럼 그라파이트 색이 물결친다 */}
-            <polygon className="hm-ld-land hm-ld-l1" points="308,632 388,577 432,568 545,592 570,628 472,676" />
-            <polygon className="hm-ld-land hm-ld-l2" points="208,722 288,652 468,694 482,736 386,820 228,752" />
-            <polygon className="hm-ld-land hm-ld-l3" points="682,632 712,592 812,568 868,582 946,634 858,704 830,708 780,672" />
-            <polygon className="hm-ld-land hm-ld-l4" points="878,710 966,654 1038,696 1046,726 1030,752 976,776" />
-            <polygon className="hm-ld-land hm-ld-l5" points="405,822 492,758 660,798 716,888 708,899 566,899 405,832" />
-            <polygon className="hm-ld-land hm-ld-l6" points="698,796 830,728 952,786 800,868 742,894" />
-            <polygon className="hm-ld-hot" points="488,692 580,650 610,682 668,648 780,682 806,714 682,782 506,744" />
-            <ellipse className="hm-ld-shadow" cx="628" cy="728" rx="70" ry="16" />
-            <ellipse className="hm-ld-ripple" cx="628" cy="728" rx="150" ry="44" />
-            <ellipse className="hm-ld-ripple hm-ld-ripple-2" cx="628" cy="728" rx="150" ry="44" />
-            <g className="hm-ld-pin-wrap">
-              <g className="hm-ld-pin">
-                <path
-                  d="M628,386 C566,386 516,434 516,492 C516,526 534,554 560,590 L608,656 Q628,688 648,656 L698,590 C722,556 740,526 740,492 C740,434 690,386 628,386 Z"
-                  fill="url(#hm-ld-pin)"
-                  stroke="#fff"
-                  strokeWidth="12"
-                  strokeLinejoin="round"
-                />
-                <circle cx="628" cy="490" r="43" fill="#fff" />
-              </g>
-            </g>
-          </svg>
+        {/* 마크: 픽셀 지도에서 커서가 지역을 누르고, 파란 테두리가 로딩 진행률만큼 차오른다(진행 막대 대신, 2026-11-26) */}
+        <div className="hm-loader-mark">
+          <PixelMapMark className="h-auto w-full overflow-visible" progress={shown} />
         </div>
 
-        {/* 워드마크: 상단 로고와 같은 모양, s만 형광 연두(커서·자물쇠와 같은 색) */}
+        {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
         <div className="hm-loader-brand">
-          HOW<span className="text-[#c2ff2e]">s</span>
-          <span className="ml-[0.28em]">MUCH</span>
+          HOW<span className="text-[#4da3ff]">s</span>
+          <span className="ml-[0.3em]">MUCH</span>
         </div>
         <div className="hm-loader-msg">
           {s.text}
@@ -134,9 +115,6 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
             <span>.</span>
             <span>.</span>
           </span>
-        </div>
-        <div className="hm-loader-bar" aria-hidden="true">
-          <i style={{ width: `${s.progress}%` }} />
         </div>
       </div>
     </div>

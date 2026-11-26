@@ -36,6 +36,29 @@ class ChatRequest(BaseModel):
         None, pattern=r"^[0-9a-f]{32}$", description="이어지는 대화면 앞 응답의 값"
     )
     question: str = Field(min_length=1, max_length=500)
+    values: "LoanValues | None" = Field(
+        None,
+        description="화면 입력 칸·고치기로 보낸 대출 계산 값. 있으면 질문 글을 AI로 읽지 않고 이 값으로 계산한다",
+    )
+
+
+class LoanValues(BaseModel):
+    """화면에서 직접 고친 값(빈 칸은 그대로 둔다). 범위는 LoanCalcArgs와 같다."""
+
+    region_name: str | None = Field(None, min_length=1, max_length=50)
+    savings: int | None = Field(None, ge=0, le=10**12)
+    annual_income: int | None = Field(None, ge=0, le=10**11)
+    other_monthly_payment: int | None = Field(None, ge=0, le=10**10)
+    first_home: bool | None = None
+
+
+class UnderstoodValue(BaseModel):
+    """'이렇게 이해했어요' 한 칸."""
+
+    key: str
+    label: str
+    display: str
+    value: str | int | float | bool = Field(description="고치기 칸의 처음 값(금액은 원)")
 
 
 class ChatSource(BaseModel):
@@ -54,8 +77,22 @@ class ChatResponse(BaseModel):
         default_factory=list, description="지역마다의 계산 결과(여러 지역을 말했을 때 최대 3곳)"
     )
     sources: list[ChatSource] = Field(default_factory=list)
+    understood: list[UnderstoodValue] = Field(
+        default_factory=list,
+        description="지금까지 받은 대출 계산 값(화면의 '이렇게 이해했어요'·고치기)",
+    )
+    missing: list[str] = Field(
+        default_factory=list,
+        description="되물을 때 빠진 값의 key(화면 입력 칸). region_name·savings·annual_income·first_home",
+    )
     notices: list[str] = Field(default_factory=list)
     remaining: int = Field(description="오늘 남은 질문 수")
+    reset_at: str | None = Field(
+        None, description="1인 질문 수가 다시 채워지는 때(ISO, 한국 시간, 3시간 구간)"
+    )
     daily_limit: int = Field(
         description="하루 질문 수(설정 chat_daily_limit, 화면의 'N / 한도' 표시용)"
     )
+
+
+ChatRequest.model_rebuild()

@@ -36,7 +36,12 @@ from app.db.session import get_engine, make_sessionmaker
 from app.domain.facilities import FacilitySource
 from app.domain.housing import HousingType
 from app.services.backfill import backfill, recent_months
-from app.services.boundaries import export_boundaries, export_subway, load_boundaries
+from app.services.boundaries import (
+    export_boundaries,
+    export_dong_labels,
+    export_subway,
+    load_boundaries,
+)
 from app.services.facilities_import import SOURCES as FACILITY_SOURCES
 from app.services.facilities_import import import_source
 from app.services.geocoding import geocode_complexes, geocode_facilities
@@ -116,6 +121,9 @@ async def _run(args: argparse.Namespace) -> None:
                 national_dir=Path(args.national_dir) if args.national_dir else None,
             )
             print(f"정비구역 {n}곳 저장 → {args.out}")
+        elif args.command == "export-dong-labels":
+            n = await export_dong_labels(session, Path(args.out))
+            print(f"동 이름 지점 {n}곳 → {args.out}")
         elif args.command == "build-outlines":
             n = await build_all_outlines(session, missing_only=args.missing_only)
             print(f"선택 테두리 {n}곳 저장")
@@ -185,6 +193,10 @@ def main() -> None:
         help="서울 밖: LSMD_CONT_UD602·UD603 시·도별 압축을 푼 폴더(하위 폴더까지 찾음)",
     )
     rd.add_argument("--out", required=True)
+    p_labels = sub.add_parser(
+        "export-dong-labels", help="지도에 띄울 동 이름 지점(동마다 1개)을 GeoJSON 줄 파일로"
+    )
+    p_labels.add_argument("--out", required=True)
     bo = sub.add_parser(
         "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"
     )

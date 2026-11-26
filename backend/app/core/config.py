@@ -54,18 +54,23 @@ class Settings(BaseSettings):
         "gemini-3-flash-preview",
         "gemini-flash-lite-latest",
     ]
-    chat_daily_limit: int = 5
-    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py)
-    chat_device_daily_limit: int = 5
-    chat_ip_daily_limit: int = 10  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
-    # 서비스 전체(비용 폭주 방지). 월 Gemini 예산 약 8천 원 ÷ 질문당 약 2원 ÷ 30일 ≈ 130(사용자 결정 2026-11-25)
-    chat_total_daily_limit: int = 130
+    # 1인 질문 수: 한국 시간 3시간 구간(00·03·06…시)마다 이만큼(사용자 결정 2026-11-26: 3시간마다 10회).
+    # 이름의 daily는 예전 이름(운영 SSM 키와 맞추려고 유지), 실제 단위는 chat_quota_window_hours
+    chat_daily_limit: int = 10
+    chat_quota_window_hours: int = 3  # 24의 약수만(구간이 자정에 맞게, 아래 검사)
+    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py, 같은 구간)
+    chat_device_daily_limit: int = 10
+    chat_ip_daily_limit: int = 20  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
+    # 서비스 전체 하루 상한(비용 폭주 방지). 1인 한도와 함께 2배(2026-11-26): 질문당 약 2원이면 최대 월 약 1만 6천 원
+    chat_total_daily_limit: int = 260
     # IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET). 없으면 고정 개발용 값
     quota_hash_secret: SecretStr | None = None
     # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)
     gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
     # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)
     gemini_thinking_level: str = "low"
+    # 답변 쓰기만 다른 생각 단계(비교 평가용, 비우면 위와 같음). high면 chat_max_output_tokens도 함께 올린다
+    gemini_write_thinking_level: str | None = None
     # 답변 길이 상한(한국어 대략 600~800자). 생각 토큰도 이 상한에 들어간다: 생각을 high로 올리면 생각이
     # 1,400~1,700토큰을 써서 답변이 중간에 잘린다(2026-11-25 비교에서 5개 중 3개 잘림). 올릴 땐 상한도 함께 올린다
     chat_max_output_tokens: int = 900
@@ -89,6 +94,12 @@ class Settings(BaseSettings):
         if self.rate_limit_enabled is None:
             return self.env is Environment.PRODUCTION
         return self.rate_limit_enabled
+
+    @model_validator(mode="after")
+    def _window_divides_day(self) -> "Settings":
+        if self.chat_quota_window_hours not in (1, 2, 3, 4, 6, 8, 12, 24):
+            raise ValueError("CHAT_QUOTA_WINDOW_HOURS는 24의 약수(1·2·3·4·6·8·12·24)여야 합니다")
+        return self
 
     @model_validator(mode="after")
     def _forbid_free_llm_in_production(self) -> Self:

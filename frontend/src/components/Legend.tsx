@@ -31,14 +31,40 @@ export default function Legend({
   ramp,
   regulated = false,
   redevelopment = false,
+  collapsed,
+  onCollapsedChange,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
   redevelopment?: boolean; // 재개발·재건축 구역을 그리고 있으면 단계별 색
+  // 접힘 상태는 KoreaMap이 가진다(시세·예산 범례가 같은 상태를 쓰고, 사용자가 접은 것은 패널 열고 닫아도 유지, lib/autoCollapse)
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 }) {
   if (!stats) return null;
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={() => onCollapsedChange(false)}
+        aria-expanded={false}
+        aria-label="범례 펼치기(색이 진할수록 시세가 높음)"
+        title="범례 펼치기"
+        className="hm-glass flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
+      >
+        {/* 접혀 있어도 색이 가격을 뜻한다는 걸 알 수 있게 양 끝에 Low·High(사용자 요청 2026-11-26) */}
+        <span className="text-[#6e6e73]">Low</span>
+        <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
+          {ramp.map((c) => (
+            <span key={c} className="flex-1" style={{ background: c }} />
+          ))}
+        </span>
+        <span>High</span>
+      </button>
+    );
+  }
   const { metric } = stats;
   const breaks = scale?.breaks ?? stats.breaks;
   const fellBack = scale?.scope === "nation";
@@ -49,11 +75,23 @@ export default function Legend({
       aria-label="범례"
       className="hm-glass w-[20rem] rounded-2xl px-4 py-3 text-xs text-[#1d1d1f]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[13px] font-semibold">
+      {/* 머리 줄 전체가 접기 단추(지도 설정 창처럼 어디를 눌러도 됨, 2026-11-26) */}
+      <button
+        type="button"
+        onClick={() => onCollapsedChange(true)}
+        aria-expanded={true}
+        aria-label={`범례 접기 · ${LEVEL_LABEL[stats.level]} ${unit}`}
+        className="group -mx-1 -my-1 flex w-[calc(100%+0.5rem)] items-center justify-between gap-3 rounded-lg px-1 py-1 text-left hover:bg-[rgba(118,118,128,0.08)]"
+      >
+        <span className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
-        </p>
-      </div>
+        </span>
+        <span className="grid size-6 place-items-center rounded-full text-[#6e6e73] group-hover:text-[#1d1d1f]" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"
         aria-hidden="true"

@@ -16,6 +16,7 @@ from app.clients.overpass import fetch_rail_routes
 from app.clients.vworld import LAYERS, VworldClient
 from app.domain.boundaries import to_tile_feature
 from app.domain.housing import RegionLevel
+from app.domain.regions import dong_label
 from app.domain.subway import relations_to_features
 from app.repositories import regions as region_repo
 
@@ -89,3 +90,21 @@ async def export_subway(http: httpx.AsyncClient, out: Path) -> int:
     lines = {ft["properties"]["line"] for ft in features}
     logger.info("지하철 노선 %d개, 선분 %d개 저장", len(lines), len(features))
     return len(lines)
+
+
+async def export_dong_labels(session: AsyncSession, out: Path) -> int:
+    """동 이름 지점(동마다 1개, "○○구 ○○동")을 GeoJSON 줄 파일로 쓴다. tippecanoe가 dong-labels.pmtiles로 만든다.
+
+    행정구역 타일의 도형에 이름을 붙이면 타일 조각마다 이름이 반복돼서(사용자 의견 2026-11-26) 점 하나로 따로 만든다.
+    """
+    rows = await region_repo.dong_label_points(session)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", encoding="utf-8") as f:
+        for code, full_name, point in rows:
+            feature = {
+                "type": "Feature",
+                "geometry": json.loads(point),
+                "properties": {"code": code, "label": dong_label(full_name)},
+            }
+            f.write(json.dumps(feature, ensure_ascii=False) + "\n")
+    return len(rows)

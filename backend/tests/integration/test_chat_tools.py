@@ -92,3 +92,13 @@ async def test_province_with_short_city_name_picks_city_not_dong(session: AsyncS
         LoanCalcArgs(region_name="경기도 구리", savings=150_000_000, annual_income=80_000_000),
     )
     assert receipt.inputs["region_code"] == "4131000000"
+
+
+async def test_misspelled_parent_name_still_finds_unique_region(session: AsyncSession) -> None:
+    """상위 지역 이름에 글자가 틀려도('서욿 용산구') 마지막 낱말과 이름이 같은 지역이 하나뿐이면 찾는다."""
+    await seed(session)
+    receipt = await loan_calc(
+        session,
+        LoanCalcArgs(region_name="서욿 용산구", savings=150_000_000, annual_income=70_000_000),
+    )
+    assert receipt.inputs["region_code"] == "1117000000"

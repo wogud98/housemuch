@@ -49,6 +49,15 @@ services:
       LLM_TIER: free
       DATABASE_URL: postgresql+asyncpg://housemuch:housemuch@db:5432/housemuch
       REDIS_URL: redis://redis:6379/0
+      # 로그인 되돌아갈 주소는 로컬로 고정(.env에 운영 주소가 있어도 로컬 로그인이 운영 사이트로 넘어가지 않게)
+      AUTH_PUBLIC_BASE_URL: http://localhost:8000
+      AUTH_FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: '["http://localhost:3000"]'
+      # 로컬 테스트는 상담 질문 수 제한 없이(사용자 요청 2026-11-26). 운영은 SSM·config.py 기본값(3시간마다 10회)
+      CHAT_DAILY_LIMIT: "100000"
+      CHAT_DEVICE_DAILY_LIMIT: "100000"
+      CHAT_IP_DAILY_LIMIT: "100000"
+      CHAT_TOTAL_DAILY_LIMIT: "100000"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

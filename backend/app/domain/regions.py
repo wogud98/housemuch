@@ -51,3 +51,13 @@ def _normalize(name: str) -> str:
     # 같은 이름의 리를 구분하려고 한자를 괄호로 덧붙여 오는 경우가 있다(실제 응답: "진량읍 평사리 (平沙)").
     # 법정동 목록에는 괄호가 없으므로 떼고 맞춘다.
     return " ".join(_PAREN.sub(" ", name).split())
+
+
+def dong_label(full_name: str) -> str:
+    """지도에 띄울 동 이름: 바로 위 단계(구·시·군) + 동(사용자 결정 2026-11-26, "○○구 ○○동").
+
+    "서울특별시 서초구 잠원동" → "서초구 잠원동", "경기도 수원시 장안구 파장동" → "장안구 파장동",
+    시·군·구가 없는 세종은 "세종특별자치시 조치원읍" 그대로.
+    """
+    parts = full_name.split()
+    return " ".join(parts[-2:]) if len(parts) >= 2 else full_name

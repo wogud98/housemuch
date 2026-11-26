@@ -128,3 +128,57 @@ async def test_complex_detail(client: AsyncClient, session: AsyncSession) -> Non
     # 같은 날 거래는 나중에 저장된 것(id가 큰 것)이 먼저. 해제 거래(90억)는 빠진다.
     assert [t["price_krw"] for t in body["trades"]] == [600_000_000, 500_000_000]
     assert (await client.get("/complexes/999999999")).status_code == 404
+
+
+async def test_trades_carry_previous_price_of_same_area_and_floor(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """같은 단지·같은 면적·같은 층의 바로 앞 거래 가격이 붙고(해제 거래는 비교에서 뺌), 유일한 거래는 비어 있다."""
+    inside_id, _ = await seed(session)
+    # seed: 같은 날 100㎡ 5층 5억(먼저 저장)·6억, 해제 90억. 다른 층 하나를 더한다
+    session.add(
+        Trade(
+            dedup_key="c-other-floor",
+            housing_type=HousingType.APARTMENT,
+            region_code=DONG,
+            complex_id=inside_id,
+            deal_date=date.today() - timedelta(days=5),
+            price_krw=700_000_000,
+            area_m2=Decimal("100.00"),
+            floor=9,
+            deal_kind=DealKind.BROKERED,
+        )
+    )
+    await session.flush()
+
+    trades = (await client.get(f"/complexes/{inside_id}")).json()["trades"]
+    by_price = {t["price_krw"]: t for t in trades}
+    assert (
+        by_price[600_000_000]["prev_price_krw"] == 500_000_000
+    )  # 같은 날이면 먼저 저장된 거래가 앞
+    assert by_price[500_000_000]["prev_price_krw"] is None  # 가장 앞 거래
+    assert by_price[700_000_000]["prev_price_krw"] is None  # 9층은 하나뿐 → 표시 안 함
+
+
+async def test_previous_price_only_within_two_years(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """앞 거래가 2년보다 오래되면 비교하지 않는다."""
+    inside_id, _ = await seed(session)
+    for key, days_ago, price in (("old", 365 * 3, 300_000_000), ("new", 1, 800_000_000)):
+        session.add(
+            Trade(
+                dedup_key=f"c-{key}",
+                housing_type=HousingType.APARTMENT,
+                region_code=DONG,
+                complex_id=inside_id,
+                deal_date=date.today() - timedelta(days=days_ago),
+                price_krw=price,
+                area_m2=Decimal("100.00"),
+                floor=20,
+                deal_kind=DealKind.BROKERED,
+            )  # fmt: skip
+        )
+    await session.flush()
+    trades = (await client.get(f"/complexes/{inside_id}")).json()["trades"]
+    assert {t["price_krw"]: t["prev_price_krw"] for t in trades}[800_000_000] is None

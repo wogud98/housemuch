@@ -66,6 +66,9 @@ export interface TradeRow {
   floor: number | null;
   complex_name: string | null;
   dong_name: string;
+  prev_price_krw?: number | null; // 같은 단지·면적·층 바로 앞 거래(오르내림 표시)
+  prev_deal_date?: string | null;
+  complex_id?: number | null; // 지역 거래 목록에서 두 번 누르면 이 단지로 이동
 }
 
 export interface RegionDetail {
@@ -312,7 +315,7 @@ export function regulatedAreaFor(areas: readonly RegulatedArea[], code: string):
   return areas.find((a) => code.startsWith(a.prefix)) ?? null;
 }
 
-/** 상담 챗봇(POST /chat, /chat/stream). 로그인·동의를 마친 사용자만, 계정당 하루 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 1시간 뒤 지워짐). */
+/** 상담 챗봇(POST /chat, /chat/stream). 로그인·동의를 마친 사용자만, 계정·기기·IP마다 3시간 구간별 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 1시간 뒤 지워짐). */
 export type ChatCalc = Partial<LoanEstimate> & { region?: string | null };
 
 export interface ChatReply {
@@ -324,7 +327,27 @@ export interface ChatReply {
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;
-  daily_limit: number; // 하루 질문 수(서버 설정)
+  daily_limit: number; // 3시간 구간마다의 질문 수(서버 설정, 이름은 예전 그대로)
+  reset_at?: string | null; // 질문 수가 다시 채워지는 때(ISO, 한국 시간)
+  understood?: UnderstoodValue[]; // 지금까지 받은 대출 계산 값("이렇게 이해했어요")
+  missing?: LoanKey[]; // 되물을 때 빠진 값(입력 칸으로 보여 줌)
+}
+
+export type LoanKey = "region_name" | "savings" | "annual_income" | "first_home";
+
+/** 화면 입력 칸·고치기로 보내는 값. 금액은 원 단위 정수. 있으면 서버는 질문 글을 AI로 읽지 않고 이 값으로 계산한다 */
+export interface LoanValues {
+  region_name?: string;
+  savings?: number;
+  annual_income?: number;
+  first_home?: boolean;
+}
+
+export interface UnderstoodValue {
+  key: string;
+  label: string;
+  display: string;
+  value: string | number | boolean;
 }
 
 export async function postChat(question: string, conversationId: string | null, init?: RequestInit): Promise<ChatReply> {
@@ -395,12 +418,13 @@ export async function postChatStream(
   conversationId: string | null,
   onStage: (stage: ChatStage) => void,
   signal?: AbortSignal,
+  values?: LoanValues,
 ): Promise<ChatReply> {
   const res = await fetch(`${getApiBaseUrl()}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversation_id: conversationId }),
+    body: JSON.stringify({ question, conversation_id: conversationId, ...(values ? { values } : {}) }),
     signal,
   });
   if (!res.ok || !res.body) {

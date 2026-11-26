@@ -21,16 +21,31 @@ export interface CameraState {
   bearing: number;
 }
 
-/** 이전 화면 기록(최근 것부터 꺼낸다). 너무 쌓이지 않게 최대 개수만 남긴다. */
-export class ViewHistory {
-  private stack: CameraState[] = [];
+/** 되돌아갈 때 함께 되살릴 선택(지역·단지). 없으면 카메라만 되돌린다 */
+export interface SelectionState {
+  code: string | null;
+  complexId: number | null;
+  scroll?: number; // 그때 지역 패널 본문의 스크롤 위치
+}
 
-  push(c: CameraState): void {
-    this.stack.push(c);
+/**
+ * 이전 화면 기록(최근 것부터 꺼낸다). 너무 쌓이지 않게 최대 개수만 남긴다.
+ * 2026-11-26: 거래 목록에서 단지로 넘어간 뒤 되돌아갈 때 지역 선택도 되살리려고 선택을 함께 담을 수 있게 했다.
+ */
+export class ViewHistory {
+  private stack: { camera: CameraState; sel?: SelectionState }[] = [];
+
+  push(c: CameraState, sel?: SelectionState): void {
+    this.stack.push({ camera: c, sel });
     if (this.stack.length > HISTORY_LIMIT) this.stack.shift();
   }
 
   pop(): CameraState | undefined {
+    return this.stack.pop()?.camera;
+  }
+
+  /** 카메라와 (있으면) 그때의 선택 */
+  popEntry(): { camera: CameraState; sel?: SelectionState } | undefined {
     return this.stack.pop();
   }
 

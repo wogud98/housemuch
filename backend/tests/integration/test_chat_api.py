@@ -65,7 +65,7 @@ def kv() -> FakeKV:
 async def client(
     session: AsyncSession, kv: FakeKV, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncClient]:
-    async def classify(q: str, h: list[dict[str, str]]) -> Classification:
+    async def classify(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         if "주식" in q:
             return Classification(category=Category.OTHER)
         c = Classification(category=Category.LOAN)
@@ -132,7 +132,7 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
     assert b1["kind"] == "ask" and b1["remaining"] == LIMIT - 1 and b1["daily_limit"] == LIMIT
     stored = kv.data[f"chat:conv:{b1['conversation_id']}"]
     assert "5678" not in stored and "[전화번호]" in stored  # 개인정보는 지운 뒤 저장
-    assert json.loads(stored)["pending"]["region_name"] == "용산구"
+    assert json.loads(stored)["slots"]["region_name"] == "용산구"
 
     r2 = await client.post(
         "/chat",
@@ -145,7 +145,10 @@ async def test_ask_then_calculate_and_scrub(client: AsyncClient, kv: FakeKV) -> 
         and b2["calc"]["region"].endswith("용산구")
     )
     assert "2억 5,000만원" in b2["answer"]
-    assert json.loads(kv.data[f"chat:conv:{b1['conversation_id']}"])["pending"] == {}
+    # 계산 뒤에도 받은 값을 기억한다(다음 질문 "노원구는?" 등에 이어 쓰기)
+    assert (
+        json.loads(kv.data[f"chat:conv:{b1['conversation_id']}"])["slots"]["savings"] == 150_000_000
+    )
 
 
 async def test_daily_limit_and_scope(client: AsyncClient) -> None:
@@ -156,8 +159,9 @@ async def test_daily_limit_and_scope(client: AsyncClient) -> None:
             and r.json()["kind"] == "refuse"
             and r.json()["remaining"] == LIMIT - 1 - i
         )
+        assert r.json()["reset_at"]  # 다시 채워지는 때(3시간 구간)
     r = await client.post("/chat", json={"question": "주식 추천"})
-    assert r.status_code == 429
+    assert r.status_code == 429 and "부터 다시 물어볼 수 있어요" in r.json()["detail"]
 
 
 async def test_validation(client: AsyncClient) -> None:
@@ -170,7 +174,7 @@ async def test_validation(client: AsyncClient) -> None:
 async def test_llm_outage_returns_503_and_refunds_quota(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def broken(q: str, h: list[dict[str, str]]) -> Classification:
+    async def broken(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         raise RuntimeError("503 UNAVAILABLE")
 
     monkeypatch.setattr(llm_steps, "classify", broken)
@@ -229,7 +233,7 @@ async def test_cancelled_question_is_not_counted(
     """답을 기다리다 연결이 끊겨(패널·탭 닫기) 작업이 취소되면 질문 수를 되돌린다."""
     started = asyncio.Event()
 
-    async def slow(q: str, h: list[dict[str, str]]) -> Classification:
+    async def slow(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         started.set()
         await asyncio.sleep(30)
         raise AssertionError("취소돼야 한다")
@@ -263,7 +267,7 @@ async def test_stream_sends_heartbeat_while_waiting(
 async def test_smalltalk_is_answered_without_llm_or_quota(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def boom(q: str, h: list[dict[str, str]]) -> Classification:
+    async def boom(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         raise AssertionError("인사에는 LLM을 부르지 않는다")
 
     monkeypatch.setattr(llm_steps, "classify", boom)
@@ -278,7 +282,7 @@ async def test_llm_detected_smalltalk_refunds_quota(
 ) -> None:
     """규칙이 모르는 잡담("ㅇㅈ")을 LLM이 잡으면 정해진 안내로 답하고 질문 수를 되돌린다."""
 
-    async def smalltalk(q: str, h: list[dict[str, str]]) -> Classification:
+    async def smalltalk(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
         return Classification(category=Category.SMALLTALK)
 
     monkeypatch.setattr(llm_steps, "classify", smalltalk)
@@ -312,3 +316,52 @@ async def test_service_wide_daily_cap(client: AsyncClient, monkeypatch: pytest.M
         assert (await client.post("/chat", json={"question": "주식 추천"})).status_code == 200
     r = await client.post("/chat", json={"question": "주식 추천"})
     assert r.status_code == 429 and "마감" in r.json()["detail"]
+
+
+async def test_understood_missing_and_form_values(client: AsyncClient) -> None:
+    """되물을 때 빠진 값 목록, 화면 입력 칸 값으로 계산, '이렇게 이해했어요' 값."""
+    b1 = (await client.post("/chat", json={"question": "용산에 집 살 수 있을까"})).json()
+    assert b1["missing"] == ["savings", "annual_income", "first_home"]
+    assert b1["understood"] == [
+        {"key": "region_name", "label": "지역", "display": "용산구", "value": "용산구"}
+    ]
+
+    b2 = (
+        await client.post(
+            "/chat",
+            json={
+                "conversation_id": b1["conversation_id"],
+                "question": "입력한 값으로 계산",
+                "values": {
+                    "savings": 150_000_000,
+                    "annual_income": 70_000_000,
+                    "first_home": False,
+                },
+            },
+        )
+    ).json()
+    assert b2["kind"] == "answer" and b2["calc"]["max_price"] == 250_000_000 and b2["missing"] == []
+    assert {"key": "first_home", "label": "생애최초", "display": "아니요", "value": False} in b2[
+        "understood"
+    ]
+
+    bad = await client.post("/chat", json={"question": "x", "values": {"savings": -1}})
+    assert bad.status_code == 422
+
+
+async def test_llm_smalltalk_refund_is_capped(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LLM이 잡담으로 본 질문은 질문 수를 되돌리지만, 3시간 구간에 정해진 횟수까지만(공짜 LLM 호출 남용 방지)."""
+
+    async def smalltalk(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
+        return Classification(category=Category.SMALLTALK)
+
+    monkeypatch.setattr(llm_steps, "classify", smalltalk)
+    monkeypatch.setattr(chat_svc, "SMALLTALK_REFUND_LIMIT", 2)
+    seen = [
+        (await client.post("/chat", json={"question": "개꿀"})).json()["remaining"]
+        for _ in range(4)
+    ]
+    assert seen[:2] == [LIMIT, LIMIT]  # 2번은 되돌림
+    assert seen[2:] == [LIMIT - 1, LIMIT - 2]  # 그 뒤로는 센다

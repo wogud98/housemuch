@@ -69,6 +69,7 @@ async def get_complex(
         raise ComplexNotFoundError(complex_id)
     complex_, full_name, lng, lat = found
     trades = await repo.complex_trades(session, complex_id)
+    prev = await repo.previous_same_unit(session, trades)  # 같은 면적·층 앞 거래(오르내림 표시)
     # 마커와 같은 기준(최근 12개월 전체 거래)으로 요약한다. 목록(최근 30건)으로 계산하면 마커와 숫자가 달라진다.
     n, median = await repo.complex_summary(session, complex_id, today=today or _today())
     per_m2 = complex_.housing_type is not HousingType.DETACHED
@@ -92,6 +93,8 @@ async def get_complex(
                 floor=t.floor,
                 complex_name=complex_.name,
                 dong_name=dong_name,
+                prev_price_krw=prev[t.id][0] if t.id in prev else None,
+                prev_deal_date=prev[t.id][1] if t.id in prev else None,
             )  # fmt: skip
             for t in trades
         ],

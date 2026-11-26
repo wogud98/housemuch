@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
-import { ApiError, type ChatCalc, type ChatReply, type ChatStage, postChatStream } from "@/lib/api";
-import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
+import LoanValuesBox from "@/components/LoanValuesBox";
+import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
+import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -61,11 +62,17 @@ export default function ChatPanel({
   const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // 입력 칸·고치기는 마지막 답에서만(지난 답의 값은 이미 바뀌었을 수 있음)
+  const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
+
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    // 움직임 줄이기 설정이면 부드러운 스크롤 없이 바로
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, busy]);
 
-  const send = async (text: string) => {
+  // values: 입력 칸·고치기로 보낸 값(서버가 AI로 읽지 않고 그대로 계산). text는 대화창에 남길 글
+  const send = async (text: string, values?: LoanValues) => {
     const q = text.trim();
     if (!q || busy) return;
     setInput("");
@@ -77,7 +84,7 @@ export default function ChatPanel({
     const abort = new AbortController();
     const timer = window.setTimeout(() => abort.abort(), CLIENT_TIMEOUT_MS);
     try {
-      const reply = await postChatStream(q, conversationId, setStage, abort.signal);
+      const reply = await postChatStream(q, conversationId, setStage, abort.signal, values);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
       setDailyLimit(reply.daily_limit);
@@ -126,7 +133,8 @@ export default function ChatPanel({
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
+            테스트 중 · 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
+            {remaining !== null && remaining < (dailyLimit ?? 0) && ` · ${formatHm(nextQuotaReset())}에 다시 채워짐`}
           </p>
         </div>
         <div className="flex gap-1">
@@ -164,7 +172,7 @@ export default function ChatPanel({
             <p className="flex flex-col text-[13px] text-[#6e6e73]">
               {(me.logged_in
                 ? ["화면 아래 동의 카드를 확인해 주세요.", "만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."]
-                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
+                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담 질문은 3시간마다 다시 채워집니다."]
               ).map((line) => (
                 <span key={line}>{line}</span>
               ))}
@@ -209,26 +217,32 @@ export default function ChatPanel({
         )}
         {messages.map((m, i) =>
           m.role === "user" ? (
-            <p key={i} className="max-w-[85%] self-end whitespace-pre-wrap rounded-[18px_18px_6px_18px] bg-[#0071e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-white">
+            <p key={i} className="hm-sheet-enter max-w-[85%] self-end whitespace-pre-wrap rounded-[18px_18px_6px_18px] bg-[#0071e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-white">
               {m.text}
             </p>
           ) : m.role === "system" ? (
-            <p key={i} role="alert" className="self-center rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-[12px] text-[#3a3a3c]">
+            <p key={i} role="alert" className="hm-sheet-enter self-center rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-[12px] text-[#3a3a3c]">
               {m.text}
             </p>
           ) : (
-            <Answer key={i} reply={m.reply} />
+            <Answer
+              key={i}
+              reply={m.reply}
+              latest={i === lastAnswer}
+              busy={busy}
+              onSend={(text, values) => void send(text, values)}
+            />
           ),
         )}
         {busy && (
-          <div className="flex items-end gap-1.5 self-start">
+          <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
           {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
           <img key={poseForStage(stage)} src={poseSrc(poseForStage(stage))} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
           <p className="flex items-center gap-2 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
             <span className="inline-flex gap-1" aria-hidden="true">
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93]" />
             </span>
             <span>
               {stage ? STAGE_LABEL[stage] : "질문을 보내는 중"}… <span className="tabular-nums text-[#8e8e93]">{elapsed}초</span>
@@ -279,11 +293,21 @@ export default function ChatPanel({
   );
 }
 
-function Answer({ reply }: { reply: ChatReply }) {
+function Answer({
+  reply,
+  latest,
+  busy,
+  onSend,
+}: {
+  reply: ChatReply;
+  latest: boolean;
+  busy: boolean;
+  onSend: (text: string, values: LoanValues) => void;
+}) {
   const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
   const pose = poseForReply(reply.kind);
   return (
-    <div className="flex items-end gap-1.5 self-start">
+    <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
     {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
     <img src={poseSrc(pose)} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
     <div className="flex max-w-[86%] flex-col gap-2.5 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
@@ -309,6 +333,12 @@ function Answer({ reply }: { reply: ChatReply }) {
       {calcs.map((c, i) => (
         <CalcCard key={c.region ?? i} c={c} />
       ))}
+      {reply.kind === "ask" && latest && reply.missing?.length ? (
+        <LoanValuesBox.Missing missing={reply.missing} understood={reply.understood ?? []} busy={busy} onSend={onSend} />
+      ) : null}
+      {(calcs.length > 0 || reply.kind === "ask") && (
+        <LoanValuesBox.Understood understood={reply.understood ?? []} editable={latest && calcs.length > 0} busy={busy} onSend={onSend} />
+      )}
       {reply.notices.map((n) => (
         <p key={n} className="text-[12px] text-[#8a4b00]">
           {n}

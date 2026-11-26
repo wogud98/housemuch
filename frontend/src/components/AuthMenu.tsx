@@ -1,5 +1,6 @@
 "use client";
 
+import Presence from "@/components/Presence";
 import { useCallback, useEffect, useState } from "react";
 
 import Link from "next/link";
@@ -83,14 +84,16 @@ export default function AuthMenu() {
           label="내 계정"
           trigger={
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-[#0071e3] text-[12px] font-semibold text-white">
+              <span aria-label={me.nickname ?? "내 계정"} className="grid size-6 place-items-center rounded-full bg-[#0071e3] text-[12px] font-semibold text-white">
                 {me.nickname?.slice(0, 1) ?? "?"}
               </span>
-              {me.nickname}
+              {/* 좁은 화면(1280px 미만)은 닉네임 없이 동그라미만(사용자 결정 2026-11-26). 이름은 메뉴 안에 */}
+              <span className="max-xl:hidden">{me.nickname}</span>
             </span>
           }
-          triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-3.5 text-[14px] font-medium text-[#1d1d1f]"
+          triggerClassName="hm-glass flex h-[46px] shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 text-[14px] font-medium text-[#1d1d1f] xl:px-3.5"
         >
+          <span className="block text-[14px] font-semibold">{me.nickname}</span>
           <span className="block text-[12px] text-[#6e6e73]">{me.provider === "kakao" ? "카카오" : "Google"} 계정으로 로그인</span>
           <button type="button" onClick={() => void run(logout, "로그아웃했습니다.")} className="mt-2 block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]">
             로그아웃
@@ -113,7 +116,7 @@ export default function AuthMenu() {
           key="login"
           label="로그인"
           trigger={<span>로그인</span>}
-          triggerClassName="hm-glass flex h-[46px] items-center rounded-xl px-4 text-[14px] font-medium text-[#1d1d1f]"
+          triggerClassName="hm-glass flex h-[46px] shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 text-[13px] font-medium text-[#1d1d1f] lg:px-4 lg:text-[14px]"
         >
           <span className="block text-[13px] font-semibold">로그인</span>
           <span className="mt-0.5 flex flex-col text-[12px] text-[#6e6e73]">
@@ -138,11 +141,14 @@ export default function AuthMenu() {
       <div className="fixed inset-x-4 bottom-8 z-50 flex justify-center sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
         <SlidePresence value={me?.logged_in && me.needs_consent ? me : null} side="bottom" render={(m) => <ConsentCard me={m} onDone={() => { setNotice("동의를 마쳤습니다."); refresh(); }} />} />
       </div>
-      {notice && (
-        <p role="status" className="hm-glass hm-sheet-enter fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-[#1d1d1f]">
-          {notice}
-        </p>
-      )}
+      <Presence
+        value={notice}
+        render={(n, cls) => (
+          <p role="status" className={`hm-glass ${cls} fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-[#1d1d1f]`}>
+            {n}
+          </p>
+        )}
+      />
     </>
   );
 }

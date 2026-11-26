@@ -1,0 +1,46 @@
+{
+ "label": "점검-나",
+ "files": [
+  "dialogues.json"
+ ],
+ "settings": {
+  "GEMINI_CLASSIFY_MODELS": "[\"gemini-flash-latest\"]"
+ },
+ "summary": {
+  "dialogues": 1,
+  "judged": 0,
+  "infra_errors": 1,
+  "passed": 0,
+  "avg_turn_s": 0.0,
+  "out_tokens": 0,
+  "in_tokens": 0,
+  "wall_s": 31,
+  "stability": {
+   "per_dialogue": {},
+   "flaky": {},
+   "always_fail": []
+  },
+  "scenarios": {
+   "A1 나눠 말하고 다시 묻기": {
+    "passed": 0,
+    "judged": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "id": "A1a",
+   "scenario": "A1 나눠 말하고 다시 묻기",
+   "rep": 1,
+   "pass": false,
+   "infra_error": true,
+   "turns": [
+    {
+     "q": "구리에 집 사고 싶어. 1억 5천 모았어",
+     "infra_error": "ProviderUnavailableError",
+     "s": 30.8
+    }
+   ]
+  }
+ ]
+}

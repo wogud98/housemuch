@@ -1,6 +1,6 @@
 """상담 챗봇 서비스(T-007): 질문 수 제한 → 개인정보 지우기 → 대화 흐름 → 대화 상태 저장.
 
-- 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(5회), 한국 시간 자정에 초기화. Redis 카운터.
+- 질문 수: 계정·기기·IP마다 한국 시간 3시간 구간마다 chat_daily_limit회(10회), 서비스 전체는 하루 상한. Redis 카운터.
 - 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 1시간(사용자 결정 2026-11-24). DB에는 저장하지 않는다.
 - 대화 흐름(app.ai)에 실제 LLM 단계·계산 도구·근거 검색을 넣어 준다(계층: services → ai).
 """
@@ -22,9 +22,10 @@ from app.core.config import get_settings
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
-from app.domain.quota import Counter, Limits, counters
+from app.domain.quota import Counter, Limits, counters, window_reset
+from app.domain.slot_display import describe
 from app.repositories import knowledge as knowledge_repo
-from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs
+from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs, UnderstoodValue
 from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
@@ -55,8 +56,17 @@ class ServiceBusyError(Exception):
     """서비스 전체 하루 상한에 닿음(비용 폭주 방지)."""
 
 
+def _now() -> datetime:
+    return datetime.now(KST)
+
+
 def _today() -> date:
-    return datetime.now(KST).date()
+    return _now().date()
+
+
+def quota_reset_at() -> datetime:
+    """1인 질문 수가 다시 채워지는 때(다음 3시간 구간 시작, 한국 시간)."""
+    return window_reset(_now(), get_settings().chat_quota_window_hours)
 
 
 @dataclass(frozen=True)
@@ -77,7 +87,13 @@ class Quota:
         )
         secret = s.quota_hash_secret.get_secret_value() if s.quota_hash_secret else "dev"
         return counters(
-            _today(), limits, account=self.account, device=self.device, ip=self.ip, secret=secret
+            _now(),
+            limits,
+            window_hours=s.chat_quota_window_hours,
+            account=self.account,
+            device=self.device,
+            ip=self.ip,
+            secret=secret,
         )
 
 
@@ -94,7 +110,7 @@ async def consume_quota(kv: KV, client: "str | Quota") -> int:
         used = int(await kv.incr(c.key))
         done.append(c)
         if used == 1:
-            await kv.expire(c.key, 2 * 24 * 3600)
+            await kv.expire(c.key, 2 * 24 * 3600)  # 구간이 지나면 새 키를 쓰니 넉넉히 두고 지운다
         if used > c.limit:
             for d in done:
                 await kv.decr(d.key)
@@ -102,6 +118,19 @@ async def consume_quota(kv: KV, client: "str | Quota") -> int:
         if c.kind != "all":
             remaining.append(c.limit - used)
     return min(remaining)
+
+
+SMALLTALK_REFUND_LIMIT = 10
+
+
+async def _smalltalk_refund_allowed(kv: KV, client: "str | Quota") -> bool:
+    """이번 3시간 구간에 잡담으로 되돌려 준 횟수가 한도 안인가(계정 기준)."""
+    account = _as_quota(client).counters()[0]  # 계정 카운터(구간 이름이 붙은 키)
+    key = account.key.replace("chat:quota:", "chat:quota:smalltalk:", 1)
+    used = int(await kv.incr(key))
+    if used == 1:
+        await kv.expire(key, 2 * 24 * 3600)
+    return used <= SMALLTALK_REFUND_LIMIT
 
 
 async def refund_quota(kv: KV, client: "str | Quota") -> None:
@@ -127,7 +156,7 @@ async def ask(
     on_stage: Stage | None = None,
 ) -> ChatResponse:
     # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
-    if (reply := smalltalk_reply(req.question)) is not None:
+    if req.values is None and (reply := smalltalk_reply(req.question)) is not None:
         return ChatResponse(
             conversation_id=req.conversation_id or uuid.uuid4().hex,
             kind="answer",
@@ -139,7 +168,9 @@ async def ask(
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
             res, smalltalk = await _ask(session, kv, req, remaining, on_stage)
-            if smalltalk:  # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다
+            # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다. 다만 잡담을 반복해 LLM을 공짜로
+            # 부르지 못하게 3시간 구간에 SMALLTALK_REFUND_LIMIT번까지만 되돌린다(2026-11-26 검토)
+            if smalltalk and await _smalltalk_refund_allowed(kv, client):
                 await refund_quota(kv, client)
                 res = res.model_copy(update={"remaining": remaining + 1})
             return res
@@ -157,6 +188,16 @@ async def ask(
         await refund_quota(kv, client)
         logger.warning("상담 LLM 호출 실패: %s", type(e).__name__)
         raise ProviderUnavailableError from e
+
+
+def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
+    """화면 입력 칸 값. 지역 칸도 질문 글처럼 개인 식별 정보를 지운 뒤 쓴다(전화번호 등을 적는 경우, 2026-11-26 검토)."""
+    if req.values is None:
+        return None
+    v = req.values.model_dump(exclude_none=True)
+    if "region_name" in v:
+        v["region_name"] = scrub(v["region_name"])
+    return v
 
 
 async def _ask(
@@ -189,10 +230,11 @@ async def _ask(
         deps,
         question,
         state.get("history", []),
-        state.get("pending", {}),
+        state.get("slots", {}),
         on_stage=on_stage,
+        form=_scrubbed_values(req),
     )
-    kind, answer, pending = out.kind, out.answer, out.pending
+    kind, answer, slots = out.kind, out.answer, out.slots
 
     history = [
         *state.get("history", []),
@@ -201,7 +243,7 @@ async def _ask(
     ]
     await kv.set(
         key,
-        json.dumps({"history": history[-HISTORY_KEEP:], "pending": pending}, ensure_ascii=False),
+        json.dumps({"history": history[-HISTORY_KEEP:], "slots": slots}, ensure_ascii=False),
         ex=STATE_TTL_S,
     )
 
@@ -221,8 +263,11 @@ async def _ask(
         calc=calcs[0] if calcs else None,
         calcs=calcs,
         sources=sources,
+        understood=[UnderstoodValue(**d) for d in describe(slots)],
+        missing=out.missing,
         notices=out.notices,
         remaining=remaining,
         daily_limit=get_settings().chat_daily_limit,
+        reset_at=quota_reset_at().isoformat(),
     )
     return response, out.kind == "smalltalk"

@@ -59,7 +59,28 @@ export function markChatActivity(): void {
   emit();
 }
 
+/** 질문 수가 다시 채워지는 때: 한국 시간 3시간 구간(00·03·06…시)의 다음 시작(서버 domain/quota.window_reset과 같다) */
+export function nextQuotaReset(now: Date = new Date(), hours = 3): Date {
+  const KST = 9 * 3600_000;
+  const span = hours * 3600_000;
+  return new Date(Math.floor((now.getTime() + KST) / span) * span + span - KST);
+}
+
+/** "15:00"(한국 시간) */
+export function formatHm(d: Date): string {
+  return d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
+}
+
+let refillTimer: number | undefined;
+
 export function setChatRemaining(remaining: number | null): void {
+  // 다 썼으면 다음 구간 시작에 저절로 풀어 준다(재리가 깨어나고, 다음 답에서 정확한 남은 수를 받음)
+  if (typeof window !== "undefined") {
+    window.clearTimeout(refillTimer);
+    if (remaining === 0) {
+      refillTimer = window.setTimeout(() => setChatRemaining(null), nextQuotaReset().getTime() - Date.now() + 1000);
+    }
+  }
   if (state.remaining === remaining) return;
   state = { ...state, remaining };
   emit();
@@ -97,4 +118,15 @@ export function useChatActivity(): typeof state {
     () => state,
     () => SERVER_STATE,
   );
+}
+
+
+/**
+ * 창 크기에 따른 재리 크기 배율(사용자 요청 2026-11-26). 1280×800 창이 1배.
+ * 가로·세로 중 더 좁은 쪽 기준으로, 작은 창에서도 알아볼 수 있게 0.75배, 큰 모니터에서도 지도를 가리지 않게 1.6배까지만.
+ * (처음 1440×900 기준·0.85~1.35배는 변화가 작아 크기가 안 바뀌는 것처럼 보였다)
+ */
+export function jaeriScale(width: number, height: number): number {
+  const k = Math.min(width / 1280, height / 800);
+  return Math.round(Math.min(1.6, Math.max(0.75, k)) * 100) / 100;
 }

@@ -56,6 +56,15 @@ async def has_raw_page(
     return bool(await session.scalar(stmt))
 
 
+# PostgreSQL 드라이버(asyncpg)는 한 질의에 값 자리를 32,767개까지만 받는다. 열이 14개인 거래는
+# 한 번에 2,000줄씩 나눠 쓴다(큰 시·군·구의 한 달이 2,182줄을 넘어 일괄 수집이 멈춘 문제, 2026-11-26)
+CHUNK_ROWS = 2000
+
+
+def _chunks(items: Sequence[Any], size: int = CHUNK_ROWS) -> list[Sequence[Any]]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
 async def upsert_complexes(
     session: AsyncSession, records: Sequence[TradeRecord]
 ) -> dict[ComplexKey, int]:
@@ -67,26 +76,30 @@ async def upsert_complexes(
     }
     if not keys:
         return {}
-    stmt = insert(Complex).values(
-        [
-            {"housing_type": h, "region_code": rc, "name": n, "jibun": j, "build_year": by}
-            for (h, rc, n, j), by in keys.items()
-        ]
-    )
+    values = [
+        {"housing_type": h, "region_code": rc, "name": n, "jibun": j, "build_year": by}
+        for (h, rc, n, j), by in keys.items()
+    ]
     # 이미 있는 단지는 건드리지 않는다(위치 등 나중에 채운 값을 덮어쓰지 않기 위해).
-    await session.execute(
-        stmt.on_conflict_do_nothing(index_elements=["housing_type", "region_code", "name", "jibun"])
-    )
-    rows = await session.execute(
-        select(
-            Complex.id, Complex.housing_type, Complex.region_code, Complex.name, Complex.jibun
-        ).where(
-            tuple_(Complex.housing_type, Complex.region_code, Complex.name, Complex.jibun).in_(
-                list(keys)
+    for part in _chunks(values):
+        await session.execute(
+            insert(Complex)
+            .values(list(part))
+            .on_conflict_do_nothing(index_elements=["housing_type", "region_code", "name", "jibun"])
+        )
+    found: dict[ComplexKey, int] = {}
+    for part in _chunks(list(keys)):
+        rows = await session.execute(
+            select(
+                Complex.id, Complex.housing_type, Complex.region_code, Complex.name, Complex.jibun
+            ).where(
+                tuple_(Complex.housing_type, Complex.region_code, Complex.name, Complex.jibun).in_(
+                    list(part)
+                )
             )
         )
-    )
-    return {(str(h), rc, n, j): cid for cid, h, rc, n, j in rows}
+        found.update({(str(h), rc, n, j): cid for cid, h, rc, n, j in rows})
+    return found
 
 
 async def delete_month(
@@ -144,20 +157,21 @@ async def upsert_trades(
         }
         for r in unique.values()
     ]
-    stmt = insert(Trade).values(values)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=["dedup_key"],
-        # 해제 여부와 거래 유형은 나중에 바뀔 수 있다(신고 후 해제, 정정).
-        set_={
-            "canceled": stmt.excluded.canceled,
-            "canceled_on": stmt.excluded.canceled_on,
-            "deal_kind": stmt.excluded.deal_kind,
-            "complex_id": stmt.excluded.complex_id,
-            "raw_trade_id": stmt.excluded.raw_trade_id,
-            "updated_at": func.now(),
-        },
-    )
-    await session.execute(stmt)
+    for part in _chunks(values):
+        stmt = insert(Trade).values(list(part))
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["dedup_key"],
+            # 해제 여부와 거래 유형은 나중에 바뀔 수 있다(신고 후 해제, 정정).
+            set_={
+                "canceled": stmt.excluded.canceled,
+                "canceled_on": stmt.excluded.canceled_on,
+                "deal_kind": stmt.excluded.deal_kind,
+                "complex_id": stmt.excluded.complex_id,
+                "raw_trade_id": stmt.excluded.raw_trade_id,
+                "updated_at": func.now(),
+            },
+        )
+        await session.execute(stmt)
     return len(values)
 
 
@@ -302,7 +316,10 @@ async def complex_detail(session: AsyncSession, complex_id: int) -> tuple[Any, .
     return tuple(row) if row else None
 
 
-async def complex_trades(session: AsyncSession, complex_id: int, *, limit: int = 30) -> list[Trade]:
+async def complex_trades(
+    session: AsyncSession, complex_id: int, *, limit: int = 2000
+) -> list[Trade]:
+    """단지의 거래 전체(최신순, 해제 제외). 사용자 요청 2026-11-26으로 30건 → 전체(상한은 안전장치)."""
     stmt = (
         select(Trade)
         .where(Trade.complex_id == complex_id, Trade.canceled.is_(False))
@@ -326,3 +343,47 @@ async def complex_summary(
     )
     n, median = (await session.execute(stmt)).one()
     return int(n), float(median) if median is not None else None
+
+
+PREV_WITHIN_DAYS = 730  # 오르내림 비교는 2년 안의 앞 거래만(사용자 결정 2026-11-26)
+
+
+async def previous_same_unit(
+    session: AsyncSession, trades: Sequence[Trade]
+) -> dict[int, tuple[int, date]]:
+    """거래마다 같은 단지·같은 면적(㎡ 반올림)·같은 층의 바로 앞 거래 (가격, 날짜). 없으면 빠진다.
+
+    최근 거래 목록에 오르내림(▲▼)을 붙이려고 쓴다(사용자 요청 2026-11-26). 해제된 거래는 비교에서 뺀다.
+    앞 거래가 2년(PREV_WITHIN_DAYS)보다 오래됐으면 비교하지 않는다(6년 전 거래와 비교해 +36.8%처럼 오해를 부르던 문제).
+    면적이나 층이 없는 거래(단독·다가구 등)와 단지가 없는 거래는 비교하지 않는다.
+    """
+    targets = [
+        t
+        for t in trades
+        if t.complex_id is not None and t.area_m2 is not None and t.floor is not None
+    ]
+    if not targets:
+        return {}
+    unit = (Trade.complex_id, func.round(Trade.area_m2), Trade.floor)
+    order = (Trade.deal_date, Trade.id)
+    inner = (
+        select(
+            Trade.id.label("id"),
+            Trade.deal_date.label("deal_date"),
+            func.lag(Trade.price_krw).over(partition_by=unit, order_by=order).label("prev_price"),
+            func.lag(Trade.deal_date).over(partition_by=unit, order_by=order).label("prev_date"),
+        )
+        .where(
+            Trade.complex_id.in_({t.complex_id for t in targets}),
+            Trade.canceled.is_(False),
+            Trade.area_m2.is_not(None),
+            Trade.floor.is_not(None),
+        )
+        .subquery()
+    )
+    stmt = select(inner.c.id, inner.c.prev_price, inner.c.prev_date).where(
+        inner.c.id.in_([t.id for t in targets]),
+        inner.c.prev_price.is_not(None),
+        inner.c.prev_date >= inner.c.deal_date - PREV_WITHIN_DAYS,
+    )
+    return {tid: (int(p), d) for tid, p, d in (await session.execute(stmt)).all()}

@@ -44,7 +44,10 @@ class ProviderUnavailableError(RuntimeError):
 
 
 def _chat_models(
-    temperature: float, names: list[str] | None = None, max_output_tokens: int | None = None
+    temperature: float,
+    names: list[str] | None = None,
+    max_output_tokens: int | None = None,
+    thinking_level: str | None = None,
 ) -> list[ChatGoogleGenerativeAI]:
     s = get_settings()
     if s.gemini_api_key is None or not s.gemini_api_key.get_secret_value():
@@ -57,7 +60,7 @@ def _chat_models(
             max_retries=1,
             timeout=60,
             # 생각 단계를 낮춘다(thinking_level은 lite 모델도 지원, thinking_budget=0은 lite가 거부 — 2026-11-25 실측)
-            thinking_config={"thinking_level": s.gemini_thinking_level},
+            thinking_config={"thinking_level": thinking_level or s.gemini_thinking_level},
             max_output_tokens=max_output_tokens,
         )
         for m in (names or s.gemini_chat_models)
@@ -70,10 +73,11 @@ def chat_runnable(
     *,
     models: list[str] | None = None,
     max_output_tokens: int | None = None,
+    thinking_level: str | None = None,
 ) -> Runnable[Any, Any]:
     """채팅 모델(목록 순서대로 앞 모델이 실패하면 다음 모델). schema를 주면 그 형식(JSON 스키마)으로 받는다."""
     chats: list[Runnable[Any, Any]] = [
         m.with_structured_output(schema, method="json_schema") if schema else m
-        for m in _chat_models(temperature, models, max_output_tokens)
+        for m in _chat_models(temperature, models, max_output_tokens, thinking_level)
     ]
     return chats[0].with_fallbacks(chats[1:]) if len(chats) > 1 else chats[0]

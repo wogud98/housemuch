@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect } from "react";
+
+const KEY = "hm.panelWidth";
+export const PANEL_MIN = 380; // 기본 폭(23.75rem)
+const RIGHT_GAP = 16; // 패널 오른쪽 여백(right-4)
+
+function maxWidth(): number {
+  return Math.max(PANEL_MIN, Math.min(760, Math.round(window.innerWidth * 0.6)));
+}
+
+function apply(px: number | null): void {
+  const root = document.documentElement;
+  if (px == null) root.style.removeProperty("--hm-panel-w");
+  else root.style.setProperty("--hm-panel-w", `${px}px`);
+}
+
+/** 저장해 둔 패널 폭을 처음 한 번 적용(지도 화면이 부른다) */
+export function useSavedPanelWidth(): void {
+  useEffect(() => {
+    try {
+      const v = Number(window.localStorage.getItem(KEY));
+      if (v >= PANEL_MIN) apply(Math.min(v, maxWidth()));
+    } catch {
+      // 저장소를 못 쓰면 기본 폭
+    }
+  }, []);
+}
+
+/**
+ * 오른쪽 패널 왼쪽 가장자리의 폭 조절 손잡이(사용자 요청 2026-11-26). 세로 전체가 잡히는 얇은 띠에 ‹ 표시.
+ * 끌면 폭이 바뀌고(380px~화면의 60%, 최대 760px) 이 브라우저에 기억한다. 두 번 누르면 기본 폭. 키보드: ←/→ 로 20px씩.
+ * 컴퓨터 화면에서만(휴대폰은 패널이 아래에서 올라와 폭 조절이 없다).
+ */
+export default function PanelResizer() {
+  // 끄는 도중 패널이 닫혀도 커서가 ↔로 남지 않게
+  useEffect(() => () => {
+    document.body.style.cursor = "";
+  }, []);
+  const save = (px: number | null) => {
+    try {
+      if (px == null) window.localStorage.removeItem(KEY);
+      else window.localStorage.setItem(KEY, String(px));
+    } catch {
+      // 무시
+    }
+  };
+  const current = () => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hm-panel-w"));
+    return Number.isFinite(v) ? v : PANEL_MIN;
+  };
+  const set = (px: number) => {
+    const w = Math.round(Math.min(maxWidth(), Math.max(PANEL_MIN, px)));
+    apply(w);
+    return w;
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="패널 폭 조절(끌거나 ←→ 키, 두 번 누르면 기본 폭)"
+      aria-valuemin={PANEL_MIN}
+      tabIndex={0}
+      title="끌어서 패널 폭 조절 · 두 번 누르면 기본 폭"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        document.body.style.cursor = "ew-resize";
+        let last = current();
+        const move = (ev: PointerEvent) => {
+          last = set(window.innerWidth - ev.clientX - RIGHT_GAP);
+        };
+        const up = () => {
+          el.removeEventListener("pointermove", move);
+          el.removeEventListener("pointerup", up);
+          el.removeEventListener("pointercancel", up);
+          document.body.style.cursor = "";
+          save(last);
+        };
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      }}
+      onDoubleClick={() => {
+        apply(null);
+        save(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        save(set(current() + (e.key === "ArrowLeft" ? 20 : -20)));
+      }}
+      className="group absolute inset-y-0 left-0 z-10 hidden w-4 cursor-ew-resize touch-none items-center justify-center outline-none sm:flex"
+    >
+      <span
+        aria-hidden="true"
+        className="grid h-14 w-3.5 place-items-center text-[18px] font-bold leading-none text-[#6e6e73] transition-colors duration-150 group-hover:text-[#0058b0] group-focus-visible:text-[#0058b0]"
+      >
+        ‹
+      </span>
+    </div>
+  );
+}

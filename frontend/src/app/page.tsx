@@ -6,7 +6,7 @@ import KoreaMap from "@/components/KoreaMap";
  */
 export default function Home() {
   return (
-    <main className="relative h-dvh w-full">
+    <main className="relative h-dvh w-full overflow-clip">
       <KoreaMap />
     </main>
   );

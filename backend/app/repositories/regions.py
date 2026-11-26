@@ -3,10 +3,11 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import case, cast, exists, func, literal, select, update
+from sqlalchemy import case, cast, exists, func, literal, literal_column, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.domain.housing import RegionLevel
 from app.domain.outlines import ISLAND_AREA_RATIO, ORIGINAL_TOLERANCE_DEG, OUTLINE_LODS
@@ -208,3 +209,20 @@ async def union_outline_geojson(
     )
     result = await session.scalar(stmt)
     return str(result) if result else None
+
+
+async def dong_label_points(session: AsyncSession) -> list[tuple[str, str, str]]:
+    """동마다 이름을 하나만 띄울 지점: (코드, 전체 이름, 점 GeoJSON).
+
+    도형 안에서 가장 넓게 여유가 있는 곳(가장 큰 내접원의 중심)이라 좁고 긴 동도 글자가 경계 안에 놓인다.
+    """
+    # 결과 묶음의 center 칸을 꺼내는 문법이라 SQL 글로 쓴다(값을 넣지 않는 고정 글)
+    center: ColumnElement[str] = literal_column(
+        "ST_AsGeoJSON((ST_MaximumInscribedCircle(regions.geom)).center, 6)"
+    )
+    stmt = (
+        select(Region.code, Region.full_name, center)
+        .where(Region.level == RegionLevel.DONG, Region.geom.is_not(None))
+        .order_by(Region.code)
+    )
+    return [(c, n, g) for c, n, g in (await session.execute(stmt)).all()]

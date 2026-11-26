@@ -1,11 +1,11 @@
 /**
  * 생활 시설 칩·마커 모양 (T-010, 애플 HIG 방향으로 개편 2026-11-19).
  *
- * 누구나 알아보는 아이콘으로 구분한다: 학교 = 학사모, 병원 = 십자, 마트 = 쇼핑카트.
+ * 누구나 알아보는 아이콘으로 구분한다: 학교 = 학사모, 병원 = 십자가 붙은 건물, 마트 = 쇼핑카트.
  * 아이콘 모양이 다르므로 색만으로 구분하지 않는다(색각 이상 사용자 배려).
  * 색은 시세 색(인디고)과 겹치지 않고, 흰 아이콘과 대비 3:1 이상인 청록·빨강·주황(애플 시스템 색의 진한 변형).
  *
- * 아이콘 모양: Lucide(ISC 라이선스, https://lucide.dev) graduation-cap · plus · shopping-cart를 24×24 기준으로 옮김.
+ * 아이콘 모양: Lucide(ISC 라이선스, https://lucide.dev) graduation-cap · hospital · shopping-cart를 24×24 기준으로 옮김.
  * 애플 SF Symbols는 애플 기기 밖(웹)에서 쓸 수 없는 라이선스라 비슷한 선 아이콘을 쓴다.
  */
 import type { FacilityKind } from "@/lib/api";
@@ -37,7 +37,18 @@ export const FACILITY_STYLE: Record<FacilityKind, { label: string; color: string
     label: "병원",
     color: "#E5281E",
     hint: "병원급 이상",
-    icon: { paths: ["M12 5v14", "M5 12h14"], strokeWidth: 3.2 },
+    // 십자(+)만 있으면 "추가" 단추처럼 보여서(사용자 의견 2026-11-26) 십자가 붙은 건물 모양으로
+    icon: {
+      paths: [
+        "M12 6v4",
+        "M14 8h-4",
+        "M14 14h-4",
+        "M14 18h-4",
+        "M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2",
+        "M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18",
+      ],
+      strokeWidth: 2,
+    },
   },
   store: {
     label: "마트",

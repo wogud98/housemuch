@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
+import MorphBox from "@/components/MorphBox";
 import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
@@ -131,7 +132,7 @@ export default function BudgetPanel({
   const isLocal = result?.area === "local";
 
   return (
-    <div className="relative w-full sm:w-[22.5rem]">
+    <div className="relative w-full sm:w-[20rem]">{/* 폭은 아래 범례(20rem)와 같게(사용자 결정 2026-11-26) */}
       {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다 */}
       <button
         type="button"
@@ -139,7 +140,7 @@ export default function BudgetPanel({
         aria-label="내 예산 패널 꺼내기"
         aria-hidden={!collapsed}
         tabIndex={collapsed ? 0 : -1}
-        className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,transform] duration-300 ease-[var(--hm-ease-in-out)] ${
+        className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,translate] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-4 opacity-0"
         }`}
       >
@@ -153,14 +154,15 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] ${
+        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col sm:max-h-[calc(100dvh-5.25rem-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
       <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
         <div>
           <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
-          <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
+          {/* 안내는 창 크기와 상관없이 문장마다 한 줄(줄바꿈 없이, 사용자 요청 2026-11-26) */}
+          <p className="mt-0.5 flex flex-col whitespace-nowrap text-[11px] tracking-[-0.01em] text-[#6e6e73]">
             <span>입력값은 서버에 저장하지 않습니다.</span>
             <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
           </p>
@@ -245,18 +247,21 @@ export default function BudgetPanel({
           </div>
         </div>
         {result?.rate_note && rateInput.trim() === "" && (
-          <p id="rate-note" className="-mt-2 px-1 text-[12px] text-[#6e6e73]">
-            기본 금리 {pct(result.rate, 2)}: {result.rate_note}
+          <p id="rate-note" className="-mt-2 flex flex-col whitespace-nowrap px-1 text-[11px] text-[#6e6e73]">
+            <span>기본 금리 {pct(result.rate, 2)}</span>
+            <span>{result.rate_note}</span>
           </p>
         )}
 
+        {/* 결과(금액·설명·오류)가 생기고 바뀔 때 높이가 자연스럽게(MorphBox, 2026-11-26) */}
+        <MorphBox stateKey="result" auto fill>
         <div className="hm-group flex flex-col gap-2 px-4 py-3.5" aria-live="polite">
           <p className="text-[13px] text-[#6e6e73]">
             {regionLabel} 기준 ·{" "}
             {!result ? "…" : result.area === "regulated" ? <Term k="regulated">규제지역</Term> : AREA_LABEL[result.area]}
           </p>
           <p className="text-[13px] text-[#6e6e73]">살 수 있는 최대 집값</p>
-          <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
+          <p className="text-[30px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
             {result ? `${formatKrwExact(result.max_price)}원` : "계산 중…"}
           </p>
           {error && (
@@ -317,6 +322,7 @@ export default function BudgetPanel({
             </>
           )}
         </div>
+        </MorphBox>
         <div className="flex flex-col gap-1.5 px-1 text-[12px] text-[#3a3a3c]">
           <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -363,7 +369,7 @@ function MoneyRow({
     <label className="flex min-h-[46px] items-center justify-between gap-2 px-4 py-1.5 text-[15px]">
       <span className="flex flex-col">
         {label}
-        {hint && <span className="text-[11px] text-[#6e6e73]">{hint}</span>}
+        {hint && <span className="whitespace-nowrap text-[11px] text-[#6e6e73]">{hint}</span>}
       </span>
       <span className="flex items-center gap-1">
         <input
@@ -390,7 +396,7 @@ function Segment<T extends string | number>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[13px]">
+    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[12px]">
       <SegIndicator watch={value} />
       {options.map((o) => (
         <button
@@ -431,7 +437,7 @@ function WhyThisAmount({ result, savings }: { result: LoanEstimate; savings: num
             <span className="flex items-center gap-1.5">
               <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/[0.06]">
                 <span
-                  className={`block h-full rounded-full ${b.binding ? "bg-[#0a84ff]" : "bg-[#aeaeb2]"}`}
+                  className={`block h-full rounded-full transition-[width] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${b.binding ? "bg-[#0a84ff]" : "bg-[#aeaeb2]"}`}
                   style={{ width: `${Math.max(2, (b.amount / top) * 100)}%` }}
                 />
               </span>

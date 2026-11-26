@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import Presence from "@/components/Presence";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
@@ -13,6 +16,9 @@ import {
   POSE_ALT,
   poseForStage,
   poseSrc,
+  formatHm,
+  jaeriScale,
+  nextQuotaReset,
   useChatActivity,
 } from "@/lib/assistant";
 
@@ -21,9 +27,8 @@ import {
 const INTRO_KEY = "hm.jaeriIntroSeen";
 const OLD_HIDDEN_KEY = "hm.jaeriHidden"; // 예전에 숨김을 저장하던 값(이제 숨김은 이 화면에서만, 새로고침하면 다시 보임)
 // 재리 자리: 숨기거나 잠들어 그림 크기가 바뀌어도 옆 단추(홈·나침반·설정)가 움직이지 않게 늘 같은 크기
-const SLOT = "relative hidden h-[110px] w-[104px] flex-none self-end sm:block";
+const SLOT = "relative hidden flex-none self-end sm:block"; // 크기는 창 크기 배율(jaeriScale)로 style에서
 // 잠든 재리는 눕혀 그려 키가 62px라, 말풍선을 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다
-const SLEEP_BUBBLE_BOTTOM = "bottom-[72px]";
 // 오른쪽 클릭 놀이(사용자 요청 2026-11-24): 잠깐 다른 그림과 소품, 한마디를 보여 주고 원래대로
 type Treat = "churu" | "play";
 const TREAT_MS = 2800;
@@ -53,6 +58,18 @@ function writeFlag(storage: () => Storage, key: string): void {
  * 누르면 레트로 말풍선이 열리고, 말풍선에 바로 질문을 쓰면 상담 패널이 열리며 이어서 답한다.
  * 재리를 누르지 않고 상담도 쓰지 않은 채 3분이 지나면 잠든다(누르면 깨고, 다시 3분 뒤 잠듦).
  */
+/** 창 크기에 맞춘 재리 배율(창 크기가 바뀌면 다시 계산). 서버 그리기·첫 화면은 1배 */
+function useJaeriScale(): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const update = () => setScale(jaeriScale(window.innerWidth, window.innerHeight));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return scale;
+}
+
 export default function JaeriAssistant({
   loggedIn,
   chatOpen,
@@ -70,6 +87,12 @@ export default function JaeriAssistant({
   }, [chatOpen, unread]);
   const alert = unread && !chatOpen && loggedIn;
   const [open, setOpen] = useState(false);
+  const askInputRef = useRef<HTMLInputElement>(null);
+  const scale = useJaeriScale();
+  const chatOpenRef = useRef(chatOpen);
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(0); // 0: 아직 화면이 뜨기 전(서버 화면과 같게 "깨어 있음")
   const [text, setText] = useState("");
@@ -96,6 +119,23 @@ export default function JaeriAssistant({
   }, [menu]);
   // 로그인 전에 재리를 누르면 큰 말풍선 대신 잠깐 뜨는 작은 말풍선(첫 인사만 큰 말풍선)
   const [nudge, setNudge] = useState(0);
+  // 휴대폰 너비(640px 미만)에서는 재리를 CSS로 숨기므로, 그때 열려 있던 말풍선·메뉴는 닫는다
+  // (닫지 않으면 창을 넓혔을 때 옛 말풍선이 되살아남, 2026-11-26 검토)
+  const phone = useMediaQuery("(max-width: 639px)");
+  if (phone && (open || menu)) {
+    setOpen(false);
+    setMenu(false);
+  }
+  // 상담 창이 열리면 말풍선·메뉴·안내를 닫는다(숨기기만 하면 창을 닫은 뒤 옛 말풍선이 되살아남, 2026-11-26 검토)
+  const [wasChatOpen, setWasChatOpen] = useState(chatOpen);
+  if (wasChatOpen !== chatOpen) {
+    setWasChatOpen(chatOpen);
+    if (chatOpen) {
+      setOpen(false);
+      setMenu(false);
+      setNudge(0);
+    }
+  }
   useEffect(() => {
     if (!nudge) return;
     const t = window.setTimeout(() => setNudge(0), 2600);
@@ -114,12 +154,12 @@ export default function JaeriAssistant({
     if (readFlag(() => window.localStorage, INTRO_KEY)) return () => window.clearTimeout(t);
     let greet = 0;
     const later = () => {
-      greet = window.setTimeout(() => setOpen(true), 600);
+      greet = window.setTimeout(() => !chatOpenRef.current && setOpen(true), 600);
     };
     // 지도가 먼저 뜨고, 사용법 카드가 있으면 그걸 닫은 뒤에 인사
     const first = window.setTimeout(() => {
       if (gestureHintPending()) window.addEventListener(GESTURE_HINT_CLOSED, later, { once: true });
-      else setOpen(true);
+      else if (!chatOpenRef.current) setOpen(true); // 상담 창이 이미 열려 있으면 인사하지 않음
     }, 1300);
     return () => {
       window.clearTimeout(t);
@@ -180,7 +220,7 @@ export default function JaeriAssistant({
         }}
         aria-label="재리 부르기"
         title="재리 부르기"
-        className="hm-glass absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
+        className="hm-glass hm-sheet-enter absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
         <img src={poseSrc("sit")} alt="" className="mt-3 h-[44px] w-auto" />
@@ -213,11 +253,23 @@ export default function JaeriAssistant({
   };
 
   return (
-    <div ref={slotRef} className={SLOT}>
-      {open && (
+    // 상담 창이 열려 있으면 지도 위 재리는 숨긴다(사용자 요청 2026-11-26). 자리는 남겨 옆 단추가 움직이지 않게
+    <div
+      ref={slotRef}
+      // 상담 창과 같은 0.45초로 흐려지며 숨고 나타난다(예전엔 뚝 사라짐, 2026-11-26)
+      className={`${SLOT} transition-opacity duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${chatOpen ? "pointer-events-none opacity-0" : "opacity-100"}`}
+      inert={chatOpen} // 숨긴 동안 키보드·화면 낭독기도 닿지 않게(aria-hidden만으로는 Tab이 들어감)
+      style={{ width: 104 * scale, height: 110 * scale }}
+    >
+      {/* 말풍선·메뉴·한마디: 들어오고 나가는 움직임(Presence, 2026-11-26) */}
+      <Presence
+        value={open || null}
+        render={(_, cls) => (
         <section
           aria-label="재리"
-          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
+          className={`${cls} hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0`}
+          // 잠든 재리는 눕혀 그려 키가 62px라 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다. 둘 다 크기 배율을 따른다
+          style={{ bottom: pose === "sleep" ? 72 * scale : `calc(100% + 10px)` }}
         >
           <button
             type="button"
@@ -249,8 +301,8 @@ export default function JaeriAssistant({
             <>
               <b className="block text-[15px]">쿨쿨…</b>
               <p className="mt-1 flex flex-col text-[13px]">
-                <span>오늘 질문을 다 썼어요.</span>
-                <span>내일 다시 만나요.</span>
+                <span>질문을 다 썼어요.</span>
+                <span>{formatHm(nextQuotaReset())}에 다시 만나요.</span>
               </p>
             </>
           ) : (
@@ -261,14 +313,34 @@ export default function JaeriAssistant({
               }}
             >
               <b className="block text-[15px]">무엇을 도와 드릴까요?</b>
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                maxLength={500}
-                placeholder="예: 구리시, 모은 돈 1억 5천이면?"
-                aria-label="재리에게 물어보기"
-                className="mt-2 h-9 w-full rounded border-[1.5px] border-[#c9c2a8] bg-white px-2 text-[13px] outline-none focus:border-[#1d1d1f]"
-              />
+              {/* 글이 있으면 오른쪽에 지우기(×): 예시를 채운 뒤 비우고 직접 쓰기 쉽게(사용자 요청 2026-11-26) */}
+              <div className="relative mt-2">
+                <input
+                  ref={askInputRef}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  maxLength={500}
+                  placeholder="예: 구리시, 모은 돈 1억 5천이면?"
+                  aria-label="재리에게 물어보기"
+                  className="h-9 w-full rounded border-[1.5px] border-[#c9c2a8] bg-white pl-2 pr-8 text-[13px] outline-none focus:border-[#1d1d1f]"
+                />
+                {text && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setText("");
+                      askInputRef.current?.focus();
+                    }}
+                    aria-label="입력 지우기"
+                    title="지우기"
+                    className="hm-sheet-enter absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded text-[#6e6e73] hover:bg-[rgba(0,0,0,0.06)] hover:text-[#1d1d1f]"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
+                )}
+              </div>
               <div className="mt-2.5 flex justify-between gap-2">
                 <button type="button" onClick={() => setText(EXAMPLE)} className="hm-retro-btn">
                   예시 보기
@@ -290,13 +362,17 @@ export default function JaeriAssistant({
             재리 숨기기(작은 버튼으로 다시 부를 수 있어요)
           </button>
         </section>
-      )}
-      {menu && (
+        )}
+      />
+      <Presence
+        value={menu || null}
+        render={(_, cls) => (
         <div
           role="menu"
           aria-label="재리와 놀기"
           onPointerDown={(e) => e.stopPropagation()}
-          className={`hm-sheet-enter hm-retro-bubble absolute -left-4 flex flex-col gap-1 ${pose === "sleep" ? SLEEP_BUBBLE_BOTTOM : "bottom-[calc(100%+10px)]"}`}
+          className={`${cls} hm-retro-bubble absolute -left-4 flex flex-col gap-1`}
+          style={{ bottom: pose === "sleep" ? 72 * scale : "calc(100% + 10px)" }}
         >
           {(Object.keys(TREATS) as Treat[]).map((k) => (
             <button key={k} type="button" role="menuitem" onClick={() => give(k)} className="hm-retro-btn justify-start whitespace-nowrap">
@@ -304,25 +380,33 @@ export default function JaeriAssistant({
             </button>
           ))}
         </div>
-      )}
-      {treat && !open && !menu && (
-        <p
-          key={treat.at}
-          role="status"
-          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
-        >
-          {TREATS[treat.kind].say}
-        </p>
-      )}
-      {nudge > 0 && !open && !treat && (
-        <p
-          key={nudge}
-          role="status"
-          className={`hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute ${SLEEP_BUBBLE_BOTTOM} -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
-        >
-          로그인이 필요하다냥
-        </p>
-      )}
+        )}
+      />
+      <Presence
+        value={treat && !open && !menu ? treat : null}
+        render={(t, cls) => (
+          <p
+            key={t.at}
+            role="status"
+            className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+          >
+            {TREATS[t.kind].say}
+          </p>
+        )}
+      />
+      <Presence
+        value={nudge > 0 && !open && !treat ? nudge : null}
+        render={(n, cls) => (
+          <p
+            key={n}
+            role="status"
+            className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+            style={{ bottom: 72 * scale }}
+          >
+            로그인이 필요하다냥
+          </p>
+        )}
+      />
       <button
         type="button"
         onClick={() => {
@@ -332,7 +416,7 @@ export default function JaeriAssistant({
             onOpenChat();
           } else if (open) close();
           else if (!loggedIn) setNudge(Date.now());
-          else if (remaining === 0) onOpenChat(); // 오늘 질문을 다 써 잠든 재리: 상담 패널(지난 대화·남은 수)을 연다
+          else if (remaining === 0) onOpenChat(); // 질문을 다 써 잠든 재리: 상담 패널(지난 대화·남은 수)을 연다
           else setOpen(true);
         }}
         onContextMenu={(e) => {
@@ -352,35 +436,50 @@ export default function JaeriAssistant({
           src={poseSrc(pose)}
           alt={POSE_ALT[pose]}
           draggable={false}
-          className={`hm-jaeri pointer-events-none object-contain ${pose === "sleep" ? "h-[62px] w-[150px]" : "h-[110px] w-[96px]"} drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
+          // 크기는 창 크기 배율로 직접(zoom은 브라우저마다 달라 2026-11-26 크기가 안 바뀐다는 의견 → 너비·높이를 계산해 지정)
+          style={pose === "sleep" ? { width: 150 * scale, height: 62 * scale } : { width: 96 * scale, height: 110 * scale }}
+          className={`hm-jaeri pointer-events-none object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
         />
         {treat?.kind === "churu" && <ChuruStick />}
         {treat?.kind === "play" && <FeatherToy />}
-        {working && loggedIn && !alert && (
-          <span
-            role="status"
-            aria-label="재리가 답을 만드는 중"
-            title="답을 만드는 중"
-            className="hm-retro-bubble hm-retro-bubble-mini absolute -top-8 left-1/2 flex -translate-x-1/2 items-center gap-1 !px-2 !py-1.5"
-          >
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="hm-typing size-1.5 rounded-full bg-[#1d1d1f]" style={{ animationDelay: `${i * 0.18}s` }} />
-            ))}
-          </span>
-        )}
-        {alert && (
-          <span
-            aria-hidden="true"
-            className={`hm-alert absolute left-1/2 grid h-7 w-5 -translate-x-1/2 place-items-center rounded-[5px] border-2 border-[#1d1d1f] bg-[#ff3b30] text-[17px] font-black leading-none text-white shadow-[2px_2px_0_rgba(0,0,0,0.25)] ${pose === "sleep" ? "-top-12" : "-top-8"}`}
-          >
-            !
-          </span>
-        )}
-        {pose === "sleep" && (
-          <span aria-hidden="true" className="hm-zzz absolute -top-3 right-3 text-[13px] font-extrabold text-[#8e8e93]">
-            Z<span className="text-[10px]">z</span>
-          </span>
-        )}
+        {/* 답 만드는 중·답 왔음·잠: 바깥 상자가 들어오고 나가는 움직임, 안쪽은 원래의 반복 움직임 */}
+        <Presence
+          value={working && loggedIn && !alert ? "working" : null}
+          render={(_, cls) => (
+            <span className={`${cls} absolute -top-8 left-1/2 -translate-x-1/2`}>
+              <span
+                role="status"
+                aria-label="재리가 답을 만드는 중"
+                title="답을 만드는 중"
+                className="hm-retro-bubble hm-retro-bubble-mini flex items-center gap-1 !px-2 !py-1.5"
+              >
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="hm-typing size-1.5 rounded-full bg-[#1d1d1f]" style={{ animationDelay: `${i * 0.18}s` }} />
+                ))}
+              </span>
+            </span>
+          )}
+        />
+        <Presence
+          value={alert ? "alert" : null}
+          render={(_, cls) => (
+            <span aria-hidden="true" className={`${cls} absolute left-1/2 -translate-x-1/2 ${pose === "sleep" ? "-top-12" : "-top-8"}`}>
+              <span className="hm-alert grid h-7 w-5 place-items-center rounded-[5px] border-2 border-[#1d1d1f] bg-[#ff3b30] text-[17px] font-black leading-none text-white shadow-[2px_2px_0_rgba(0,0,0,0.25)]">
+                !
+              </span>
+            </span>
+          )}
+        />
+        <Presence
+          value={pose === "sleep" ? "sleep" : null}
+          render={(_, cls) => (
+            <span aria-hidden="true" className={`${cls} absolute -top-3 right-3`}>
+              <span className="hm-zzz block text-[13px] font-extrabold text-[#8e8e93]">
+                Z<span className="text-[10px]">z</span>
+              </span>
+            </span>
+          )}
+        />
       </button>
     </div>
   );
