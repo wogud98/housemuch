@@ -41,20 +41,22 @@ body {
 
 @layer components {
   /* 지도 위에 뜨는 작은 막대·패널: 반투명 재질 */
-  /* 배경 없는 로고(배경 없이 더 잘 보이게, 2026-11-26):
-     1) 같은 색을 1px 옆에 한 번 더 그려 획을 굵게(픽셀 글꼴이 가늘어 지도 위에서 묻힘)
-     2) 흰 테두리 2.5px(가로·세로·대각 12방향) — 어느 지도 색 위에서도 글자 둘레가 끊기지 않게
-     3) 오른쪽 아래로 딱 떨어지는 진한 그림자(픽셀 글꼴과 어울리는 레트로 그림자) + 옅은 번짐 */
+  /* 배경 없는 로고(사용자 시안 2026-11-26: 밝은 글자 + 오른쪽 아래로 길게 밀어낸 진한 입체 그림자).
+     1) 진한 테두리 1.5px(8방향) — 밝은 지도 위에서도 글자 모양이 또렷하게
+     2) 1px씩 쌓은 입체 그림자 2~7px(오른쪽 아래) — 시안의 두꺼운 블록 그림자
+     3) 옅은 번짐 — 지도에서 살짝 떠 보이게 */
   .hm-logo {
     text-shadow:
-      1px 0 0 currentColor,
-      2.5px 0 0 #fff, -2.5px 0 0 #fff, 0 2.5px 0 #fff, 0 -2.5px 0 #fff,
-      2.5px 2.5px 0 #fff, -2.5px 2.5px 0 #fff, 2.5px -2.5px 0 #fff, -2.5px -2.5px 0 #fff,
-      3.5px 1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px -2.5px 0 #fff, 3.5px -1.5px 0 #fff,
-      4px 4px 0 rgba(29, 29, 31, 0.35),
-      0 4px 14px rgba(0, 0, 0, 0.22);
+      1.5px 0 0 #1d1d1f, -1.5px 0 0 #1d1d1f, 0 1.5px 0 #1d1d1f, 0 -1.5px 0 #1d1d1f,
+      1.5px 1.5px 0 #1d1d1f, -1.5px 1.5px 0 #1d1d1f, 1.5px -1.5px 0 #1d1d1f, -1.5px -1.5px 0 #1d1d1f,
+      2px 2px 0 #2c2c2e,
+      3px 3px 0 #2c2c2e,
+      4px 4px 0 #2c2c2e,
+      5px 5px 0 #2c2c2e,
+      6px 6px 0 #2c2c2e,
+      7px 7px 0 #2c2c2e,
+      8px 9px 12px rgba(0, 0, 0, 0.25);
   }
-  /* 강조색 s는 획 굵게 그릴 때도 자기 색을 쓰게(위 currentColor가 s의 색을 따른다) */
   .hm-glass {
     background: rgba(255, 255, 255, 0.74);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
