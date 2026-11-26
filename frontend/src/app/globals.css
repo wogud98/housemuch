@@ -57,6 +57,11 @@ body {
       7px 7px 0 #2c2c2e,
       8px 9px 12px rgba(0, 0, 0, 0.25);
   }
+  /* 자물쇠도 로고와 같은 입체 그림자: drop-shadow를 겹치면 앞 그림자까지 다시 밀려 블록처럼 쌓인다(1px × 3 = 3px) */
+  .hm-lock-3d {
+    filter: drop-shadow(1px 1px 0 #2c2c2e) drop-shadow(1px 1px 0 #2c2c2e) drop-shadow(1px 1px 0 #2c2c2e)
+      drop-shadow(2px 3px 3px rgba(0, 0, 0, 0.25));
+  }
   .hm-glass {
     background: rgba(255, 255, 255, 0.74);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
