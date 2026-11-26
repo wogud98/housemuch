@@ -85,9 +85,9 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
       <div className="hm-loader-vignette" aria-hidden="true" />
 
       <div className="relative flex flex-col items-center gap-5 p-6">
-        {/* 마크: 픽셀 지도 위로 커서가 와서 지역을 누르면 파란 테두리가 그려진다(실제 기능을 축소, 2026-11-26) */}
+        {/* 마크: 픽셀 지도에서 커서가 지역을 누르고, 파란 테두리가 로딩 진행률만큼 차오른다(진행 막대 대신, 2026-11-26) */}
         <div className="hm-loader-mark">
-          <PixelMapMark className="h-auto w-full overflow-visible" />
+          <PixelMapMark className="h-auto w-full overflow-visible" progress={s.progress} />
         </div>
 
         {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
@@ -102,9 +102,6 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
             <span>.</span>
             <span>.</span>
           </span>
-        </div>
-        <div className="hm-loader-bar" aria-hidden="true">
-          <i style={{ width: `${s.progress}%` }} />
         </div>
       </div>
     </div>

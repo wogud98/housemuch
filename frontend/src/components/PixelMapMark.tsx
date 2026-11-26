@@ -3,7 +3,8 @@
  * 그 지역 테두리가 파랗게 그려진다 — 실제 지도에서 지역을 고르는 모습을 그대로 축소해 보여 준다.
  * 칸 하나 = 1단위(20×14). 지역 색은 지도 기본 색 체계(그라파이트), 선택 테두리는 지도와 같은 시스템 블루(#0a84ff),
  * 커서는 사이트 커서(public/cursors/arrow.svg)와 같은 모양·형광 연두. 로고 테마대로 진한 테두리·블록 그림자.
- * 움직임은 globals.css의 .hm-mark-*(4.8초 반복, 움직임 줄이기 설정이면 선택된 모습으로 멈춤).
+ * 커서는 처음부터 지역 위에 있고 화면이 뜨면 바로 누른다. 테두리는 실제 로딩 진행률만큼 차오른다(진행 표시).
+ * 움직임은 globals.css의 .hm-mark-*.
  */
 import { RAMPS } from "@/lib/colors";
 
@@ -46,7 +47,9 @@ function borders(): string {
 }
 const BORDERS = borders();
 
-export default function PixelMapMark({ className = "" }: { className?: string }) {
+/** progress: 0~100. 파란 테두리가 이만큼 그려진다(로딩 진행 표시, 사용자 결정 2026-11-26) */
+export default function PixelMapMark({ className = "", progress = 100 }: { className?: string; progress?: number }) {
+  const done = progress >= 100;
   return (
     <svg viewBox="-0.5 -0.5 21 15" aria-hidden="true" className={className}>
       <defs>
@@ -63,13 +66,13 @@ export default function PixelMapMark({ className = "" }: { className?: string })
         <path d={BORDERS} stroke="#1d1d1f" strokeWidth={0.12} fill="none" />
       </g>
       {/* 고른 지역: 서리 낀 유리처럼 살짝 밝아지고, 파란 테두리가 한 바퀴 그려진다(빛 두 겹은 지도 선택 테두리와 같은 느낌) */}
-      <path className="hm-mark-frost" d={SELECTED} fill="rgba(255,255,255,0.22)" />
-      <path className="hm-mark-glow" d={SELECTED} pathLength={100} fill="none" stroke="#0a84ff" strokeWidth={0.9} strokeOpacity={0.35} strokeLinejoin="round" />
-      <path className="hm-mark-line" d={SELECTED} pathLength={100} fill="none" stroke="#0a84ff" strokeWidth={0.32} strokeLinejoin="round" />
+      <path className="hm-mark-frost" d={SELECTED} fill="rgba(255,255,255,0.22)" style={{ opacity: done ? 1 : 0 }} />
+      <path className="hm-mark-glow" d={SELECTED} pathLength={100} fill="none" stroke="#0a84ff" strokeWidth={0.9} strokeOpacity={0.35} strokeLinejoin="round" style={{ strokeDashoffset: 100 - progress }} />
+      <path className="hm-mark-line" d={SELECTED} pathLength={100} fill="none" stroke="#0a84ff" strokeWidth={0.32} strokeLinejoin="round" style={{ strokeDashoffset: 100 - progress }} />
       {/* 누른 자리의 물결 */}
       <circle className="hm-mark-ripple" cx={10.5} cy={7} r={1.6} fill="none" stroke="#f2f2f4" strokeWidth={0.18} />
       {/* 사이트 커서: 끝이 (10.5, 7)에 닿는다. 32단위 커서 그림을 0.11배 */}
-      <g className="hm-mark-cursor-move">
+      <g>
         <g transform="translate(10.5 7) scale(0.11) translate(-5 -3.2)">
           <g className="hm-mark-cursor-press">
             <path d="M5 3.2 L5 23.6 L10.3 19.2 L13.8 27.2 L17.6 25.5 L14.2 17.8 L21 17.8 Z" transform="translate(2 2.4)" fill="#2c2c2e" />
