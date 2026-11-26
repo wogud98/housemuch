@@ -21,6 +21,19 @@ import {
   nextQuotaReset,
   useChatActivity,
 } from "@/lib/assistant";
+import {
+  type Antic,
+  ANTIC_MS,
+  ANTIC_SPRITES,
+  type AnticSprite,
+  anticFrame,
+  FAT_MS,
+  FAT_REST,
+  nextGapMs,
+  pickAntic,
+  SPRITE_PX,
+  SPRITE_SCALE,
+} from "@/lib/jaeriAntics";
 
 // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
 // 지도 사용법 카드가 뜨는 기기는 카드를 닫은 뒤에 띄운다(같은 아래 가운데라 겹침)
@@ -178,6 +191,49 @@ export default function JaeriAssistant({
   const restPose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
   // 답을 만드는 동안은 잠들지 않고 단계별 그림(생각·자료 읽기·메모)
   const pose: JaeriPose = treat ? TREATS[treat.kind].pose : working && loggedIn ? poseForStage(stage) : restPose;
+  // 혼자 놀기(사용자 요청 2026-11-26, lib/jaeriAntics): 깨어 앉아 있고 한가할 때만 가끔. 말풍선·메뉴·상담 창이
+  // 열려 있거나, 움직임 줄이기 설정이면 하지 않는다. 츄르를 먹으면 FAT_MS 동안 통통한 그림
+  const [fatUntil, setFatUntil] = useState(0);
+  const fat = now > 0 && now < fatUntil;
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const idle = pose === "sit" && loggedIn && !open && !menu && !chatOpen && !hidden && !phone && !reduceMotion;
+  const [antic, setAntic] = useState<{ kind: Antic; start: number; r: number } | null>(null);
+  const [tick, setTick] = useState(0); // 놀이 중 그림을 바꾸려고 다시 그리는 시각
+  if (antic && !idle) setAntic(null); // 말을 걸거나 잠들면 바로 멈춘다
+  useEffect(() => {
+    if (!idle || antic) return;
+    const t = window.setTimeout(() => {
+      if (document.visibilityState !== "visible") return; // 안 보는 탭에서는 놀지 않는다
+      const start = performance.now();
+      setAntic({ kind: pickAntic(Math.random(), Date.now() < fatUntil), start, r: Math.random() });
+      setTick(start);
+    }, nextGapMs(Math.random()));
+    return () => window.clearTimeout(t);
+  }, [idle, antic, fatUntil]);
+  useEffect(() => {
+    if (!antic) return;
+    let raf = 0;
+    const step = () => {
+      const t = performance.now();
+      if (t - antic.start >= ANTIC_MS[antic.kind]) {
+        setAntic(null);
+        return;
+      }
+      setTick(t);
+      raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [antic]);
+  const frame = antic ? anticFrame(antic.kind, tick - antic.start, fat, antic.r) : null;
+  // 지금 보일 그림: 놀이 그림 > 통통한 평소 그림(앉아 있을 때) > 원래 자세
+  const sprite: AnticSprite | null = frame?.sprite ?? (fat && pose === "sit" && !treat ? FAT_REST : null);
+  const spriteSize = sprite ? SPRITE_PX[sprite] : null;
+  // 그림을 미리 받아 둔다(처음 놀 때 깜빡이지 않게)
+  useEffect(() => {
+    for (const n of ANTIC_SPRITES) new Image().src = `/assistant/${n}.webp`;
+  }, []);
+
   // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다. 로그인 전에는 늘 자고 있으니 잠꼬대 말풍선은 그대로 둔다
   const asleep = pose === "sleep" && loggedIn;
   useEffect(() => {
@@ -239,6 +295,7 @@ export default function JaeriAssistant({
     if (loggedIn) markChatActivity(); // 로그인 전에는 잠깐 깨서 먹고/놀고 다시 잔다
     setNow(() => Date.now());
     setTreat((t) => ({ kind, at: (t?.at ?? 0) + 1 }));
+    if (kind === "churu" && loggedIn) setFatUntil(() => Date.now() + TREAT_MS + FAT_MS); // 먹고 나면 한동안 통통
   };
   const close = () => {
     setOpen(false);
@@ -395,6 +452,17 @@ export default function JaeriAssistant({
         )}
       />
       <Presence
+        value={frame?.say && !open && !treat ? frame.say : null}
+        render={(say, cls) => (
+          <p
+            role="status"
+            className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-2 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+          >
+            {say}
+          </p>
+        )}
+      />
+      <Presence
         value={nudge > 0 && !open && !treat ? nudge : null}
         render={(n, cls) => (
           <p
@@ -429,16 +497,25 @@ export default function JaeriAssistant({
         aria-label={alert ? "상담 답이 왔어요. 상담 열기" : pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
         className="group absolute bottom-0 right-0 block select-none"
+        style={frame && frame.x !== 0 ? { translate: `${frame.x * scale}px 0` } : undefined}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img
-          key={pose}
+          // 놀이 중에는 그림만 바꾸고 다시 붙이지 않는다(붙일 때마다 나타나는 움직임이 다시 돌지 않게)
+          key={antic ? `antic-${antic.start}` : pose}
           data-dock-body // 범례가 겹침을 잴 때 빈 자리 말고 실제 그림 크기로(lib/dockLayout)
-          src={poseSrc(pose)}
-          alt={POSE_ALT[pose]}
+          src={sprite ? `/assistant/${sprite}.webp` : poseSrc(pose)}
+          alt={sprite ? (fat ? "통통해진 재리" : "혼자 노는 재리") : POSE_ALT[pose]}
           draggable={false}
           // 크기는 창 크기 배율로 직접(zoom은 브라우저마다 달라 2026-11-26 크기가 안 바뀐다는 의견 → 너비·높이를 계산해 지정)
-          style={pose === "sleep" ? { width: 150 * scale, height: 62 * scale } : { width: 96 * scale, height: 110 * scale }}
+          style={{
+            ...(spriteSize
+              ? { width: spriteSize[0] * SPRITE_SCALE * scale, height: spriteSize[1] * SPRITE_SCALE * scale }
+              : pose === "sleep"
+                ? { width: 150 * scale, height: 62 * scale }
+                : { width: 96 * scale, height: 110 * scale }),
+            scale: frame?.flip ? "-1 1" : undefined, // 걷기 그림은 오른쪽을 봐서, 왼쪽으로 갈 때 뒤집는다
+          }}
           className={`hm-jaeri pointer-events-none object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
         />
         {treat?.kind === "churu" && <ChuruStick />}
