@@ -7,10 +7,17 @@ export type Box = { left: number; right: number; top: number; bottom: number };
 
 export const DOCK_GAP_PX = 12;
 
-/** 범례를 얼마나 올려야 하는지(px). 가로로 안 겹치면 0, 겹치면 단추 줄 위로 gap만큼 띄울 만큼 */
-export function legendLift(legend: Box, dock: Box, gap = DOCK_GAP_PX): number {
-  const overlapX = legend.right + gap > dock.left && legend.left - gap < dock.right;
-  if (!overlapX) return 0;
-  // legend.bottom은 올리기 전 자리 기준(호출하는 쪽이 지금 올린 만큼을 빼서 넘긴다)
-  return Math.max(0, legend.bottom - dock.top + gap);
+/**
+ * 범례를 얼마나 올려야 하는지(px). 단추 줄 전체가 아니라 단추 하나하나를 본다:
+ * 가로로 실제 겹치는 단추들 중 가장 높은 것 위로만 gap만큼 띄운다(겹치지 않는 재리처럼 키 큰 것 때문에
+ * 지나치게 올라가던 문제, 사용자 보고 2026-11-26). 하나도 안 겹치면 0.
+ * legend.bottom은 올리기 전 자리 기준이다.
+ */
+export function legendLift(legend: Box, items: readonly Box[], gap = DOCK_GAP_PX): number {
+  let lift = 0;
+  for (const it of items) {
+    const overlapX = legend.right + gap > it.left && legend.left - gap < it.right;
+    if (overlapX) lift = Math.max(lift, legend.bottom - it.top + gap);
+  }
+  return Math.max(0, lift);
 }

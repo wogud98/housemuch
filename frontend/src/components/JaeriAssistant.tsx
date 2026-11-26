@@ -433,6 +433,7 @@ export default function JaeriAssistant({
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img
           key={pose}
+          data-dock-body // 범례가 겹침을 잴 때 빈 자리 말고 실제 그림 크기로(lib/dockLayout)
           src={poseSrc(pose)}
           alt={POSE_ALT[pose]}
           draggable={false}

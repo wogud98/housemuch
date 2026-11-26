@@ -270,7 +270,12 @@ export default function KoreaMap() {
       // 범례의 세로 자리는 움직이는 중일 수 있어(올라가는 중·펼쳐지는 중) 재지 않는다. 움직이지 않는 지도 틀 아래에서
       // 정해진 거리(LEGEND_BOTTOM_PX)로 "올리기 전" 아래 끝을 계산한다 — 움직이는 중에 재서 계속 더 올라가던 문제(2026-11-26)
       const bottom = h.bottom - LEGEND_BOTTOM_PX;
-      const next = visible ? legendLift({ left: l.left, right: l.right, top: bottom - l.height, bottom }, d) : 0;
+      // 단추 하나하나의 자리(겹치는 것만 본다). 칸 안에 실제 그림 표시(data-dock-body)가 있으면 그 크기로
+      // (재리 칸은 깨어 있을 때 키라, 누워 자는 재리 위의 빈 자리까지 피하던 문제). 숨겨진 단추(폭 0)는 뺀다
+      const items = [...dock.children]
+        .map((c) => (c.querySelector("[data-dock-body]") ?? c).getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      const next = visible ? legendLift({ left: l.left, right: l.right, top: bottom - l.height, bottom }, items) : 0;
       if (next !== lift) {
         lift = next;
         host.style.setProperty("--hm-legend-lift", `${lift}px`);
