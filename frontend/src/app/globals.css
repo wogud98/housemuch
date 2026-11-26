@@ -764,6 +764,9 @@ html[data-hm-seen] .hm-loader {
   display: block;
   max-width: 0;
   overflow: hidden;
+  /* 접혀 있을 때도 한 줄로: 줄바꿈되면 폭 0인 글이 여러 줄로 쌓여 상자가 길어지고 ⓘ가 위로 밀렸다(2026-11-26) */
+  white-space: nowrap;
+  max-height: 28px;
   opacity: 0;
   transition:
     max-width 0.45s var(--hm-ease-in-out),
@@ -798,6 +801,10 @@ html[data-hm-seen] .hm-loader {
   .maplibregl-ctrl-attrib-inner {
     line-height: 16px;
     padding: 6px 0;
+  }
+  .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+    white-space: normal;
+    max-height: none;
   }
 }
 /* 출처 사이 구분선(|)은 파란색(KoreaMap이 MapLibre가 쓴 " | "를 이 span으로 감싼다) */
