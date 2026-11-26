@@ -1,7 +1,7 @@
 /**
  * 생활 시설 칩·마커 모양 (T-010, 애플 HIG 방향으로 개편 2026-11-19).
  *
- * 누구나 알아보는 아이콘으로 구분한다: 학교 = 학사모, 병원 = 십자가 붙은 건물, 마트 = 쇼핑카트.
+ * 누구나 알아보는 아이콘으로 구분한다: 학교 = 학사모, 유치원 = 아기 얼굴, 병원 = 십자가 붙은 건물, 마트 = 쇼핑카트.
  * 아이콘 모양이 다르므로 색만으로 구분하지 않는다(색각 이상 사용자 배려).
  * 색은 시세 색(인디고)과 겹치지 않고, 흰 아이콘과 대비 3:1 이상인 청록·빨강·주황(애플 시스템 색의 진한 변형).
  *
@@ -10,7 +10,18 @@
  */
 import type { FacilityKind } from "@/lib/api";
 
-export const FACILITY_KINDS: readonly FacilityKind[] = ["school", "hospital", "store"];
+/**
+ * 생활 시설 대분류(사용자 결정 2026-11-26: 칩이 늘어나도 찾기 쉽게 묶음). 서버는 세부 종류(kind)로 다루고 화면만 묶는다.
+ * 새 시설은 여기 한 곳에만 넣으면 칩·지도 아이콘·요청이 모두 따라간다(FACILITY_KINDS는 이 목록에서 만든다).
+ * 예정: 교육 ← 어린이집, 의료 ← 약국, 생활 ← 공원(데이터 승인·신청 뒤)
+ */
+export const FACILITY_GROUPS: readonly { label: string; kinds: readonly FacilityKind[] }[] = [
+  { label: "교육", kinds: ["school", "kindergarten"] },
+  { label: "의료", kinds: ["hospital"] },
+  { label: "생활", kinds: ["store"] },
+];
+
+export const FACILITY_KINDS: readonly FacilityKind[] = FACILITY_GROUPS.flatMap((g) => g.kinds);
 
 /** 24×24 선 아이콘: path 목록 + 원(cx, cy, r) 목록. 칩(SVG)과 지도 이미지(Canvas)가 같은 모양을 쓴다. */
 export interface IconShape {
@@ -29,6 +40,21 @@ export const FACILITY_STYLE: Record<FacilityKind, { label: string; color: string
         "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z",
         "M22 10v6",
         "M6 12.5V16a6 3 0 0 0 12 0v-3.5",
+      ],
+      strokeWidth: 2,
+    },
+  },
+  kindergarten: {
+    label: "유치원",
+    color: "#7A4FD0",
+    hint: "국공립·사립 유치원(유치원알리미)",
+    // Lucide baby(ISC)
+    icon: {
+      paths: [
+        "M9 12h.01",
+        "M15 12h.01",
+        "M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5",
+        "M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1",
       ],
       strokeWidth: 2,
     },

@@ -1,4 +1,4 @@
-"""생활 시설(학교·병원·마트) 분류 규칙 (T-010).
+"""생활 시설(학교·유치원·병원·마트) 분류 규칙 (T-010, 유치원 2026-11-26).
 
 지도 칩 3개(학교·병원·마트)가 그대로 kind가 된다. category는 칩 안의 세부 종류다.
 범위(2026-11-19 사용자 결정): 초·중·고 학교, 병원급 이상 병원, 대형마트·백화점·전통시장.
@@ -15,6 +15,7 @@ class FacilityKind(StrEnum):
     SCHOOL = "school"  # 학교
     HOSPITAL = "hospital"  # 병원
     STORE = "store"  # 마트(대형마트·백화점·쇼핑몰·전통시장)
+    KINDERGARTEN = "kindergarten"  # 유치원(국공립·사립)
 
 
 class FacilitySource(StrEnum):
@@ -24,6 +25,7 @@ class FacilitySource(StrEnum):
     HIRA = "hira"  # 건강보험심사평가원 병원정보서비스
     LARGE_STORE = "large_store"  # 행정안전부 생활_대규모점포 조회서비스
     MARKET_STD = "market_std"  # 전국전통시장표준데이터(소상공인시장진흥공단)
+    KINDERGARTEN = "kindergarten"  # 유치원알리미 기본현황(교육부)
 
 
 # 대한민국 범위(대략). 이 밖의 좌표는 잘못된 값으로 보고 버린다(0,0 같은 빈 값 포함).
@@ -185,4 +187,27 @@ def parse_store(item: dict[str, Any]) -> FacilityRecord | None:
         source_id=source_id,
         source_date=parse_date(_text(item, "LAST_MDFCN_PNT")),
         srid=STORE_SRID,
+    )
+
+
+def parse_kindergarten(item: dict[str, Any]) -> FacilityRecord | None:
+    """유치원알리미 기본현황(basicInfo2) 한 건 → FacilityRecord.
+
+    실제 응답(2026-11-26, 서초구 24곳·수원 장안구 37곳): kindercode(고유 ID), kindername, establish(공립·사립(법인) 등),
+    addr(도로명), lttdcdnt·lngtcdnt(위도·경도 문자열, WGS84), odate(개원일 YYYYMMDD). 폐원은 목록에 없다.
+    """
+    source_id, name = _text(item, "kindercode"), _text(item, "kindername")
+    if not source_id or not name:
+        return None
+    point = parse_point(item.get("lngtcdnt"), item.get("lttdcdnt"))
+    return FacilityRecord(
+        kind=FacilityKind.KINDERGARTEN,
+        category=_text(item, "establish") or "유치원",
+        name=name,
+        address=_text(item, "addr") or None,
+        lng=point[0] if point else None,
+        lat=point[1] if point else None,
+        source=FacilitySource.KINDERGARTEN,
+        source_id=source_id,
+        source_date=None,
     )

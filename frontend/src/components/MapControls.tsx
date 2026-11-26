@@ -4,7 +4,7 @@ import FacilityIcon from "@/components/FacilityIcon";
 import DockPanel from "@/components/DockPanel";
 import type { FacilityKind } from "@/lib/api";
 import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
-import { FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
+import { FACILITY_GROUPS, FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 import { REDEV_STAGES } from "@/lib/mapStyle";
 import { CURSOR_BASE_PX, CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
 
@@ -67,8 +67,12 @@ export default function MapControls({
       >
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold">생활 시설</span>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="생활 시설">
-              {FACILITY_KINDS.map((k) => {
+            {/* 대분류(교육·의료·생활)마다 한 줄: lib/facilities FACILITY_GROUPS */}
+            {FACILITY_GROUPS.map((group) => (
+              <div key={group.label} className="flex items-center gap-2">
+                <span className="w-7 flex-none text-[11px] font-semibold text-[#6e6e73]">{group.label}</span>
+                <div className="flex flex-1 flex-wrap gap-1.5" role="group" aria-label={`생활 시설 ${group.label}`}>
+                  {group.kinds.map((k) => {
                 const on = !!value.facilities[k];
                 const st = FACILITY_STYLE[k];
                 return (
@@ -102,7 +106,9 @@ export default function MapControls({
                   </button>
                 );
               })}
-            </div>
+                </div>
+              </div>
+            ))}
             {activeKinds.length > 0 && (
               <p className="text-[11px] leading-snug text-[#6e6e73]">
                 지도를 더 확대하면 보입니다.

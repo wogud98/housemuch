@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { facilitiesToGeoJSON, facilitiesUrl } from "./api";
-import { enabledKinds, FACILITY_STYLE, facilityImageId, iconImageExpression } from "./facilities";
+import { enabledKinds, FACILITY_KINDS,
+  FACILITY_STYLE, facilityImageId, iconImageExpression } from "./facilities";
 
 describe("생활 시설", () => {
   it("켜진 칩만, 항상 같은 순서로 보낸다", () => {
@@ -47,13 +48,13 @@ describe("생활 시설", () => {
   it("지도는 종류마다 아이콘 이미지를 고르고, 이미지 이름은 등록할 때와 같다", () => {
     expect(iconImageExpression()).toEqual(["concat", "hm-facility-", ["get", "kind"]]);
     expect(facilityImageId("hospital")).toBe("hm-facility-hospital");
-    expect(new Set(Object.values(FACILITY_STYLE).map((s) => s.color)).size).toBe(3);
+    expect(new Set(Object.values(FACILITY_STYLE).map((s) => s.color)).size).toBe(FACILITY_KINDS.length); // 시설마다 다른 색
   });
 
   it("종류마다 서로 다른 아이콘 모양이 있다(색만으로 구분하지 않음)", () => {
     const shapes = Object.values(FACILITY_STYLE).map((s) => s.icon.paths.join("|"));
     expect(shapes.every((p) => p.length > 0)).toBe(true);
-    expect(new Set(shapes).size).toBe(3);
+    expect(new Set(shapes).size).toBe(FACILITY_KINDS.length); // 시설마다 다른 모양
   });
 
   it("아이콘 색은 흰 그림과 대비 3:1 이상이다", () => {
@@ -65,5 +66,14 @@ describe("생활 시설", () => {
     for (const { color } of Object.values(FACILITY_STYLE)) {
       expect(1.05 / (lum(color) + 0.05)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("생활 시설 대분류", () => {
+  it("모든 시설이 정확히 한 대분류에 들어 있다", async () => {
+    const { FACILITY_GROUPS } = await import("./facilities");
+    const all = FACILITY_GROUPS.flatMap((g) => g.kinds);
+    expect(new Set(all).size).toBe(all.length); // 겹침 없음
+    expect([...all].sort()).toEqual(Object.keys(FACILITY_STYLE).sort()); // 빠짐 없음
   });
 });

@@ -3,14 +3,14 @@ import type { TradeRow } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
 
 /**
- * 거래 줄 오른쪽: 오르내림 칸 + 거래 금액(지역·단지 패널이 함께 씀, 2026-11-26 공통화).
- * 오르내림 칸은 늘 같은 폭이라 줄마다 화살표·금액 자리가 같다. 폭은 화살표 칩에 꼭 맞게 좁혀
- * 왼쪽 날짜·면적·층이 한 줄에 들어가게 했다(사용자 의견: 말줄임 대신 공간 확보).
+ * 거래 줄 오른쪽: 거래 금액과, 금액 끝("만") 오른쪽 위의 작은 오르내림 표시(지역·단지 패널 공통, 사용자 결정 2026-11-26).
+ * 오르내림 표시 자리(오른쪽 2.8rem)는 표시가 없는 줄에도 늘 비워 둬서 줄마다 금액 끝이 같은 자리에 온다.
  */
 export default function TradePrice({ trade: t, muted }: { trade: TradeRow; muted: boolean }) {
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <span className="flex w-[3.6rem] justify-start">
+    <span className="relative shrink-0 whitespace-nowrap pr-[2.8rem] text-right font-semibold tabular-nums">
+      {formatKrwExact(t.price_krw)}
+      <span className="absolute -top-1.5 right-0 flex w-[2.7rem] justify-start">
         <PriceArrow
           price={t.price_krw}
           prev={t.prev_price_krw}
@@ -19,9 +19,9 @@ export default function TradePrice({ trade: t, muted }: { trade: TradeRow; muted
           area={t.area_m2}
           floor={t.floor}
           muted={muted}
+          compact
         />
       </span>
-      <span className="w-[6rem] text-right font-semibold tabular-nums">{formatKrwExact(t.price_krw)}</span>
     </span>
   );
 }

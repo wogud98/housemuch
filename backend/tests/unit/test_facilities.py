@@ -7,6 +7,7 @@ from app.domain.facilities import (
     FacilitySource,
     parse_date,
     parse_hospital,
+    parse_kindergarten,
     parse_point,
     parse_school,
     parse_store,
@@ -121,3 +122,28 @@ def test_store_scope_and_bad_coordinates() -> None:
     assert blank is not None and (blank.lng, blank.lat) == (None, None)
     weird = parse_store({**STORE, "CRD_INFO_X": "127.04", "CRD_INFO_Y": "37.58"})
     assert weird is not None and weird.lng is None  # TM 좌표가 아닌 값은 버린다
+
+
+# 유치원알리미 실제 응답(2026-11-26, 서초구) 한 건에서 필요한 필드만 옮김
+KINDERGARTEN = {
+    "kindercode": "196f00e6-793a-4f41-bcef-99bef725d1f3",
+    "kindername": "한신유치원",
+    "establish": "사립(법인)",
+    "addr": "서울특별시 서초구 잠원로3길 31",
+    "lttdcdnt": "37.5093620298",
+    "lngtcdnt": "127.0049991855",
+}
+
+
+def test_kindergarten_is_parsed() -> None:
+    r = parse_kindergarten(KINDERGARTEN)
+    assert r is not None
+    assert r.kind is FacilityKind.KINDERGARTEN and r.source is FacilitySource.KINDERGARTEN
+    assert (r.name, r.category) == ("한신유치원", "사립(법인)")
+    assert r.lng is not None and r.lat is not None and abs(r.lat - 37.50936) < 1e-4
+
+
+def test_kindergarten_without_id_or_coordinates() -> None:
+    assert parse_kindergarten({**KINDERGARTEN, "kindercode": ""}) is None
+    r = parse_kindergarten({**KINDERGARTEN, "lttdcdnt": "", "lngtcdnt": ""})
+    assert r is not None and r.lng is None  # 좌표가 없으면 주소로 좌표 찾기 대상

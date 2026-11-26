@@ -29,6 +29,7 @@ import httpx
 
 from app.ai.provider import embed_documents
 from app.clients.datago import DatagoClient
+from app.clients.kindergarten import KindergartenClient
 from app.clients.vworld import VworldClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -43,7 +44,7 @@ from app.services.boundaries import (
     load_boundaries,
 )
 from app.services.facilities_import import SOURCES as FACILITY_SOURCES
-from app.services.facilities_import import import_source
+from app.services.facilities_import import import_kindergartens, import_source
 from app.services.geocoding import geocode_complexes, geocode_facilities
 from app.services.ingest import ingest_month, sync_regions
 from app.services.knowledge_index import index_knowledge, knowledge_root
@@ -54,6 +55,13 @@ from app.services.regions import build_all_outlines
 from app.workers.main import KST
 
 logger = logging.getLogger(__name__)
+
+
+def _kindergarten_client(http: httpx.AsyncClient) -> KindergartenClient:
+    key = get_settings().kindergarten_api_key
+    if key is None or not key.get_secret_value().strip():
+        raise SystemExit("KINDERGARTEN_API_KEY가 설정되지 않았습니다(backend/.env).")
+    return KindergartenClient(key.get_secret_value(), http)
 
 
 def make_client(http: httpx.AsyncClient) -> DatagoClient:
@@ -128,7 +136,11 @@ async def _run(args: argparse.Namespace) -> None:
             n = await build_all_outlines(session, missing_only=args.missing_only)
             print(f"선택 테두리 {n}곳 저장")
         elif args.command == "import-facilities":
-            fr = await import_source(session, make_client(http), FacilitySource(args.source))
+            src = FacilitySource(args.source)
+            if src is FacilitySource.KINDERGARTEN:
+                fr = await import_kindergartens(session, _kindergarten_client(http))
+            else:
+                fr = await import_source(session, make_client(http), src)
             print(
                 f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
                 f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
@@ -202,8 +214,14 @@ def main() -> None:
         "build-outlines", help="선택 테두리(확대 단계별 바깥 경계)를 미리 계산해 저장"
     )
     bo.add_argument("--missing-only", action="store_true", help="아직 계산 안 된 지역만")
-    fi = sub.add_parser("import-facilities", help="생활 시설(학교·병원·마트) 수집 → facilities")
-    fi.add_argument("--source", required=True, choices=[s.value for s in FACILITY_SOURCES])
+    fi = sub.add_parser(
+        "import-facilities", help="생활 시설(학교·병원·마트·유치원) 수집 → facilities"
+    )
+    fi.add_argument(
+        "--source",
+        required=True,
+        choices=[s.value for s in FACILITY_SOURCES] + [FacilitySource.KINDERGARTEN.value],
+    )
     sub.add_parser("geocode-facilities", help="좌표가 없는 생활 시설(마트 등) 주소 → 좌표")
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
