@@ -7,6 +7,7 @@ from sqlalchemy import case, cast, exists, func, literal, literal_column, select
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.domain.housing import RegionLevel
 from app.domain.outlines import ISLAND_AREA_RATIO, ORIGINAL_TOLERANCE_DEG, OUTLINE_LODS
@@ -216,7 +217,9 @@ async def dong_label_points(session: AsyncSession) -> list[tuple[str, str, str]]
     도형 안에서 가장 넓게 여유가 있는 곳(가장 큰 내접원의 중심)이라 좁고 긴 동도 글자가 경계 안에 놓인다.
     """
     # 결과 묶음의 center 칸을 꺼내는 문법이라 SQL 글로 쓴다(값을 넣지 않는 고정 글)
-    center = literal_column("ST_AsGeoJSON((ST_MaximumInscribedCircle(regions.geom)).center, 6)")
+    center: ColumnElement[str] = literal_column(
+        "ST_AsGeoJSON((ST_MaximumInscribedCircle(regions.geom)).center, 6)"
+    )
     stmt = (
         select(Region.code, Region.full_name, center)
         .where(Region.level == RegionLevel.DONG, Region.geom.is_not(None))
