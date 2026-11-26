@@ -51,7 +51,7 @@ terraform output    # 아래 GitHub 설정에 옮겨 적을 값
 
 ### 2. 비밀값(SSM Parameter Store, SecureString)
 경로 `/housemuch/prod/` 아래, 이름은 환경변수 이름 그대로.
-API 키는 `AWS_PROFILE=housemuch-prod scripts/deploy/env-to-ssm.sh`가 `backend/.env`에서 옮긴다(값은 출력하지 않음).
+API 키는 `AWS_PROFILE=housemuch-prod scripts/deploy/env-to-ssm.sh`가 `backend/.env`에서 옮긴다(값은 출력하지 않음). 새로 받은 키 하나만이면 `… env-to-ssm.sh KINDERGARTEN_API_KEY`처럼 이름을 준다.
 나머지(DB 비밀번호·DATABASE_URL·ORIGIN_SECRET·LLM_TIER)는 직접:
 ```sh
 p() { aws ssm put-parameter --type SecureString --overwrite --name "/housemuch/prod/$1" --value "$2"; }
