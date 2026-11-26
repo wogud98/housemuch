@@ -1495,11 +1495,13 @@ export default function KoreaMap() {
       {chatMounted && (
         <div
           inert={!chatOpen}
-          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] sm:inset-x-auto sm:bottom-auto sm:top-[var(--hm-top)] ${
+          // 움직임 대상은 translate(Tailwind 4의 translate-x/y는 transform이 아니라 translate 속성이라 예전엔 움직임이 없었다, 2026-11-26).
+          // starting:는 처음 나타날 때(상담 창을 처음 열 때)의 출발 모습: 옆(휴대폰은 아래)에서 미끄러져 들어온다
+          className={`absolute inset-x-4 bottom-8 z-40 flex transition-[translate,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none sm:inset-x-auto sm:bottom-auto sm:top-[var(--hm-top)] ${
             chatSide === "right" ? "sm:right-4" : "sm:left-4"
           } ${
             chatOpen
-              ? "translate-x-0 translate-y-0 opacity-100"
+              ? `translate-x-0 translate-y-0 opacity-100 starting:opacity-0 max-sm:starting:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:starting:translate-x-[calc(100%+2rem)]" : "sm:starting:-translate-x-[calc(100%+2rem)]"}`
               : `pointer-events-none opacity-0 max-sm:translate-y-[calc(100%+2rem)] ${chatSide === "right" ? "sm:translate-x-[calc(100%+2rem)]" : "sm:-translate-x-[calc(100%+2rem)]"}`
           }`}
         >
