@@ -57,15 +57,18 @@ export default function Legend({
         type="button"
         onClick={() => setCollapsed(false)}
         aria-expanded={false}
-        aria-label="범례 펼치기"
-        className="hm-glass flex min-h-11 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold text-[#1d1d1f]"
+        aria-label="범례 펼치기(색이 진할수록 시세가 높음)"
+        title="범례 펼치기"
+        className="hm-glass flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
       >
-        <span className="flex h-3 w-12 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
+        {/* 접혀 있어도 색이 가격을 뜻한다는 걸 알 수 있게 양 끝에 Low·High(사용자 요청 2026-11-26) */}
+        <span className="text-[#6e6e73]">Low</span>
+        <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
           {ramp.map((c) => (
             <span key={c} className="flex-1" style={{ background: c }} />
           ))}
         </span>
-        범례
+        <span>High</span>
       </button>
     );
   }
