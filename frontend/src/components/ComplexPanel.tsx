@@ -8,6 +8,7 @@ import BackButton from "@/components/BackButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
+import RoadviewLink from "@/components/RoadviewLink";
 import TradePrice from "@/components/TradePrice";
 import TradeSort from "@/components/TradeSort";
 
@@ -99,6 +100,7 @@ export default function ComplexPanel({
         {!detail && !error && <p className="text-sm text-[#6e6e73]">불러오는 중입니다…</p>}
         {detail && (
           <>
+            <RoadviewLink lat={detail.lat} lng={detail.lng} />
             {detail.median_per_m2 != null && (
               <div className="hm-group px-4 py-3.5">
                 <p className="text-[13px] text-[#6e6e73]">최근 12개월 거래 {detail.n}건 평당 중위가</p>
