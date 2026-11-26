@@ -62,6 +62,7 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
+      data-map-cover // 지역에 맞춰 이동할 때 이 패널을 피한다(KoreaMap fitRegion)
       className={`hm-sheet relative flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] ${PANEL_WIDTH_CLASS}`}
     >
       <PanelResizer />

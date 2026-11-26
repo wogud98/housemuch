@@ -30,6 +30,7 @@ export default function RegionPanel({
   regulated = null,
   regulatedNote = "",
   onOpenComplex,
+  onFitRegion,
   onBack,
   onScrollPos,
   restoreScroll = null,
@@ -41,6 +42,7 @@ export default function RegionPanel({
   regulated?: RegulatedArea | null; // 이 지역이 속한 대출 규제지역(없으면 null)
   regulatedNote?: string; // 규제지역 대출 규제 요약
   onOpenComplex?: (complexId: number) => void; // 거래 줄을 두 번 누르면 그 단지로
+  onFitRegion?: () => void; // 이 지역을 지도에 꽉 차게(지도 더블클릭과 같음). 좁은 창에서 패널이 지도를 가려 더블클릭이 어려울 때
   onBack?: () => void; // 되돌아갈 화면이 있으면 머리에 "‹ 이전"
   onScrollPos?: (y: number) => void; // 본문 스크롤 위치(단지로 갔다 돌아올 때 되살리려고)
   restoreScroll?: number | null; // 되돌아왔을 때 맞출 스크롤 위치
@@ -94,6 +96,7 @@ export default function RegionPanel({
   return (
     <section
       aria-label="지역 상세"
+      data-map-cover // 지역에 맞춰 이동할 때 이 패널을 피한다(KoreaMap fitRegion)
       className={`hm-sheet relative flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] ${PANEL_WIDTH_CLASS}`}
     >
       <PanelResizer />
@@ -122,6 +125,22 @@ export default function RegionPanel({
         {/* 면적 단위 [㎡ | 평] + 닫기 */}
         <div className="flex shrink-0 items-center gap-2">
           <AreaUnitSwitch />
+          {onFitRegion && (
+            <button
+              type="button"
+              onClick={onFitRegion}
+              className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#0066cc] hover:bg-[rgba(0,113,227,0.12)]"
+              aria-label="지도에서 이 지역으로 이동"
+              title="지도에서 이 지역으로 이동 · 지도 더블클릭과 같음"
+            >
+              {/* 조준 표시: 이 지역에 맞춰 보기 */}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="6.5" />
+                <path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" />
+                <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          )}
         <button
           type="button"
           onClick={onClose}

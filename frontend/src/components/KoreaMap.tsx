@@ -119,7 +119,7 @@ import { markChatActivity } from "@/lib/assistant";
 import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
 import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
-import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
+import { boundsOf, type CameraState, paddingAvoiding, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -131,6 +131,8 @@ const LEVELS = ALL_LEVELS;
 type Scale = { breaks: number[]; scope: ColorScope };
 /** 보이는 지역 기준 색을 다시 재기 전에 지도가 가만히 있어야 하는 시간(사용자 결정 2026-11-26: 1초) */
 const VIEW_SCALE_QUIET_MS = 1000;
+/** 범례 아래 끝과 지도 틀 아래 사이 거리(범례 className의 bottom-[calc(32px+…)]와 같아야 한다) */
+const LEGEND_BOTTOM_PX = 32;
 /** 지역 이름 표시 범위(확대 단계)와 글자 크기(처음→끝). 지도 색칠 단계(lib/levels LEVEL_ZOOM)와 맞춘다 */
 const REGION_LABELS: { level: RegionLevel; from: number; to: number; size: [number, number] }[] = [
   { level: "sido", from: 4, to: 7, size: [11, 14] },
@@ -214,6 +216,7 @@ export default function KoreaMap() {
   const syncBack = () => setCanGoBack(historyRef.current.size > 0);
   // 지도 이벤트(오른쪽 두 번 클릭)에서 최신 되돌아가기 함수를 부르려고(아래 goBack이 렌더마다 넣는다)
   const goBackRef = useRef<(duration?: number) => void>(() => {});
+  const fitRegionRef = useRef<(code: string) => void>(() => {});
   const regionScrollRef = useRef(0); // 지역 패널 본문 스크롤(단지로 갔다 돌아올 때 되살림)
   const [restoreScroll, setRestoreScroll] = useState<number | null>(null);
   // 되살릴 스크롤은 되돌아간 그 지역에만: 다른 지역을 고르면 버린다
@@ -262,9 +265,12 @@ export default function KoreaMap() {
     const measure = () => {
       const l = el.getBoundingClientRect();
       const d = dock.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
       const visible = d.width > 0 && l.width > 0; // 숨겨진 쪽이 있으면 겹칠 일 없음
-      // 지금 올라가 있는 만큼을 빼서 "올리기 전" 자리로 계산한다(재고 → 올리고 → 다시 재도 같은 값)
-      const next = visible ? legendLift({ left: l.left, right: l.right, top: l.top + lift, bottom: l.bottom + lift }, d) : 0;
+      // 범례의 세로 자리는 움직이는 중일 수 있어(올라가는 중·펼쳐지는 중) 재지 않는다. 움직이지 않는 지도 틀 아래에서
+      // 정해진 거리(LEGEND_BOTTOM_PX)로 "올리기 전" 아래 끝을 계산한다 — 움직이는 중에 재서 계속 더 올라가던 문제(2026-11-26)
+      const bottom = h.bottom - LEGEND_BOTTOM_PX;
+      const next = visible ? legendLift({ left: l.left, right: l.right, top: bottom - l.height, bottom }, d) : 0;
       if (next !== lift) {
         lift = next;
         host.style.setProperty("--hm-legend-lift", `${lift}px`);
@@ -454,22 +460,7 @@ export default function KoreaMap() {
       const fills = LEVELS.map((lv) => `hm-fill-${lv}`).filter((id) => map.getLayer(id));
       const code = e.originalEvent.shiftKey ? undefined : map.queryRenderedFeatures(e.point, { layers: fills })[0]?.properties.code;
       if (code) {
-        fetchRegionOutline(String(code), "z0")
-          .then(([lod]) => {
-            const b = boundsOf(lod?.geometry ?? null);
-            if (!b) return;
-            historyRef.current.push(cameraOf(map));
-            syncBack();
-            // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
-            const wide = window.innerWidth >= 640;
-            map.fitBounds(b, {
-              padding: { top: 90, bottom: 60, left: 60, right: wide ? 440 : 60 },
-              maxZoom: 16,
-              duration: reduce ? 0 : MOTION.moveMs,
-              easing: easeInOutCubic,
-            });
-          })
-          .catch(() => undefined);
+        fitRegionRef.current(String(code));
         return;
       }
       const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
@@ -1430,6 +1421,37 @@ export default function KoreaMap() {
     goBackRef.current = goBack;
   });
 
+  /**
+   * 지역을 화면에 꽉 차게(이전 화면은 기록): 지도 더블클릭과 지역 패널의 "이 지역으로" 단추가 함께 쓴다.
+   * 지도를 가리는 패널(오른쪽 패널·휴대폰 아래 시트)의 실제 자리를 재서 그 쪽을 비운다(lib/mapGestures paddingAvoiding)
+   */
+  const fitRegion = (code: string) => {
+    fetchRegionOutline(code, "z0")
+      .then(([lod]) => {
+        const map = mapRef.current;
+        const b = boundsOf(lod?.geometry ?? null);
+        if (!map || !b) return;
+        historyRef.current.push(cameraOf(map));
+        syncBack();
+        const box = map.getContainer().getBoundingClientRect();
+        const cover = map.getContainer().parentElement?.querySelector("[data-map-cover]")?.getBoundingClientRect();
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.fitBounds(b, {
+          padding: paddingAvoiding(
+            { width: box.width, height: box.height },
+            cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
+          ),
+          maxZoom: 16,
+          duration: reduce ? 0 : MOTION.moveMs,
+          easing: easeInOutCubic,
+        });
+      })
+      .catch(() => undefined);
+  };
+  useEffect(() => {
+    fitRegionRef.current = fitRegion;
+  });
+
   /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
   const openComplexFromTrade = (complexId: number) => {
     const map = mapRef.current;
@@ -1597,7 +1619,7 @@ export default function KoreaMap() {
         ref={legendBoxRef}
         // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
         // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
-        className={`pointer-events-none absolute bottom-[calc(2rem+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
@@ -1727,6 +1749,7 @@ export default function KoreaMap() {
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
               onOpenComplex={openComplexFromTrade}
+              onFitRegion={() => fitRegion(code)}
               onBack={canGoBack ? () => goBack() : undefined}
               onScrollPos={(y) => {
                 regionScrollRef.current = y;
