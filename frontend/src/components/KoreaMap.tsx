@@ -260,8 +260,11 @@ export default function KoreaMap() {
   const [myPageOpen, setMyPageOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false); // 의견 보내기 창
   if (myPageOpen && (selectedCode != null || selectedComplexId != null)) setMyPageOpen(false);
+  // 오른쪽 패널(지역·단지·마이페이지)이 열려 있나: 좁은 창에서 아래 단추 줄을 숨기고 범례를 접는 기준(한 곳에서 판단,
+  // 2026-11-26 점검: 마이페이지가 빠져 있어 좁은 창에서 단추 줄과 겹쳤다)
+  const sidePanelOpen = selectedCode != null || selectedComplexId != null || myPageOpen;
   const legendCompact =
-    (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
+    (narrow && (sidePanelOpen || (chatOpen && chatSide === "right"))) ||
     (chatOpen && chatSide === "left");
   // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
   const legendBoxRef = useRef<HTMLDivElement>(null);
@@ -1701,7 +1704,7 @@ export default function KoreaMap() {
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
         ref={dockRef}
-        className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "max-sm:hidden" : ""}`}
+        className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${sidePanelOpen ? "max-sm:hidden" : ""}`}
       >
         {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}
         <JaeriAssistant
@@ -1779,6 +1782,7 @@ export default function KoreaMap() {
         <SlidePresence
           value={selectedComplexId}
           side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
           render={(id) => (
             <ComplexPanel
               complexId={id}
@@ -1794,6 +1798,7 @@ export default function KoreaMap() {
         <SlidePresence
           value={myPageOpen && me?.logged_in ? me : null}
           side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
           render={(m) => (
             <MyPagePanel
               me={m}
@@ -1809,6 +1814,7 @@ export default function KoreaMap() {
         <SlidePresence
           value={selectedComplexId == null ? selectedCode : null}
           side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
           render={(code) => (
             <RegionPanel
               code={code}

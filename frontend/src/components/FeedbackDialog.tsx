@@ -107,7 +107,7 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
             </button>
           </div>
           <p className="text-[11px] leading-snug text-[#8e8e93]">
-            보낸 의견과 연락처는 답변·서비스 개선에만 쓰고, 처리방침에 따라 보관합니다.
+            의견·연락처는 답변과 서비스 개선에만 씁니다.
           </p>
         </form>
       )}
