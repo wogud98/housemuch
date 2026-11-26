@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { MapStats } from "@/lib/api";
 import Term from "@/components/Term";
 import {
@@ -31,14 +33,41 @@ export default function Legend({
   ramp,
   regulated = false,
   redevelopment = false,
+  compact = false,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
   redevelopment?: boolean; // 재개발·재건축 구역을 그리고 있으면 단계별 색
+  compact?: boolean; // 패널과 겹치는 좁은 화면: 작은 단추로 접어 두고 누르면 펼친다(사용자 결정 2026-11-26)
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const [wasCompact, setWasCompact] = useState(compact);
+  if (wasCompact !== compact) {
+    // 접는 조건이 바뀌면 다시 접힌 상태에서 시작
+    setWasCompact(compact);
+    setExpanded(false);
+  }
   if (!stats) return null;
+  if (compact && !expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        aria-expanded={false}
+        aria-label="범례 펼치기"
+        className="hm-glass flex min-h-11 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold text-[#1d1d1f]"
+      >
+        <span className="flex h-3 w-12 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
+          {ramp.map((c) => (
+            <span key={c} className="flex-1" style={{ background: c }} />
+          ))}
+        </span>
+        범례
+      </button>
+    );
+  }
   const { metric } = stats;
   const breaks = scale?.breaks ?? stats.breaks;
   const fellBack = scale?.scope === "nation";
@@ -53,6 +82,18 @@ export default function Legend({
         <p className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
         </p>
+        {compact && (
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            aria-label="범례 접기"
+            className="-mr-1 grid size-7 place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        )}
       </div>
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"

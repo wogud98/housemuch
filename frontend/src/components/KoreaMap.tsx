@@ -60,6 +60,7 @@ import {
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
@@ -193,6 +194,9 @@ export default function KoreaMap() {
   const [chatMounted, setChatMounted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSide, setChatSide] = useState<"left" | "right">("right");
+  // 범례 접기(사용자 결정 2026-11-26): 1024px보다 좁은 창에서 오른쪽 패널(지역·단지·상담)이 열렸거나,
+  // 상담 창을 왼쪽에 붙였으면(창 크기와 상관없이 범례와 같은 자리) 범례를 작은 단추로 접는다
+  const narrow = useMediaQuery("(max-width: 1023px)");
   // 처음 로딩 화면: 첫 시세 색까지 다 그렸는가(지도가 처음 한가해진 순간)
   const [firstPaint, setFirstPaint] = useState(false);
   const [loaderTimedOut, setLoaderTimedOut] = useState(false);
@@ -219,6 +223,9 @@ export default function KoreaMap() {
     [mode, affordable, stats, housingType],
   );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
+  const legendCompact =
+    (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
+    (chatOpen && chatSide === "left");
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
@@ -1356,7 +1363,14 @@ export default function KoreaMap() {
         />
       </div>
       <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend stats={stats} scale={scale} ramp={ramp} regulated={view.regulated && !!regulated} redevelopment={view.redevelopment} />
+        <Legend
+          stats={stats}
+          scale={scale}
+          ramp={ramp}
+          regulated={view.regulated && !!regulated}
+          redevelopment={view.redevelopment}
+          compact={legendCompact}
+        />
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
