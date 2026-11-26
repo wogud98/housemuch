@@ -87,6 +87,7 @@ export default function JaeriAssistant({
   }, [chatOpen, unread]);
   const alert = unread && !chatOpen && loggedIn;
   const [open, setOpen] = useState(false);
+  const askInputRef = useRef<HTMLInputElement>(null);
   const scale = useJaeriScale();
   const chatOpenRef = useRef(chatOpen);
   useEffect(() => {
@@ -312,14 +313,34 @@ export default function JaeriAssistant({
               }}
             >
               <b className="block text-[15px]">무엇을 도와 드릴까요?</b>
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                maxLength={500}
-                placeholder="예: 구리시, 모은 돈 1억 5천이면?"
-                aria-label="재리에게 물어보기"
-                className="mt-2 h-9 w-full rounded border-[1.5px] border-[#c9c2a8] bg-white px-2 text-[13px] outline-none focus:border-[#1d1d1f]"
-              />
+              {/* 글이 있으면 오른쪽에 지우기(×): 예시를 채운 뒤 비우고 직접 쓰기 쉽게(사용자 요청 2026-11-26) */}
+              <div className="relative mt-2">
+                <input
+                  ref={askInputRef}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  maxLength={500}
+                  placeholder="예: 구리시, 모은 돈 1억 5천이면?"
+                  aria-label="재리에게 물어보기"
+                  className="h-9 w-full rounded border-[1.5px] border-[#c9c2a8] bg-white pl-2 pr-8 text-[13px] outline-none focus:border-[#1d1d1f]"
+                />
+                {text && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setText("");
+                      askInputRef.current?.focus();
+                    }}
+                    aria-label="입력 지우기"
+                    title="지우기"
+                    className="hm-sheet-enter absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded text-[#6e6e73] hover:bg-[rgba(0,0,0,0.06)] hover:text-[#1d1d1f]"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
+                )}
+              </div>
               <div className="mt-2.5 flex justify-between gap-2">
                 <button type="button" onClick={() => setText(EXAMPLE)} className="hm-retro-btn">
                   예시 보기
