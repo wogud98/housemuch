@@ -23,16 +23,24 @@ import {
 } from "@/lib/assistant";
 import {
   type Antic,
-  ANTIC_MS,
   ANTIC_SPRITES,
   type AnticSprite,
+  anticDuration,
   anticFrame,
-  FAT_MS,
+  exercise,
   FAT_REST,
+  feed,
+  LINES,
   nextGapMs,
+  parseWeight,
   pickAntic,
+  pickLine,
+  pickWalkTarget,
+  SLIM,
   SPRITE_PX,
   SPRITE_SCALE,
+  type WalkPlan,
+  type Weight,
 } from "@/lib/jaeriAntics";
 
 // 처음 온 사람에게 말풍선을 먼저 띄운다(닫거나 물어보면 그 뒤로는 누를 때만).
@@ -45,10 +53,14 @@ const SLOT = "relative hidden flex-none self-end sm:block"; // 크기는 창 크
 // 오른쪽 클릭 놀이(사용자 요청 2026-11-24): 잠깐 다른 그림과 소품, 한마디를 보여 주고 원래대로
 type Treat = "churu" | "play";
 const TREAT_MS = 2800;
-const TREATS: Record<Treat, { label: string; pose: JaeriPose; say: string }> = {
-  churu: { label: "츄르 주기", pose: "sit", say: "냠냠… 츄르 최고다냥!" },
-  play: { label: "놀아 주기", pose: "wave", say: "냥냥! 잡았다냥!" },
+const TREATS: Record<Treat, { label: string; pose: JaeriPose }> = {
+  churu: { label: "츄르 주기", pose: "sit" },
+  play: { label: "놀아 주기", pose: "wave" },
 };
+// 몸무게(츄르 많이 먹으면 통통, 놀아 주면 빠짐)는 이 브라우저에 기억한다(lib/jaeriAntics)
+const WEIGHT_KEY = "hm.jaeriWeight";
+/** 말 고르기 난수(누를 때만 부름 — 렌더 중 호출이 아님을 린트가 알 수 있게 바깥에 둠) */
+const randomLine = (lines: readonly string[]) => pickLine(lines, Math.random());
 const EXAMPLE = "경기도 구리시, 생애최초, 모은 돈 1억 5천, 연봉 8천이면?";
 
 function readFlag(storage: () => Storage, key: string): boolean {
@@ -111,7 +123,7 @@ export default function JaeriAssistant({
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false); // 오른쪽 클릭 메뉴
   const slotRef = useRef<HTMLDivElement>(null);
-  const [treat, setTreat] = useState<{ kind: Treat; at: number } | null>(null);
+  const [treat, setTreat] = useState<{ kind: Treat; at: number; say: string } | null>(null);
   useEffect(() => {
     if (!treat) return;
     const t = window.setTimeout(() => setTreat(null), TREAT_MS);
@@ -191,13 +203,31 @@ export default function JaeriAssistant({
   const restPose = assistantPose({ loggedIn, remaining, idleMs: now - lastActivity });
   // 답을 만드는 동안은 잠들지 않고 단계별 그림(생각·자료 읽기·메모)
   const pose: JaeriPose = treat ? TREATS[treat.kind].pose : working && loggedIn ? poseForStage(stage) : restPose;
-  // 혼자 놀기(사용자 요청 2026-11-26, lib/jaeriAntics): 깨어 앉아 있고 한가할 때만 가끔. 말풍선·메뉴·상담 창이
-  // 열려 있거나, 움직임 줄이기 설정이면 하지 않는다. 츄르를 먹으면 FAT_MS 동안 통통한 그림
-  const [fatUntil, setFatUntil] = useState(0);
-  const fat = now > 0 && now < fatUntil;
+  // 혼자 놀기(사용자 요청 2026-11-26, lib/jaeriAntics): 깨어 앉아 있고 한가할 때만 자주. 말풍선·메뉴·상담 창이
+  // 열려 있거나, 움직임 줄이기 설정이면 하지 않는다. 츄르를 많이 먹으면 통통(놀아 주면 빠짐)
+  const [weight, setWeight] = useState<Weight>(SLIM);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        setWeight(parseWeight(JSON.parse(window.localStorage.getItem(WEIGHT_KEY) ?? "null")));
+      } catch {
+        // 저장소를 못 쓰면 날씬한 채로
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  const changeWeight = (w: Weight) => {
+    setWeight(w);
+    try {
+      window.localStorage.setItem(WEIGHT_KEY, JSON.stringify(w));
+    } catch {
+      // 저장소를 못 쓰면 이번 화면에서만
+    }
+  };
+  const fat = weight.chubby;
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const idle = pose === "sit" && loggedIn && !open && !menu && !chatOpen && !hidden && !phone && !reduceMotion;
-  const [antic, setAntic] = useState<{ kind: Antic; start: number; r: number } | null>(null);
+  const [antic, setAntic] = useState<{ kind: Antic; start: number; r: number; plan: WalkPlan | null } | null>(null);
   const [tick, setTick] = useState(0); // 놀이 중 그림을 바꾸려고 다시 그리는 시각
   if (antic && !idle) setAntic(null); // 말을 걸거나 잠들면 바로 멈춘다
   useEffect(() => {
@@ -205,17 +235,27 @@ export default function JaeriAssistant({
     const t = window.setTimeout(() => {
       if (document.visibilityState !== "visible") return; // 안 보는 탭에서는 놀지 않는다
       const start = performance.now();
-      setAntic({ kind: pickAntic(Math.random(), Date.now() < fatUntil), start, r: Math.random() });
+      const kind = pickAntic(Math.random(), fat);
+      let plan: WalkPlan | null = null;
+      const slot = slotRef.current?.getBoundingClientRect();
+      if (kind === "walk" && slot) {
+        // 걷는 그림 크기로 지금 자리(자리 오른쪽 아래에 붙음)를 잡고 화면 아무 곳(사선 포함)으로
+        const w = SPRITE_PX.walk_1[0] * SPRITE_SCALE * scale;
+        const h = SPRITE_PX.walk_1[1] * SPRITE_SCALE * scale;
+        const home = { left: slot.right - w, top: slot.bottom - h, width: w, height: h };
+        plan = pickWalkTarget(Math.random(), Math.random(), home, { width: window.innerWidth, height: window.innerHeight });
+      }
+      setAntic({ kind, start, r: Math.random(), plan });
       setTick(start);
     }, nextGapMs(Math.random()));
     return () => window.clearTimeout(t);
-  }, [idle, antic, fatUntil]);
+  }, [idle, antic, fat, scale]);
   useEffect(() => {
     if (!antic) return;
     let raf = 0;
     const step = () => {
       const t = performance.now();
-      if (t - antic.start >= ANTIC_MS[antic.kind]) {
+      if (t - antic.start >= anticDuration(antic.kind, antic.plan)) {
         setAntic(null);
         return;
       }
@@ -225,7 +265,7 @@ export default function JaeriAssistant({
     raf = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(raf);
   }, [antic]);
-  const frame = antic ? anticFrame(antic.kind, tick - antic.start, fat, antic.r) : null;
+  const frame = antic ? anticFrame(antic.kind, tick - antic.start, fat, antic.r, antic.plan) : null;
   // 지금 보일 그림: 놀이 그림 > 통통한 평소 그림(앉아 있을 때) > 원래 자세
   const sprite: AnticSprite | null = frame?.sprite ?? (fat && pose === "sit" && !treat ? FAT_REST : null);
   const spriteSize = sprite ? SPRITE_PX[sprite] : null;
@@ -294,8 +334,18 @@ export default function JaeriAssistant({
     setNudge(0);
     if (loggedIn) markChatActivity(); // 로그인 전에는 잠깐 깨서 먹고/놀고 다시 잔다
     setNow(() => Date.now());
-    setTreat((t) => ({ kind, at: (t?.at ?? 0) + 1 }));
-    if (kind === "churu" && loggedIn) setFatUntil(() => Date.now() + TREAT_MS + FAT_MS); // 먹고 나면 한동안 통통
+    let say: string;
+    if (kind === "churu") {
+      const fed = feed(weight);
+      if (!fed.ok) return; // 통통하면 못 먹는다(메뉴에서도 막혀 있음)
+      changeWeight(fed.weight);
+      say = randomLine(fed.becameChubby ? LINES.becameChubby : LINES.churu);
+    } else {
+      const ran = exercise(weight);
+      changeWeight(ran.weight);
+      say = randomLine(ran.slimmed ? LINES.slimmed : weight.chubby ? LINES.playChubby : LINES.play);
+    }
+    setTreat((t) => ({ kind, at: (t?.at ?? 0) + 1, say }));
   };
   const close = () => {
     setOpen(false);
@@ -431,11 +481,23 @@ export default function JaeriAssistant({
           className={`${cls} hm-retro-bubble absolute -left-4 flex flex-col gap-1`}
           style={{ bottom: pose === "sleep" ? 72 * scale : "calc(100% + 10px)" }}
         >
-          {(Object.keys(TREATS) as Treat[]).map((k) => (
-            <button key={k} type="button" role="menuitem" onClick={() => give(k)} className="hm-retro-btn justify-start whitespace-nowrap">
-              {TREATS[k].label}
-            </button>
-          ))}
+          {(Object.keys(TREATS) as Treat[]).map((k) => {
+            const full = k === "churu" && fat; // 통통하면 츄르를 못 준다(사용자 결정 2026-11-26)
+            return (
+              <button
+                key={k}
+                type="button"
+                role="menuitem"
+                disabled={full}
+                title={full ? "배불러서 못 먹어요 · 놀아 주면 살이 빠져요" : undefined}
+                onClick={() => give(k)}
+                className="hm-retro-btn justify-start whitespace-nowrap disabled:opacity-45"
+              >
+                {TREATS[k].label}
+                {full && <span className="ml-1 text-[11px] font-normal">(배불러요)</span>}
+              </button>
+            );
+          })}
         </div>
         )}
       />
@@ -447,7 +509,7 @@ export default function JaeriAssistant({
             role="status"
             className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
           >
-            {TREATS[t.kind].say}
+            {t.say}
           </p>
         )}
       />
@@ -497,7 +559,8 @@ export default function JaeriAssistant({
         aria-label={alert ? "상담 답이 왔어요. 상담 열기" : pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
         className="group absolute bottom-0 right-0 block select-none"
-        style={frame && frame.x !== 0 ? { translate: `${frame.x * scale}px 0` } : undefined}
+        // 걷기: 화면 아무 곳으로(사선 포함). 위치는 화면 px 그대로(창 배율은 목표를 고를 때 이미 반영)
+        style={frame && (frame.x !== 0 || frame.y !== 0) ? { translate: `${frame.x}px ${frame.y}px` } : undefined}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img
