@@ -91,7 +91,9 @@ export default function RegionPanel({
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4">
+      {/* 본문만 스크롤. min-h-0: 패널 높이 안에서 줄어들어 스크롤이 생기게.
+          [&>*]:shrink-0: overflow-hidden인 묶음(최근 거래 등)은 flex에서 0까지 줄어들 수 있어서, 줄지 말고 스크롤되게(2026-11-26 거래가 1건·0건만 보이던 문제) */}
+      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         {error && (
           <p role="alert" className="text-sm text-[#c4251b]">
             {error}

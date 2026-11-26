@@ -63,7 +63,7 @@ export default function ComplexPanel({
           </svg>
         </button>
       </header>
-      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4">
+      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         {error && (
           <p role="alert" className="text-sm text-[#c4251b]">
             {error}
