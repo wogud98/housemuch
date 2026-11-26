@@ -59,10 +59,11 @@ export default function PriceArrow({
   const c = priceChange(price, prev);
   if (!c || prev == null) return null;
   const when = prevDate ? `${prevDate.slice(2, 7).replace("-", ".")} ` : "";
+  const where = [area != null ? `${Math.round(area)}㎡` : null, floor != null ? `${floor}층` : null].filter(Boolean).join(" ") + " ";
   const label =
     c.dir === "flat"
-      ? `같은 면적·층 앞 거래(${when}${formatKrw(prev)})와 같음. 눌러서 근거 보기`
-      : `같은 면적·층 앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}. 눌러서 근거 보기`;
+      ? `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)})와 같음. 눌러서 근거 보기`
+      : `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}. 눌러서 근거 보기`;
   // 색 배경 칩으로 감싸 한눈에(오름 빨강·내림 파랑)
   const color =
     c.dir === "up"
@@ -91,7 +92,6 @@ export default function PriceArrow({
     </span>
   );
   // 누르면 근거(같은 조건의 바로 앞 거래와 계산)를 보여 준다(사용자 요청 2026-11-26)
-  const unit = [area != null ? `${Math.round(area)}㎡` : null, floor != null ? `${floor}층` : null].filter(Boolean).join(" · ");
   const diff = price - prev;
   const fmt = (d?: string | null) => (d ? d.replaceAll("-", ".") : "");
   const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
@@ -100,26 +100,27 @@ export default function PriceArrow({
       label={label}
       trigger={chip}
       triggerClassName="rounded-md outline-none transition-transform duration-150 hover:scale-105 focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+      // 흰 패널 위에서 구분되게 옅은 회청색 바탕(사용자 요청 2026-11-26)
+      boxClassName="bg-[#eef2f7]"
     >
-      <span className="block text-[13px] font-semibold">오르내림 근거</span>
-      <span className="mt-1 block text-[12px] text-[#6e6e73]">같은 단지{unit ? ` · ${unit}` : ""}의 바로 앞 거래와 비교합니다.</span>
-      <span className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] tabular-nums">
+      {/* 간단히: 앞 거래·현 거래·차이 세 줄과 참고 한 줄(같은 단지·면적·층 기준은 화살표 설명 aria-label에) */}
+      <span className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] tabular-nums">
         <span className="text-[#6e6e73]">앞 거래</span>
         <span>
           {fmt(prevDate)} · <b className="font-semibold">{formatKrwExact(prev)}</b>
         </span>
-        <span className="text-[#6e6e73]">이 거래</span>
+        <span className="text-[#6e6e73]">현 거래</span>
         <span>
           {fmt(dealDate)} · <b className="font-semibold">{formatKrwExact(price)}</b>
         </span>
-        <span className="text-[#6e6e73]">차이</span>
+        <span className="text-[#6e6e73]">차&nbsp;&nbsp;&nbsp;이</span>
         <span className={`font-semibold ${c.dir === "up" ? "text-[#c4001a]" : c.dir === "down" ? "text-[#0050a8]" : ""}`}>
           {sign}
           {formatKrwExact(Math.abs(diff))} ({sign}
           {c.pct}%)
         </span>
       </span>
-      <span className="mt-2 block text-[11px] text-[#6e6e73]">같은 면적·층이라도 동·향·수리 상태와 거래 시점에 따라 가격이 다를 수 있습니다.</span>
+      <span className="mt-2 block text-[11px] text-[#6e6e73]">*동, 향, 수리 상태 등에 따라 가격이 다를 수 있는 점 참고</span>
     </Popover>
   );
 }

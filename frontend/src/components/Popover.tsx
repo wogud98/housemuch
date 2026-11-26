@@ -18,11 +18,13 @@ export default function Popover({
   label,
   children,
   triggerClassName = "",
+  boxClassName = "bg-white",
 }: {
   trigger: ReactNode;
   label: string;
   children: ReactNode;
   triggerClassName?: string;
+  boxClassName?: string; // 상자 바탕(기본 흰색). 흰 패널 위에서 구분되게 바꿀 때
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -101,7 +103,7 @@ export default function Popover({
             role="dialog"
             aria-label={label}
             style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: WIDTH }}
-            className={`${cls} fixed z-50 block rounded-xl bg-white p-3 text-left text-[13px] font-normal leading-relaxed text-[#1d1d1f] shadow-[0_0_0_0.5px_rgba(0,0,0,0.1),0_12px_32px_rgba(0,0,0,0.18)]`}
+            className={`${cls} ${boxClassName} fixed z-50 block rounded-xl p-3 text-left text-[13px] font-normal leading-relaxed text-[#1d1d1f] shadow-[0_0_0_0.5px_rgba(0,0,0,0.1),0_12px_32px_rgba(0,0,0,0.18)]`}
           >
             {children}
           </span>,
