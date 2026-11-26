@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type { MapStats } from "@/lib/api";
 import Term from "@/components/Term";
 import {
@@ -33,29 +31,24 @@ export default function Legend({
   ramp,
   regulated = false,
   redevelopment = false,
-  compact = false,
+  collapsed,
+  onCollapsedChange,
 }: {
   stats: MapStats | null;
   scale: { breaks: number[]; scope: ColorScope } | null;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
   redevelopment?: boolean; // 재개발·재건축 구역을 그리고 있으면 단계별 색
-  compact?: boolean; // 패널과 겹치는 좁은 화면: 접힌 채 시작(사용자 결정 2026-11-26). 그 밖에도 ⌄ 단추로 언제든 접는다
+  // 접힘 상태는 KoreaMap이 가진다(시세·예산 범례가 같은 상태를 쓰고, 사용자가 접은 것은 패널 열고 닫아도 유지, lib/autoCollapse)
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 }) {
-  // 접기: 큰 화면에서도 사용자가 접을 수 있고(2026-11-26), 패널과 겹치는 좁은 화면(compact)이면 저절로 접힌 채 시작
-  const [collapsed, setCollapsed] = useState(compact);
-  const [wasCompact, setWasCompact] = useState(compact);
-  if (wasCompact !== compact) {
-    // 접는 조건이 바뀌면 그 조건에 맞춰 다시 시작(패널이 열리면 접고, 닫히면 펼침)
-    setWasCompact(compact);
-    setCollapsed(compact);
-  }
   if (!stats) return null;
   if (collapsed) {
     return (
       <button
         type="button"
-        onClick={() => setCollapsed(false)}
+        onClick={() => onCollapsedChange(false)}
         aria-expanded={false}
         aria-label="범례 펼치기(색이 진할수록 시세가 높음)"
         title="범례 펼치기"
@@ -88,7 +81,7 @@ export default function Legend({
         </p>
         <button
             type="button"
-            onClick={() => setCollapsed(true)}
+            onClick={() => onCollapsedChange(true)}
             aria-label="범례 접기"
             className="-mr-1 grid size-7 place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
           >

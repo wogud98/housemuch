@@ -62,6 +62,7 @@ import {
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
@@ -227,6 +228,17 @@ export default function KoreaMap() {
   const legendCompact =
     (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
     (chatOpen && chatSide === "left");
+  // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
+  const [legendFold, setLegendFold] = useState<CollapseState>(INITIAL_COLLAPSE);
+  const [foldCompact, setFoldCompact] = useState(false);
+  if (foldCompact !== legendCompact) {
+    setFoldCompact(legendCompact);
+    setLegendFold((f) => onCompactChange(f, legendCompact));
+  }
+  const legendProps = {
+    collapsed: legendFold.collapsed,
+    onCollapsedChange: (c: boolean) => setLegendFold(onUserToggle(c)),
+  };
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
@@ -1373,7 +1385,7 @@ export default function KoreaMap() {
         {mode === "budget" ? (
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend
-            compact={legendCompact}
+            {...legendProps}
             count={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1387,7 +1399,7 @@ export default function KoreaMap() {
             ramp={ramp}
             regulated={view.regulated && !!regulated}
             redevelopment={view.redevelopment}
-            compact={legendCompact}
+            {...legendProps}
           />
         )}
       </div>

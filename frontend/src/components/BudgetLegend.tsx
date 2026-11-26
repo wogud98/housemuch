@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 import { OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
 import { NO_DATA_STRIPE } from "@/lib/colors";
 
@@ -10,25 +8,21 @@ import { NO_DATA_STRIPE } from "@/lib/colors";
  * 색 = 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율(lib/budgetMap). 시세 범례처럼 접고 펼 수 있다.
  */
 export default function BudgetLegend({
-  compact = false,
+  collapsed,
+  onCollapsedChange,
   count,
 }: {
-  compact?: boolean;
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   count: { inside: number; total: number; level: string } | null;
 }) {
-  const [collapsed, setCollapsed] = useState(compact);
-  const [wasCompact, setWasCompact] = useState(compact);
-  if (wasCompact !== compact) {
-    setWasCompact(compact);
-    setCollapsed(compact);
-  }
   const colors = [OVER_BUDGET_COLOR, ...SHARE_STEPS.map((s) => s.color)];
 
   if (collapsed) {
     return (
       <button
         type="button"
-        onClick={() => setCollapsed(false)}
+        onClick={() => onCollapsedChange(false)}
         aria-expanded={false}
         aria-label="살 수 있는 곳 범례 펼치기(초록이 진할수록 예산 안 거래가 많음)"
         title="범례 펼치기"
@@ -54,7 +48,7 @@ export default function BudgetLegend({
         </p>
         <button
           type="button"
-          onClick={() => setCollapsed(true)}
+          onClick={() => onCollapsedChange(true)}
           aria-label="범례 접기"
           className="-mr-1 grid size-7 flex-none place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
         >
