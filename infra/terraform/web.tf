@@ -37,6 +37,20 @@ data "aws_iam_policy_document" "web_bucket" {
       values   = [aws_cloudfront_distribution.web.arn]
     }
   }
+  # 목록 보기 권한: 없는 파일에 S3가 403(권한 없음) 대신 404를 돌려주게(2026-11-26, 아래 custom_error_response 제거와 함께)
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.web.arn]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.web.arn]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "web" {
@@ -44,19 +58,41 @@ resource "aws_s3_bucket_policy" "web" {
   policy = data.aws_iam_policy_document.web_bucket.json
 }
 
-# 정적 내보내기 주소 맞추기: /privacy → /privacy.html (S3는 확장자 없는 주소를 모른다)
+# 정적 내보내기 주소 맞추기: /privacy → /privacy.html (S3는 확장자 없는 주소를 모른다).
+# 없는 화면 주소는 여기서 /404.html로 보낸다(2026-11-26). 예전엔 배포 전체에 "403 → 404 화면" 규칙을 걸었는데,
+# 그 규칙이 API(/api/*)의 403 안내까지 404 화면으로 덮어서 없앴다. 화면 목록은 frontend/src/app의 page.tsx와 같아야
+# 한다(frontend/src/lib/pageRoutes.test.ts가 확인).
 resource "aws_cloudfront_function" "pages" {
   name    = "housemuch-pages"
   runtime = "cloudfront-js-2.0"
   publish = true
   code    = <<-JS
+    var PAGES = ["/privacy", "/auth/done"];
     function handler(event) {
       var r = event.request;
       var last = r.uri.split("/").pop();
       if (r.uri !== "/" && last.indexOf(".") === -1) {
-        r.uri = r.uri.replace(/\/$/, "") + ".html";
+        var path = r.uri.replace(/\/$/, "");
+        r.uri = PAGES.indexOf(path) === -1 ? "/404.html" : path + ".html";
       }
       return r;
+    }
+  JS
+}
+
+# /404.html을 보낼 때 상태 코드를 404로(검색 엔진·브라우저가 "없는 주소"로 알게)
+resource "aws_cloudfront_function" "pages_status" {
+  name    = "housemuch-pages-status"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var res = event.response;
+      if (event.request.uri === "/404.html") {
+        res.statusCode = 404;
+        res.statusDescription = "Not Found";
+      }
+      return res;
     }
   JS
 }
@@ -140,6 +176,10 @@ resource "aws_cloudfront_distribution" "web" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.pages.arn
     }
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.pages_status.arn
+    }
   }
 
   ordered_cache_behavior {
@@ -157,11 +197,6 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
-  custom_error_response {
-    error_code         = 403 # S3에 없는 파일(OAC는 404 대신 403)
-    response_code      = 404
-    response_page_path = "/404.html"
-  }
 
   restrictions {
     geo_restriction {
