@@ -837,6 +837,12 @@ export default function KoreaMap() {
         map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
         map.setPaintProperty(id, "text-halo-color", SEA_LABEL_HALO);
       }
+      // 강·호수·바다를 지역 색 위로 올린다(사용자 의견 2026-11-26: 강·호수를 기준으로 위치를 찾는데 색칠에 가려 안 보임).
+      // 순서: 지역 색·빗금 → 물(면·강 선) → 지역 경계선 → (그 위 기존 층들). 경계선이 강을 따라가도 끊기지 않게 경계선은 물 위로
+      const order = map.getStyle().layers.map((l) => l.id);
+      const afterRegions = order[Math.max(...LEVELS.map((lv) => order.indexOf(`hm-line-${lv}`))) + 1];
+      for (const id of [...WATER_FILL_LAYERS, ...WATER_LINE_LAYERS]) if (map.getLayer(id)) map.moveLayer(id, afterRegions);
+      for (const lv of LEVELS) map.moveLayer(`hm-line-${lv}`, afterRegions);
       // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
       // 선택 테두리는 지하철 노선 위에(노선에 가려진다는 지적, 2026-11-23). 역 점·이름만 그 위에 둔다
       for (const lv of LEVELS) {
