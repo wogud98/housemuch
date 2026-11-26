@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import LoginPrompt from "@/components/LoginPrompt";
 import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
 import BudgetHint from "@/components/BudgetHint";
@@ -24,6 +25,7 @@ import Compass from "@/components/Compass";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MorphBox from "@/components/MorphBox";
+import MyPagePanel from "@/components/MyPagePanel";
 import { useSavedPanelWidth } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
@@ -119,7 +121,7 @@ import { markChatActivity } from "@/lib/assistant";
 import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
 import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
-import { boundsOf, type CameraState, paddingAvoiding, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
+import { boundsOf, type CameraState, paddingAvoiding, type SelectionState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
@@ -227,6 +229,12 @@ export default function KoreaMap() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   // 고른 지역 이름(대출 계산 패널에 "OO 기준"으로 보여 줌). 이름을 모르는 경로로 고르면 null
   const [selectedName, setSelectedName] = useState<string | null>(null);
+  // 지역 선택은 코드와 이름을 늘 함께 바꾼다(2026-11-26 검토: 즐겨찾기·되돌아가기에서 코드만 바뀌어 예산 패널·의견에
+  // 앞 지역 이름이 남았다). 이름을 모르면 null("선택한 지역"). 상태 setter만 쓰므로 지도 이벤트 안에서 불러도 안전
+  const selectRegion = (code: string | null, name: string | null = null) => {
+    setSelectedCode(code);
+    setSelectedName(code ? name : null);
+  };
   // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
   const [mode, setMode] = useState<"price" | "budget">("price");
   // 대출 규제지역(규칙 파일 기준). 지도 테두리·범례·상세 패널 배지에 쓴다
@@ -248,8 +256,15 @@ export default function KoreaMap() {
   // 재리 말풍선에서 보낸 질문(상담 패널이 열리며 이어받음)
   const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
+  // 마이페이지(오른쪽 패널, 2026-11-26). 지역·단지를 고르면 그 패널이 자리를 넘겨받는다
+  const [myPageOpen, setMyPageOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false); // 의견 보내기 창
+  if (myPageOpen && (selectedCode != null || selectedComplexId != null)) setMyPageOpen(false);
+  // 오른쪽 패널(지역·단지·마이페이지)이 열려 있나: 좁은 창에서 아래 단추 줄을 숨기고 범례를 접는 기준(한 곳에서 판단,
+  // 2026-11-26 점검: 마이페이지가 빠져 있어 좁은 창에서 단추 줄과 겹쳤다)
+  const sidePanelOpen = selectedCode != null || selectedComplexId != null || myPageOpen;
   const legendCompact =
-    (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
+    (narrow && (sidePanelOpen || (chatOpen && chatSide === "right"))) ||
     (chatOpen && chatSide === "left");
   // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
   const legendBoxRef = useRef<HTMLDivElement>(null);
@@ -310,6 +325,13 @@ export default function KoreaMap() {
   // 살 수 있는 곳·지도 설정은 로그인(첫 동의까지)한 사용자만(사용자 결정 2026-11-24). 로그아웃이면 기본 지도로 되돌린다
   const me = useMe();
   const loggedIn = isReady(me);
+  if (myPageOpen && !loggedIn) setMyPageOpen(false); // 로그아웃하면 닫는다
+  // 의견과 함께 보낼 "보던 화면"(운영자가 어느 화면 이야기인지 알게). 개인 입력값은 넣지 않는다
+  const feedbackPage = [
+    mode === "budget" ? "살 수 있는 곳" : "시세",
+    housingType,
+    selectedComplexId != null ? `단지 #${selectedComplexId}` : selectedName ? `지역: ${selectedName}` : "지도",
+  ].join(" · ");
   const loggedOutRef = useRef(false); // 로그인 확인이 끝났고 로그아웃 상태(복원 시 확인용)
   useEffect(() => {
     loggedOutRef.current = me !== undefined && !loggedIn;
@@ -452,8 +474,7 @@ export default function KoreaMap() {
         // 이미 로그아웃으로 확인됐으면 살 수 있는 곳은 복원하지 않는다(로그인 확인과의 순서 경합 방지)
         setMode(saved.mode === "budget" && loggedOutRef.current ? "price" : saved.mode);
         if (saved.code) {
-          setSelectedCode(saved.code);
-          setSelectedName(saved.name);
+          selectRegion(saved.code, saved.name);
         }
       }, 0);
     }
@@ -589,8 +610,7 @@ export default function KoreaMap() {
           const f = e.features?.[0];
           if (f) {
             setSelectedComplexId(null);
-            setSelectedCode(String(f.properties.code));
-            setSelectedName(f.properties.name ? String(f.properties.name) : null);
+            selectRegion(String(f.properties.code), f.properties.name ? String(f.properties.name) : null);
           }
         });
       }
@@ -944,14 +964,14 @@ export default function KoreaMap() {
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const duration = reduce ? 0 : MOTION.moveMs;
         if (action === "deselect") {
-          setSelectedCode(null);
+          selectRegion(null);
           setSelectedComplexId(null);
         } else if (action === "back") {
           goBackRef.current(duration);
         } else {
           historyRef.current.clear();
           syncBack();
-          setSelectedCode(null);
+          selectRegion(null);
           setSelectedComplexId(null);
           resetCamera(map);
         }
@@ -1248,7 +1268,7 @@ export default function KoreaMap() {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; // 입력 중인 Esc는 그 칸 몫
-      setSelectedCode(null);
+      selectRegion(null);
       setSelectedComplexId(null);
       setRedevZone(null);
     };
@@ -1399,7 +1419,7 @@ export default function KoreaMap() {
     if (!map) return;
     historyRef.current.clear();
     syncBack();
-    setSelectedCode(null);
+    selectRegion(null);
     setSelectedComplexId(null);
     resetCamera(map);
   };
@@ -1415,7 +1435,8 @@ export default function KoreaMap() {
     map.easeTo({ ...entry.camera, duration: reduce ? 0 : duration, easing: easeInOutCubic });
     if (entry.sel) {
       setSelectedComplexId(entry.sel.complexId);
-      setSelectedCode(entry.sel.code);
+      selectRegion(entry.sel.code, entry.sel.name ?? null);
+      setMyPageOpen(!!entry.sel.myPage);
       if (entry.sel.scroll) {
         setRestoreScroll(entry.sel.scroll);
         setRestoreFor(entry.sel.code);
@@ -1430,13 +1451,13 @@ export default function KoreaMap() {
    * 지역을 화면에 꽉 차게(이전 화면은 기록): 지도 더블클릭과 지역 패널의 "이 지역으로" 단추가 함께 쓴다.
    * 지도를 가리는 패널(오른쪽 패널·휴대폰 아래 시트)의 실제 자리를 재서 그 쪽을 비운다(lib/mapGestures paddingAvoiding)
    */
-  const fitRegion = (code: string) => {
+  const fitRegion = (code: string, sel?: SelectionState) => {
     fetchRegionOutline(code, "z0")
       .then(([lod]) => {
         const map = mapRef.current;
         const b = boundsOf(lod?.geometry ?? null);
         if (!map || !b) return;
-        historyRef.current.push(cameraOf(map));
+        historyRef.current.push(cameraOf(map), sel);
         syncBack();
         const box = map.getContainer().getBoundingClientRect();
         const cover = map.getContainer().parentElement?.querySelector("[data-map-cover]")?.getBoundingClientRect();
@@ -1457,10 +1478,28 @@ export default function KoreaMap() {
     fitRegionRef.current = fitRegion;
   });
 
-  /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
-  const openComplexFromTrade = (complexId: number) => {
+  /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
+  const selectionNow = (): SelectionState => ({
+    code: selectedCode,
+    name: selectedName,
+    complexId: selectedComplexId,
+    scroll: regionScrollRef.current,
+    myPage: myPageOpen,
+  });
+
+  /** 마이페이지 즐겨찾기에서 지역으로: 지금 화면·선택을 기록하고 그 지역을 고른 뒤 화면에 맞춘다 */
+  const openRegionFromFavorite = (code: string, name: string) => {
+    const sel = selectionNow();
+    setSelectedComplexId(null);
+    selectRegion(code, name);
+    fitRegion(code, sel);
+  };
+
+  /** 지역 거래 목록·즐겨찾기에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
+  const openComplexFromTrade = (complexId: number, type: HousingType | null = null) => {
     const map = mapRef.current;
-    if (map) historyRef.current.push(cameraOf(map), { code: selectedCode, complexId: selectedComplexId, scroll: regionScrollRef.current });
+    if (type) setHousingType(type); // 즐겨찾기에서 열면 그 단지의 유형으로(검색과 같게)
+    if (map) historyRef.current.push(cameraOf(map), selectionNow());
     syncBack();
     setSelectedComplexId(complexId);
     fetchComplexDetail(complexId)
@@ -1486,8 +1525,7 @@ export default function KoreaMap() {
     }
     if (item.housing_type) setHousingType(item.housing_type); // 단지를 골랐으면 그 단지의 유형으로
     setSelectedComplexId(null);
-    setSelectedCode(item.code);
-    setSelectedName(item.kind === "region" ? item.name : null);
+    selectRegion(item.code, item.kind === "region" ? item.name : null);
   };
 
   // 위쪽 막대 아래 끝(px): 오른쪽 패널·상담 창의 시작 높이(사용자 지적 2026-11-25: 패널이 상담·로그인 단추를 가림)
@@ -1589,8 +1627,20 @@ export default function KoreaMap() {
           {/* 좁은 컴퓨터 화면에서는 아이콘만(이름은 aria-label·title로) */}
           <span className="max-xl:hidden">상담</span>
         </button>
-        <AuthMenu />
+        <AuthMenu
+          onOpenFeedback={() => setFeedbackOpen(true)}
+          onOpenMyPage={() => {
+            setSelectedComplexId(null);
+            selectRegion(null);
+            setMyPageOpen(true);
+          }}
+        />
         <Presence value={loginFor} render={(f, cls) => <LoginPrompt feature={f} cls={cls} onClose={() => setLoginFor(null)} />} />
+        {/* 의견 보내기: 보내던 화면(지역·단지 선택, 모드)을 함께 보낸다 */}
+        <Presence
+          value={feedbackOpen ? feedbackPage : null}
+          render={(page, cls) => <FeedbackDialog page={page} cls={cls} onClose={() => setFeedbackOpen(false)} />}
+        />
         <Presence
           value={error}
           render={(err, cls) => (
@@ -1654,7 +1704,7 @@ export default function KoreaMap() {
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
         ref={dockRef}
-        className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "max-sm:hidden" : ""}`}
+        className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${sidePanelOpen ? "max-sm:hidden" : ""}`}
       >
         {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}
         <JaeriAssistant
@@ -1732,11 +1782,29 @@ export default function KoreaMap() {
         <SlidePresence
           value={selectedComplexId}
           side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
           render={(id) => (
             <ComplexPanel
               complexId={id}
               onClose={() => setSelectedComplexId(null)}
               onBack={canGoBack ? () => goBack() : undefined}
+              onLocked={setLoginFor}
+            />
+          )}
+        />
+      </div>
+      {/* 마이페이지: 오른쪽 패널 자리(지역·단지를 고르면 그 패널이 넘겨받는다) */}
+      <div className="absolute inset-x-4 bottom-8 flex justify-center sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[var(--hm-top)]">
+        <SlidePresence
+          value={myPageOpen && me?.logged_in ? me : null}
+          side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
+          render={(m) => (
+            <MyPagePanel
+              me={m}
+              onClose={() => setMyPageOpen(false)}
+              onOpenComplex={openComplexFromTrade}
+              onOpenRegion={openRegionFromFavorite}
             />
           )}
         />
@@ -1746,15 +1814,17 @@ export default function KoreaMap() {
         <SlidePresence
           value={selectedComplexId == null ? selectedCode : null}
           side="right"
+          className="max-sm:w-full" // 휴대폰 폭: 내용 길이와 상관없이 패널이 화면 폭을 채우게
           render={(code) => (
             <RegionPanel
               code={code}
               housingType={housingType}
-              onClose={() => setSelectedCode(null)}
+              onClose={() => selectRegion(null)}
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
               onOpenComplex={openComplexFromTrade}
               onFitRegion={() => fitRegion(code)}
+              onLocked={setLoginFor}
               onBack={canGoBack ? () => goBack() : undefined}
               onScrollPos={(y) => {
                 regionScrollRef.current = y;

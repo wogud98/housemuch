@@ -85,7 +85,7 @@ class Quota:
             ip=s.chat_ip_daily_limit,
             total=s.chat_total_daily_limit,
         )
-        secret = s.quota_hash_secret.get_secret_value() if s.quota_hash_secret else "dev"
+        secret = s.ip_secret()
         return counters(
             _now(),
             limits,

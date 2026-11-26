@@ -7,10 +7,11 @@ import logging
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import require_csrf_header
 from app.core.config import Environment, get_settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
@@ -21,11 +22,6 @@ from app.services.chat import KV
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)
 Provider = Literal["google", "kakao"]
-
-
-def _require_csrf_header(x_requested_with: Annotated[str | None, Header()] = None) -> None:
-    if x_requested_with != "housemuch":
-        raise HTTPException(status_code=403, detail="잘못된 요청입니다")
 
 
 def _set_cookie(response: Response, token: str) -> None:
@@ -123,7 +119,7 @@ async def me(
     )
 
 
-@router.post("/auth/consent", status_code=204, dependencies=[Depends(_require_csrf_header)])
+@router.post("/auth/consent", status_code=204, dependencies=[Depends(require_csrf_header)])
 async def consent(
     _: ConsentRequest,
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -136,7 +132,7 @@ async def consent(
     return Response(status_code=204)
 
 
-@router.post("/auth/logout", status_code=204, dependencies=[Depends(_require_csrf_header)])
+@router.post("/auth/logout", status_code=204, dependencies=[Depends(require_csrf_header)])
 async def logout(
     session: Annotated[AsyncSession, Depends(get_session)],
     hm_session: Annotated[str | None, Cookie()] = None,
@@ -148,7 +144,7 @@ async def logout(
     return res
 
 
-@router.delete("/auth/account", status_code=204, dependencies=[Depends(_require_csrf_header)])
+@router.delete("/auth/account", status_code=204, dependencies=[Depends(require_csrf_header)])
 async def delete_account(
     session: Annotated[AsyncSession, Depends(get_session)],
     hm_session: Annotated[str | None, Cookie()] = None,

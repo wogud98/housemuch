@@ -12,12 +12,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError
+from app.api.v1.deps import request_ip, require_member
 from app.core.config import Environment, get_settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
-from app.domain.rate_limit import client_ip
+from app.models.auth import User
 from app.schemas.chat import ChatRequest, ChatResponse
-from app.services import auth as auth_svc
 from app.services.chat import KV, Quota, QuotaExceededError, ServiceBusyError, ask, quota_reset_at
 
 router = APIRouter(tags=["chat"])
@@ -51,21 +51,10 @@ DEVICE_COOKIE = "hm_device"  # 브라우저마다 무작위 ID(질문 수를 계
 DEVICE_COOKIE_DAYS = 365
 
 
-async def _quota(
-    session: AsyncSession, request: Request, hm_session: str | None, device: str | None
-) -> Quota:
-    """상담은 로그인하고 첫 동의(만 14세·처리방침)를 마친 사용자만(사용자 결정 2026-11-24).
+def _quota(user: User, request: Request, device: str | None) -> Quota:
+    """상담은 로그인하고 첫 동의(만 14세·처리방침)를 마친 사용자만(사용자 결정 2026-11-24, 확인은 deps.require_member).
     질문 수는 계정·기기(브라우저 쿠키)·IP를 함께 센다(한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게, 2026-11-25)."""
-    user = await auth_svc.current_user(session, hm_session)
-    if user is None:
-        raise HTTPException(status_code=401, detail="상담은 로그인한 뒤 이용할 수 있습니다.")
-    if auth_svc.needs_consent(user):
-        raise HTTPException(status_code=403, detail="첫 로그인 동의를 마친 뒤 이용할 수 있습니다.")
-    peer = request.client.host if request.client else None
-    ip = client_ip(
-        request.headers.get("x-forwarded-for"), peer, get_settings().forwarded_client_hops
-    )
-    return Quota(account=f"user:{user.id}", device=device, ip=ip)
+    return Quota(account=f"user:{user.id}", device=device, ip=request_ip(request))
 
 
 def _device_id(hm_device: str | None) -> tuple[str, bool]:
@@ -98,11 +87,11 @@ async def chat(
     session: Annotated[AsyncSession, Depends(get_session)],
     kv: Annotated[KV, Depends(redis_dep)],
     request: Request,
-    hm_session: Annotated[str | None, Cookie()] = None,
+    user: Annotated[User, Depends(require_member)],
     hm_device: Annotated[str | None, Cookie()] = None,
 ) -> ChatResponse:
     device, new = _device_id(hm_device)
-    client = await _quota(session, request, hm_session, device)
+    client = _quota(user, request, device)
     if new:
         _set_device_cookie(response, device)
     try:
@@ -124,7 +113,7 @@ async def chat_stream(
     session: Annotated[AsyncSession, Depends(get_session)],
     kv: Annotated[KV, Depends(redis_dep)],
     request: Request,
-    hm_session: Annotated[str | None, Cookie()] = None,
+    user: Annotated[User, Depends(require_member)],
     hm_device: Annotated[str | None, Cookie()] = None,
 ) -> StreamingResponse:
     """/chat과 같지만 진행 단계를 Server-Sent Events로 먼저 보낸다(화면의 "계산 중…").
@@ -135,7 +124,7 @@ async def chat_stream(
     """
     device, new = _device_id(hm_device)
     # 로그인 확인은 스트림을 열기 전에(보통 HTTP 오류로)
-    client = await _quota(session, request, hm_session, device)
+    client = _quota(user, request, device)
 
     async def events() -> AsyncIterator[str]:
         queue: asyncio.Queue[str | None] = asyncio.Queue()

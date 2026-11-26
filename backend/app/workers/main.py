@@ -19,6 +19,7 @@ from app.clients.datago import DatagoClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
+from app.services import feedback as feedback_svc
 from app.services.price_stats import recompute_price_stats
 from app.services.refresh import refresh_recent
 
@@ -61,6 +62,22 @@ async def daily_refresh(ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def purge_feedback(ctx: dict[str, Any]) -> int:
+    """매일: 보관 기간이 지난 의견 지우기(처리방침 약속, services/feedback.purge_old)."""
+    async with make_sessionmaker(get_engine())() as session:
+        return await feedback_svc.purge_old(session, datetime.now(KST))
+
+
+async def feedback_digest(ctx: dict[str, Any]) -> int:
+    """매일 아침 7시: 어제부터 쌓인 의견을 정리 메일 한 통으로(사용자 결정 2026-11-26). 메일 설정이 없으면 건너뜀."""
+    mailer = feedback_svc.mailer_from_settings()
+    if mailer is None:
+        logger.info("의견 메일 설정이 없어 정리 메일을 건너뜀(의견은 DB에 쌓임)")
+        return 0
+    async with make_sessionmaker(get_engine())() as session:
+        return await feedback_svc.send_digest(session, mailer, datetime.now(KST))
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
     logger.info("worker started")
@@ -73,10 +90,20 @@ class WorkerSettings:
     on_startup = startup
     # cron 시각을 한국 시간으로 해석한다(컨테이너는 UTC로 돈다).
     timezone = KST
-    functions: ClassVar[list[Any]] = [heartbeat, recompute_stats, daily_refresh]
+    functions: ClassVar[list[Any]] = [
+        heartbeat,
+        recompute_stats,
+        daily_refresh,
+        purge_feedback,
+        feedback_digest,
+    ]
     cron_jobs: ClassVar[list[Any]] = [
         cron(heartbeat, minute=0),  # 매시 정각
         # 매일 새벽 4시(KST). 약 3,100회 호출이라 기본 제한 시간(5분)으로는 부족해 1시간을 준다.
         # unique=True: 이전 실행이 아직 돌고 있으면 겹쳐서 시작하지 않는다.
         cron(daily_refresh, hour=4, minute=0, timeout=3600, unique=True, max_tries=1),
+        # 매일 새벽 3시 반: 보관 기간(1년)이 지난 의견 지우기
+        cron(purge_feedback, hour=3, minute=30, unique=True, max_tries=1),
+        # 매일 아침 7시: 쌓인 의견을 원문 그대로 메일 한 통으로(사용자 결정 2026-11-26)
+        cron(feedback_digest, hour=7, minute=0, unique=True, max_tries=1),
     ]

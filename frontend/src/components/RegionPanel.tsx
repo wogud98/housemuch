@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
+import FavoriteButton from "@/components/FavoriteButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
@@ -16,6 +17,7 @@ import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
 import { filterTrades, sortTrades } from "@/lib/tradeSort";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useTradeSort } from "@/lib/useTradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
 
@@ -31,6 +33,7 @@ export default function RegionPanel({
   regulatedNote = "",
   onOpenComplex,
   onFitRegion,
+  onLocked,
   onBack,
   onScrollPos,
   restoreScroll = null,
@@ -43,6 +46,7 @@ export default function RegionPanel({
   regulatedNote?: string; // 규제지역 대출 규제 요약
   onOpenComplex?: (complexId: number) => void; // 거래 줄을 두 번 누르면 그 단지로
   onFitRegion?: () => void; // 이 지역을 지도에 꽉 차게(지도 더블클릭과 같음). 좁은 창에서 패널이 지도를 가려 더블클릭이 어려울 때
+  onLocked?: (feature: string) => void; // 로그인이 필요한 기능을 눌렀을 때(로그인 안내)
   onBack?: () => void; // 되돌아갈 화면이 있으면 머리에 "‹ 이전"
   onScrollPos?: (y: number) => void; // 본문 스크롤 위치(단지로 갔다 돌아올 때 되살리려고)
   restoreScroll?: number | null; // 되돌아왔을 때 맞출 스크롤 위치
@@ -54,6 +58,8 @@ export default function RegionPanel({
   const [result, setResult] = useState<{ key: string; detail?: RegionDetail; error?: string } | null>(null);
   // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
   const { sortKey, sortDir, setSort } = useTradeSort();
+  // 터치가 주된 입력인 기기(휴대폰·태블릿): 거래 줄을 한 번 탭하면 단지로
+  const touch = useMediaQuery("(pointer: coarse)");
   // 면적 거르기: 거래 줄의 ㎡를 누르면 그 면적만, 다시 누르면 풀림. 다른 지역·단지로 바뀌면 풀린다
   const [areaFilter, setAreaFilter] = useState<number | null>(null);
   const toggleArea = (a: number) => setAreaFilter((f) => (f === a ? null : a));
@@ -125,6 +131,7 @@ export default function RegionPanel({
         {/* 면적 단위 [㎡ | 평] + 닫기 */}
         <div className="flex shrink-0 items-center gap-2">
           <AreaUnitSwitch />
+          <FavoriteButton target={{ region_code: code }} onLocked={() => onLocked?.("즐겨찾기")} />
           {onFitRegion && (
             <button
               type="button"
@@ -228,15 +235,25 @@ export default function RegionPanel({
                   {sortTrades(filterTrades(detail.recent_trades, { area: areaFilter, floor: floorFilter }), sortKey, sortDir).map((t, i) => (
                     <li
                       key={`${t.deal_date}-${t.price_krw}-${t.area_m2}-${t.floor}-${t.complex_name ?? ""}-${i}`}
-                      // 단지 거래는 두 번 누르면 그 단지로 이동(사용자 요청 2026-11-26). 키보드는 Enter
-                      onDoubleClick={t.complex_id != null && onOpenComplex ? () => onOpenComplex(t.complex_id as number) : undefined}
+                      // 단지 거래는 두 번 누르면 그 단지로 이동(사용자 요청 2026-11-26). 키보드는 Enter.
+                      // 터치 화면은 더블탭이 확대·축소와 겹쳐 한 번 탭으로(사용자 결정 2026-11-26). 줄 안의 단추(평수·층 거르기,
+                      // 오르내림 근거)를 누른 것은 이동하지 않는다
+                      onDoubleClick={t.complex_id != null && onOpenComplex && !touch ? () => onOpenComplex(t.complex_id as number) : undefined}
+                      onClick={
+                        t.complex_id != null && onOpenComplex && touch
+                          ? (e) => {
+                              if (e.target instanceof Element && e.target.closest("button")) return;
+                              onOpenComplex(t.complex_id as number);
+                            }
+                          : undefined
+                      }
                       onKeyDown={
                         t.complex_id != null && onOpenComplex
                           ? (e) => e.key === "Enter" && e.target === e.currentTarget && onOpenComplex(t.complex_id as number)
                           : undefined
                       }
                       tabIndex={t.complex_id != null && onOpenComplex ? 0 : undefined}
-                      title={t.complex_id != null && onOpenComplex ? "두 번 누르면 이 단지로 이동" : undefined}
+                      title={t.complex_id != null && onOpenComplex ? (touch ? "누르면 이 단지로 이동" : "두 번 누르면 이 단지로 이동") : undefined}
                       // 마우스를 올린 줄은 바탕색이 바뀐다(모든 줄, 사용자 요청 2026-11-26)
                       className={`flex items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)] ${
                         t.complex_id != null && onOpenComplex ? "cursor-pointer select-none focus-visible:bg-[rgba(0,113,227,0.1)] focus-visible:outline-none" : ""

@@ -22,6 +22,8 @@ _RULES: tuple[tuple[str, Bucket], ...] = (
     ("/auth/", Bucket("auth", 30)),  # 로그인 시작(state 생성)·콜백·동의
     ("/search", Bucket("search", 120)),  # 글자를 칠 때마다 요청
     ("/loan/", Bucket("loan", 60)),
+    # 의견 보내기: 분당 1번(사용자 결정 2026-11-26). 하루 5번·전체 상한은 services/feedback
+    ("/feedback", Bucket("feedback", 1)),
 )
 EXEMPT = ("/health",)
 

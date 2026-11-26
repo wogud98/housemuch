@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
+import FavoriteButton from "@/components/FavoriteButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
@@ -24,10 +25,12 @@ export default function ComplexPanel({
   complexId,
   onClose,
   onBack,
+  onLocked,
 }: {
   complexId: number;
   onClose: () => void;
   onBack?: () => void; // 되돌아갈 화면이 있으면 머리에 "‹ 이전"
+  onLocked?: (feature: string) => void; // 로그인이 필요한 기능을 눌렀을 때(로그인 안내)
 }) {
   const [result, setResult] = useState<{ id: number; detail?: ComplexDetail; error?: string } | null>(null);
   // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
@@ -80,6 +83,7 @@ export default function ComplexPanel({
         {/* 면적 단위 [㎡ | 평] + 닫기 */}
         <div className="flex shrink-0 items-center gap-2">
           <AreaUnitSwitch />
+          <FavoriteButton target={{ complex_id: complexId }} onLocked={() => onLocked?.("즐겨찾기")} />
         <button
           type="button"
           onClick={onClose}

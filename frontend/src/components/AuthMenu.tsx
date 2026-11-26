@@ -23,7 +23,7 @@ const LOGIN_RESULT: Record<string, string> = {
  * 상단 로그인 메뉴(ADR-0006). 로그인 전: Google·카카오 선택. 로그인 뒤: 닉네임 → 로그아웃·탈퇴.
  * 첫 로그인은 만 14세 이상 확인 + 처리방침 동의 창을 띄운다. 지도·시세는 로그인 없이, 상담·살 수 있는 곳·지도 설정은 로그인 후.
  */
-export default function AuthMenu() {
+export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPage?: () => void; onOpenFeedback?: () => void }) {
   const me = useMe() ?? null;
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -93,14 +93,36 @@ export default function AuthMenu() {
           }
           triggerClassName="hm-glass flex h-[46px] shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 text-[14px] font-medium text-[#1d1d1f] xl:px-3.5"
         >
+          {(close) => (
+            <>
           <span className="block text-[14px] font-semibold">{me.nickname}</span>
           <span className="block text-[12px] text-[#6e6e73]">{me.provider === "kakao" ? "카카오" : "Google"} 계정으로 로그인</span>
-          <button type="button" onClick={() => void run(logout, "로그아웃했습니다.")} className="mt-2 block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]">
+          {onOpenMyPage && !me.needs_consent && (
+            <button type="button" onClick={() => {
+                close();
+                onOpenMyPage();
+              }} className="mt-2 block w-full rounded-lg px-2 py-1.5 text-left font-semibold text-[#0066cc] hover:bg-[#f2f2f7]">
+              마이페이지 · 즐겨찾기
+            </button>
+          )}
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    onOpenFeedback();
+                  }}
+                  className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]"
+                >
+                  의견 보내기
+                </button>
+              )}
+          <button type="button" onClick={() => void run(logout, "로그아웃했습니다.")} className="mt-1 block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]">
             로그아웃
           </button>
           {confirmDelete ? (
             <span className="mt-1 block rounded-lg bg-[#fff4f2] p-2 text-[12px] text-[#3a3a3c]">
-              탈퇴하면 계정과 로그인 기록이 바로 지워집니다.
+              탈퇴하면 계정과 로그인 기록, 즐겨찾기가 바로 지워집니다.
               <button type="button" onClick={() => void run(deleteAccount, "탈퇴했습니다.")} className="mt-1.5 block w-full rounded-md bg-[#d70015] py-1.5 text-[13px] font-semibold text-white">
                 탈퇴하기
               </button>
@@ -110,6 +132,8 @@ export default function AuthMenu() {
               탈퇴
             </button>
           )}
+            </>
+          )}
         </Popover>
       ) : (
         <Popover
@@ -118,6 +142,8 @@ export default function AuthMenu() {
           trigger={<span>로그인</span>}
           triggerClassName="hm-glass flex h-[46px] shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 text-[13px] font-medium text-[#1d1d1f] lg:px-4 lg:text-[14px]"
         >
+          {(close) => (
+            <>
           <span className="block text-[13px] font-semibold">로그인</span>
           <span className="mt-0.5 flex flex-col text-[12px] text-[#6e6e73]">
             <span>지도·시세는 로그인 없이 볼 수 있습니다.</span>
@@ -131,9 +157,25 @@ export default function AuthMenu() {
             <ProviderLogo provider="kakao" />
             카카오로 계속하기
           </LoginLink>
-          <Link href="/privacy" className="mt-2 block text-center text-[12px] text-[#0066cc] hover:underline">
-            개인정보 처리방침
-          </Link>
+          <span className="mt-2 flex items-center justify-center gap-3 text-[12px]">
+            <Link href="/privacy" className="text-[#0066cc] hover:underline">
+              개인정보 처리방침
+            </Link>
+            {onOpenFeedback && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  onOpenFeedback();
+                }}
+                className="text-[#0066cc] hover:underline"
+              >
+                의견 보내기
+              </button>
+            )}
+          </span>
+            </>
+          )}
         </Popover>
       )}
 
