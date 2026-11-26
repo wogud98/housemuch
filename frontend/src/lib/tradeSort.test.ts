@@ -37,3 +37,13 @@ describe("정렬 선택 기억", () => {
     expect(parseSortPref(null)).toEqual({ key: "date", dir: "desc" });
   });
 });
+
+describe("면적 거르기", () => {
+  it("반올림한 ㎡가 같은 거래만, null이면 전체", async () => {
+    const { filterByArea } = await import("./tradeSort");
+    const rows = [{ area_m2: 84.98 }, { area_m2: 84.79 }, { area_m2: 59.81 }, { area_m2: null }];
+    expect(filterByArea(rows, 85)).toHaveLength(2);
+    expect(filterByArea(rows, 60)).toEqual([{ area_m2: 59.81 }]);
+    expect(filterByArea(rows, null)).toHaveLength(4);
+  });
+});

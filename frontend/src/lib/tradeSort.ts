@@ -62,3 +62,8 @@ export function subscribeSortPref(l: () => void): () => void {
 }
 
 export const SERVER_SORT_PREF = DEFAULT_PREF;
+
+/** 면적 거르기(㎡ 반올림이 같은 거래만, 사용자 요청 2026-11-26). area가 null이면 전체 */
+export function filterByArea<T extends { area_m2: number | null }>(rows: readonly T[], area: number | null): T[] {
+  return area == null ? [...rows] : rows.filter((r) => r.area_m2 != null && Math.round(r.area_m2) === area);
+}

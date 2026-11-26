@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 
+import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import PriceArrow from "@/components/PriceArrow";
+import Presence from "@/components/Presence";
 import TradeSort from "@/components/TradeSort";
 import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
-import { sortTrades } from "@/lib/tradeSort";
+import { filterByArea, sortTrades } from "@/lib/tradeSort";
 import { useTradeSort } from "@/lib/useTradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
 
@@ -36,6 +38,14 @@ export default function RegionPanel({
   const [result, setResult] = useState<{ key: string; detail?: RegionDetail; error?: string } | null>(null);
   // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
   const { sortKey, sortDir, setSort } = useTradeSort();
+  // 면적 거르기: 거래 줄의 ㎡를 누르면 그 면적만, 다시 누르면 풀림. 다른 지역·단지로 바뀌면 풀린다
+  const [areaFilter, setAreaFilter] = useState<number | null>(null);
+  const toggleArea = (a: number) => setAreaFilter((f) => (f === a ? null : a));
+  const [filterFor, setFilterFor] = useState(code);
+  if (filterFor !== code) {
+    setFilterFor(code);
+    setAreaFilter(null);
+  }
   const detail = result?.key === key ? (result.detail ?? null) : null;
   const error = result?.key === key ? (result.error ?? null) : null;
 
@@ -142,7 +152,10 @@ export default function RegionPanel({
 
             <div className="hm-group overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-                <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
+                <span className="flex min-w-0 items-center gap-2">
+                  <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
+                  <Presence value={areaFilter} render={(a, cls) => <AreaFilterBadge area={a} cls={cls} onClear={() => setAreaFilter(null)} />} />
+                </span>
                 {detail.recent_trades.length > 1 && (
                   <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => setSort({ key: k, dir: d })} />
                 )}
@@ -151,13 +164,18 @@ export default function RegionPanel({
                 <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">최근 거래가 없습니다.</p>
               ) : (
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
-                  {sortTrades(detail.recent_trades, sortKey, sortDir).map((t, i) => (
+                  {sortTrades(filterByArea(detail.recent_trades, areaFilter), sortKey, sortDir).map((t, i) => (
                     <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
                       <span className="min-w-0">
                         <span className="block truncate">{t.complex_name ?? t.dong_name}</span>
                         <span className="text-[12px] text-[#6e6e73] tabular-nums">
                           {t.deal_date.slice(5).replace("-", ".")}
-                          {t.area_m2 != null && ` · ${Math.round(t.area_m2)}㎡`}
+                          {t.area_m2 != null && (
+                            <>
+                              {" · "}
+                              <AreaChip area={Math.round(t.area_m2)} active={areaFilter === Math.round(t.area_m2)} onToggle={toggleArea} />
+                            </>
+                          )}
                           {t.floor != null && ` · ${t.floor}층`}
                           {t.complex_name && ` · ${t.dong_name}`}
                         </span>
