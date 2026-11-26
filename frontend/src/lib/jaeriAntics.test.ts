@@ -13,6 +13,7 @@ import {
   pickAntic,
   pickLine,
   pickWalkTarget,
+  restSprite,
   SLIM,
   SPRITE_PX,
 } from "./jaeriAntics";
@@ -105,5 +106,11 @@ describe("재리 혼자 놀기", () => {
 
   it("모든 그림의 크기가 적혀 있다", () => {
     expect(ANTIC_SPRITES.every((s) => SPRITE_PX[s][0] > 0 && SPRITE_PX[s][1] > 0)).toBe(true);
+  });
+
+  it("깨어 앉아 있을 때도 새 그림 묶음(놀이 전후에 크기가 튀지 않게)", () => {
+    expect(restSprite(null, false)).toBe("tail_1");
+    expect(restSprite(null, true)).toBe("chubby_tail_1");
+    expect(restSprite("walk_2", false)).toBe("walk_2");
   });
 });

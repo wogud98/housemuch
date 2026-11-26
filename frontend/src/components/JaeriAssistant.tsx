@@ -28,7 +28,7 @@ import {
   anticDuration,
   anticFrame,
   exercise,
-  FAT_REST,
+  restSprite,
   feed,
   LINES,
   nextGapMs,
@@ -266,8 +266,8 @@ export default function JaeriAssistant({
     return () => window.cancelAnimationFrame(raf);
   }, [antic]);
   const frame = antic ? anticFrame(antic.kind, tick - antic.start, fat, antic.r, antic.plan) : null;
-  // 지금 보일 그림: 놀이 그림 > 통통한 평소 그림(앉아 있을 때) > 원래 자세
-  const sprite: AnticSprite | null = frame?.sprite ?? (fat && pose === "sit" && !treat ? FAT_REST : null);
+  // 지금 보일 그림: 깨어 앉아 있으면(츄르 먹는 중 포함) 새 그림 묶음(놀이 그림 또는 몸무게에 맞는 평소 그림), 그 밖엔 원래 자세
+  const sprite: AnticSprite | null = pose === "sit" ? restSprite(frame?.sprite ?? null, fat) : null;
   const spriteSize = sprite ? SPRITE_PX[sprite] : null;
   // 그림을 미리 받아 둔다(처음 놀 때 깜빡이지 않게)
   useEffect(() => {
@@ -568,7 +568,7 @@ export default function JaeriAssistant({
           key={antic ? `antic-${antic.start}` : pose}
           data-dock-body // 범례가 겹침을 잴 때 빈 자리 말고 실제 그림 크기로(lib/dockLayout)
           src={sprite ? `/assistant/${sprite}.webp` : poseSrc(pose)}
-          alt={sprite ? (fat ? "통통해진 재리" : "혼자 노는 재리") : POSE_ALT[pose]}
+          alt={antic ? "혼자 노는 재리" : fat && pose === "sit" ? "통통해진 재리" : POSE_ALT[pose]}
           draggable={false}
           // 크기는 창 크기 배율로 직접(zoom은 브라우저마다 달라 2026-11-26 크기가 안 바뀐다는 의견 → 너비·높이를 계산해 지정)
           style={{
