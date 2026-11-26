@@ -24,6 +24,7 @@ import Compass from "@/components/Compass";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MorphBox from "@/components/MorphBox";
+import { useSavedPanelWidth } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -180,6 +181,7 @@ export default function KoreaMap() {
   const [mapReady, setMapReady] = useState(false);
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
+  useSavedPanelWidth(); // 사용자가 끌어 바꾼 오른쪽 패널 폭(이 브라우저에 기억)
   const historyRef = useRef(new ViewHistory());
   // 되돌아가기 단추를 보일지(기록이 있을 때만). 기록은 ref라 바뀔 때 이 값을 함께 맞춘다
   const [canGoBack, setCanGoBack] = useState(false);
@@ -1644,11 +1646,6 @@ export default function KoreaMap() {
             <ComplexPanel
               complexId={id}
               onClose={() => setSelectedComplexId(null)}
-              onOpenRegion={(code, name) => {
-                setSelectedComplexId(null);
-                setSelectedCode(code);
-                setSelectedName(name); // 예산 패널 등에 "선택한 지역" 대신 동 이름이 나오게
-              }}
             />
           )}
         />

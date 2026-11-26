@@ -302,7 +302,10 @@ async def complex_detail(session: AsyncSession, complex_id: int) -> tuple[Any, .
     return tuple(row) if row else None
 
 
-async def complex_trades(session: AsyncSession, complex_id: int, *, limit: int = 30) -> list[Trade]:
+async def complex_trades(
+    session: AsyncSession, complex_id: int, *, limit: int = 2000
+) -> list[Trade]:
+    """단지의 거래 전체(최신순, 해제 제외). 사용자 요청 2026-11-26으로 30건 → 전체(상한은 안전장치)."""
     stmt = (
         select(Trade)
         .where(Trade.complex_id == complex_id, Trade.canceled.is_(False))

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
 import Presence from "@/components/Presence";
 import TradeSort from "@/components/TradeSort";
@@ -18,11 +19,9 @@ const TYPE_LABEL = { apartment: "아파트", officetel: "오피스텔", row_hous
 export default function ComplexPanel({
   complexId,
   onClose,
-  onOpenRegion,
 }: {
   complexId: number;
   onClose: () => void;
-  onOpenRegion: (code: string, name: string | null) => void;
 }) {
   const [result, setResult] = useState<{ id: number; detail?: ComplexDetail; error?: string } | null>(null);
   // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
@@ -55,8 +54,9 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
-      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[23.75rem]"
+      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[var(--hm-panel-w,23.75rem)] relative"
     >
+      <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
@@ -94,8 +94,9 @@ export default function ComplexPanel({
               </div>
             )}
             <div className="hm-group overflow-hidden">
-              <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-                <span className="flex min-w-0 items-center gap-2">
+              {/* 머리는 늘 한 줄: 제목·거르기 칩은 남는 폭 안에서(칩은 넘치면 잘림), 정렬은 오른쪽 고정 */}
+              <div className="flex flex-nowrap items-center justify-between gap-2 px-4 pb-1 pt-3">
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden [&>h3]:flex-none [&>*]:whitespace-nowrap">
                   <h3 className="text-[13px] font-semibold text-[#1d1d1f]">거래 내역</h3>
                   <Presence value={areaFilter} render={(a, cls) => <AreaFilterBadge area={a} cls={cls} onClear={() => setAreaFilter(null)} />} />
                   <Presence
@@ -131,7 +132,7 @@ export default function ComplexPanel({
                       {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="flex w-[4.75rem] justify-start">
-                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
+                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} />
                         </span>
                         <span className="w-[6.5rem] text-right font-semibold">{formatKrwExact(t.price_krw)}</span>
                       </span>
@@ -140,15 +141,6 @@ export default function ComplexPanel({
                 </ul>
               )}
             </div>
-            <button
-              type="button"
-              // 이 단지가 있는 동의 시세 패널(대표 시세·월별 추이·최근 거래)로 넘어간다. 무엇인지 알기 쉽게 동 이름을 붙임(2026-11-26)
-              onClick={() => onOpenRegion(detail.region_code, detail.trades[0]?.dong_name ?? null)}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-[12px] bg-white px-4 text-[14px] font-semibold text-[#0066cc] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08)] hover:bg-[#f5f5f7] focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
-            >
-              <span>{detail.trades[0]?.dong_name ?? "이 동네"} 전체 시세 보기</span>
-              <span aria-hidden="true">›</span>
-            </button>
             <p className="text-[11px] text-[#6e6e73]">계약이 취소된 거래는 시세에서 뺐습니다 · 출처: {detail.source}</p>
           </>
         )}

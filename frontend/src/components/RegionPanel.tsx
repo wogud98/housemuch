@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
 import Presence from "@/components/Presence";
 import TradeSort from "@/components/TradeSort";
@@ -73,8 +74,9 @@ export default function RegionPanel({
   return (
     <section
       aria-label="지역 상세"
-      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[23.75rem]"
+      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[var(--hm-panel-w,23.75rem)] relative"
     >
+      <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
@@ -157,8 +159,9 @@ export default function RegionPanel({
             )}
 
             <div className="hm-group overflow-hidden">
-              <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-                <span className="flex min-w-0 items-center gap-2">
+              {/* 머리는 늘 한 줄: 제목·거르기 칩은 남는 폭 안에서(칩은 넘치면 잘림), 정렬은 오른쪽 고정 */}
+              <div className="flex flex-nowrap items-center justify-between gap-2 px-4 pb-1 pt-3">
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden [&>h3]:flex-none [&>*]:whitespace-nowrap">
                   <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
                   <Presence value={areaFilter} render={(a, cls) => <AreaFilterBadge area={a} cls={cls} onClear={() => setAreaFilter(null)} />} />
                   <Presence
@@ -213,7 +216,7 @@ export default function RegionPanel({
                       {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="flex w-[4.75rem] justify-start">
-                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
+                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} />
                         </span>
                         <span className="w-[6.5rem] text-right font-semibold tabular-nums">{formatKrwExact(t.price_krw)}</span>
                       </span>
