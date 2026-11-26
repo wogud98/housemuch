@@ -57,7 +57,11 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
         >
           <div>
             <h2 className="text-[18px] font-bold">의견 보내기</h2>
-            <p className="mt-0.5 text-[13px] text-[#6e6e73]">불편한 점, 있었으면 하는 기능을 알려 주세요. 개발자 김재리에게 바로 전달돼요.</p>
+            {/* 안내 문구는 문장마다 한 줄(문장 중간 줄바꿈 금지) */}
+            <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
+              <span>불편한 점, 있었으면 하는 기능을 알려 주세요.</span>
+              <span>개발자 김재리에게 바로 전달돼요.</span>
+            </p>
           </div>
           <label htmlFor={`${id}-msg`} className="sr-only">
             의견

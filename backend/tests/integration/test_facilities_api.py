@@ -343,3 +343,100 @@ async def test_kindergarten_import_and_no_delete_when_a_district_fails(
         session, FakeKindergartens({"30200": [_kg("a", "가유치원")], "30230": []})
     )
     assert third.removed == 2
+
+
+class FailingAfterFirstPage(FakePages):
+    """첫 페이지를 준 뒤 연결이 끊기는 출처(운영에서 긴 수집이 중간에 실패한 경우)."""
+
+    async def iter_json_pages(
+        self,
+        url: str,
+        params: dict[str, str],
+        what: str,
+        *,
+        rows: int = 100,
+        request_timeout: float = 60,
+        retries: int = 2,
+    ) -> AsyncIterator[JsonPage]:
+        yield self.pages[0]
+        raise RuntimeError("연결 끊김")
+
+
+async def test_import_keeps_pages_saved_before_a_failure(session: AsyncSession) -> None:
+    """수집이 중간에 실패해도 그 전에 받은 묶음은 저장돼 남는다(다시 돌리면 이어서 덮어쓰기)."""
+    first = JsonPage(
+        items=[school("1", "초등학교", name="가학교"), school("2", "중학교", name="나학교")],
+        total_count=4,
+        page=1,
+    )
+    with pytest.raises(RuntimeError):
+        await import_source(session, FailingAfterFirstPage([first]), FacilitySource.SCHOOL_STD)
+    await session.rollback()  # 실패한 뒤의 정리: 커밋된 묶음만 남는다
+    ids = (await session.scalars(select(Facility.source_id).order_by(Facility.source_id))).all()
+    assert ids == ["1", "2"]
+
+
+class ShufflingPages(FakePages):
+    """페이지 순서가 고정되지 않는 출처: 첫 바퀴는 겹쳐서 일부가 빠지고, 두 번째 바퀴에 빠진 것이 나온다."""
+
+    def __init__(self, passes: list[list[JsonPage]]) -> None:
+        super().__init__([])
+        self.passes = passes
+        self.calls = 0
+
+    async def iter_json_pages(
+        self,
+        url: str,
+        params: dict[str, str],
+        what: str,
+        *,
+        rows: int = 100,
+        request_timeout: float = 60,
+        retries: int = 2,
+    ) -> AsyncIterator[JsonPage]:
+        pages = self.passes[min(self.calls, len(self.passes) - 1)]
+        self.calls += 1
+        for p in pages:
+            yield p
+
+
+def pharmacy(pid: str) -> dict[str, str]:
+    return {
+        "ykiho": pid,
+        "yadmNm": f"약국{pid}",
+        "addr": "대전",
+        "XPos": f"127.3{pid}",
+        "YPos": "36.35",
+    }
+
+
+async def test_unstable_paging_source_goes_around_until_complete(session: AsyncSession) -> None:
+    """약국처럼 페이지끼리 겹치는 출처: 서로 다른 항목이 전체 건수에 닿을 때까지 다시 돌아 빠짐없이 모은다."""
+    first = [  # 전체 4곳인데 겹쳐서 1·2·2·3만 나옴
+        JsonPage(items=[pharmacy("1"), pharmacy("2")], total_count=4, page=1),
+        JsonPage(items=[pharmacy("2"), pharmacy("3")], total_count=4, page=2),
+    ]
+    second = [
+        JsonPage(items=[pharmacy("4"), pharmacy("1")], total_count=4, page=1),
+        JsonPage(items=[pharmacy("3"), pharmacy("2")], total_count=4, page=2),
+    ]
+    source = ShufflingPages([first, second])
+    result = await import_source(session, source, FacilitySource.HIRA_PHARMACY)
+    assert source.calls == 2  # 두 바퀴째에 다 모여서 멈춤
+    assert (result.fetched, result.saved) == (4, 4)
+    ids = (await session.scalars(select(Facility.source_id).order_by(Facility.source_id))).all()
+    assert ids == ["1", "2", "3", "4"]
+
+
+async def test_unstable_source_never_deletes_when_incomplete(session: AsyncSession) -> None:
+    """다 못 모은 바퀴에서는 앞서 받아 둔 시설을 지우지 않는다(이번에 못 본 것일 뿐일 수 있다).
+
+    39/40(97.5%)처럼 예전 기준(95%)은 넘어도, 순서가 고정되지 않는 출처는 100%일 때만 지운다.
+    """
+    ids = [f"{n:02d}" for n in range(40)]
+    full = [JsonPage(items=[pharmacy(i) for i in ids], total_count=40, page=1)]
+    await import_source(session, ShufflingPages([full]), FacilitySource.HIRA_PHARMACY)
+    partial = [JsonPage(items=[pharmacy(i) for i in ids[:39]], total_count=40, page=1)]
+    result = await import_source(session, ShufflingPages([partial]), FacilitySource.HIRA_PHARMACY)
+    assert result.removed == 0
+    assert await session.scalar(select(func.count()).select_from(Facility)) == 40

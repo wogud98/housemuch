@@ -37,6 +37,13 @@ class SourceSpec:
     param_sets: tuple[dict[str, str], ...]
     parse: Callable[[dict[str, Any]], FacilityRecord | None]
     timeout: float = 60
+    # 한 번에 받을 건수. 요청 수가 곧 걸리는 시간이라 출처가 허락하면 크게(약국: 100건 2초·1,000건 7초, 2026-11-26 측정)
+    rows: int = 100
+    # 페이지 순서가 고정되지 않는 출처: 페이지끼리 같은 항목이 겹치고 일부는 어느 페이지에도 안 나온다
+    # (약국 1,000건씩: 25,848행 중 서로 다른 약국 19,957곳, 2026-11-26 실측). 이런 출처는 id_field로 서로 다른
+    # 항목을 세면서, 전체 건수를 다 모을 때까지 처음부터 다시 돈다(최대 max_passes바퀴)
+    id_field: str | None = None
+    max_passes: int = 1
 
 
 # 실제 호출로 확인한 주소·조건(2026-11-19). 전통시장은 키 승인이 반영되면 확인 후 추가한다.
@@ -57,6 +64,10 @@ SOURCES: dict[FacilitySource, SourceSpec] = {
         param_sets=({"_type": "json"},),
         parse=parse_pharmacy,
         timeout=150,  # 병원정보서비스와 같은 서버라 느릴 때가 있다
+        # 100건씩이면 259번 요청에 운영에서 1시간 가까이 걸려 중간 실패 위험이 컸다 → 1,000건씩 26번(한 바퀴 3~6분)
+        rows=1000,
+        id_field="ykiho",
+        max_passes=4,
     ),
     FacilitySource.PARK_STD: SourceSpec(
         url="https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api",
@@ -111,15 +122,56 @@ class Batch:
 async def datago_feed(
     client: PageSource | DatagoClient, source: FacilitySource
 ) -> AsyncIterator[Batch]:
-    """공공데이터포털 출처: 조건 묶음마다 페이지를 끝까지."""
+    """공공데이터포털 출처: 조건 묶음마다 페이지를 끝까지.
+
+    페이지 순서가 고정되지 않는 출처(id_field가 있음)는 처음 보는 항목만 내보내고, 서로 다른 항목 수가
+    전체 건수에 닿을 때까지 처음부터 다시 돈다(최대 max_passes바퀴). 다 못 모으면 경고로 남긴다.
+    """
     spec = SOURCES[source]
     for params in spec.param_sets:
-        async for page in client.iter_json_pages(
-            spec.url, params, source.value, request_timeout=spec.timeout
-        ):
-            yield Batch(page.items, page.total_count if page.page == 1 else 0)
-            if page.page % 20 == 0:
-                logger.info("%s: %d/%d행", source.value, page.page * 100, page.total_count)
+        seen: set[str] = set()
+        total = 0
+        for n in range(spec.max_passes):
+            async for page in client.iter_json_pages(
+                spec.url, params, source.value, rows=spec.rows, request_timeout=spec.timeout
+            ):
+                first = n == 0 and page.page == 1
+                if first:
+                    total = page.total_count
+                items = page.items
+                if spec.id_field:
+                    items = [i for i in page.items if str(i.get(spec.id_field)) not in seen]
+                    seen.update(str(i.get(spec.id_field)) for i in items)
+                yield Batch(items, page.total_count if first else 0)
+                if page.page % max(1, 2000 // spec.rows) == 0:
+                    logger.info(
+                        "%s: %d바퀴 %d/%d행",
+                        source.value,
+                        n + 1,
+                        page.page * spec.rows,
+                        page.total_count,
+                    )
+            if not spec.id_field or len(seen) >= total:
+                break
+            logger.info(
+                "%s: %d바퀴째 서로 다른 항목 %d/%d → 한 바퀴 더",
+                source.value,
+                n + 1,
+                len(seen),
+                total,
+            )
+        if spec.id_field and len(seen) < total:
+            # 다 못 모았으면 "이번에 없던 시설 지우기"를 하지 않게 실패 묶음을 알린다. 이번에 못 본 것이 실제로는
+            # 있는 시설일 수 있어서다(2026-11-26: 98% 모은 바퀴에서 앞서 받아 둔 약국 352곳을 지웠던 문제).
+            # 지우지 않으니 다시 돌릴수록 모은 것이 쌓인다
+            logger.warning(
+                "%s: %d바퀴 돌고도 %d/%d만 모음 → 지우기 건너뜀",
+                source.value,
+                spec.max_passes,
+                len(seen),
+                total,
+            )
+            yield Batch([], 0, ok=False)
 
 
 class KindergartenSource(Protocol):
@@ -172,6 +224,9 @@ async def import_records(
         saved += await repo.upsert(session, list(unique.values()))
         without_location += sum(1 for r in unique.values() if r.lng is None)
         keep.update(unique)
+        # 묶음마다 저장: 중간에 실패해도 받은 만큼은 남는다(다시 돌리면 같은 값으로 덮어쓰기만 함).
+        # 예전엔 끝에서 한 번만 저장해 1시간 수집이 마지막에 실패하면 모두 사라졌다(2026-11-26 운영 약국)
+        await session.commit()
     # 모든 묶음을 받았고 전체의 95% 이상을 받았을 때만 "이번에 없던 시설"을 지운다(덜 받았으면 일부 실패로 보고 지우지 않음)
     complete = all_ok and bool(keep) and fetched >= expected * MIN_COMPLETE_RATIO
     if not complete:
