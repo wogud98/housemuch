@@ -8,6 +8,7 @@ from app.api.v1 import (
     complexes,
     facilities,
     favorites,
+    feedback,
     health,
     loan,
     regions,
@@ -26,3 +27,4 @@ router.include_router(loan.router)
 router.include_router(chat.router)
 router.include_router(auth.router)
 router.include_router(favorites.router)
+router.include_router(feedback.router)

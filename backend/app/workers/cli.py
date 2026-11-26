@@ -36,6 +36,7 @@ from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.facilities import FacilitySource
 from app.domain.housing import HousingType
+from app.services import feedback as feedback_svc
 from app.services.backfill import backfill, recent_months
 from app.services.boundaries import (
     export_boundaries,
@@ -145,6 +146,14 @@ async def _run(args: argparse.Namespace) -> None:
                 f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
                 f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
             )
+        elif args.command == "resend-feedback":
+            mailer = feedback_svc.mailer_from_settings()
+            if mailer is None:
+                raise SystemExit(
+                    "메일 설정(SMTP_HOST·SMTP_USER·SMTP_PASSWORD·FEEDBACK_TO_EMAIL·FEEDBACK_FROM_EMAIL)이 없습니다."
+                )
+            sent, failed = await feedback_svc.resend_pending(session, mailer)
+            print(f"의견 메일 다시 보내기: 보냄 {sent}, 실패 {failed}")
         elif args.command == "geocode-facilities":
             fc = await geocode_facilities(session, _vworld_client(http))
             print("시설 좌표 변환:", dict(fc))
@@ -223,6 +232,7 @@ def main() -> None:
         choices=[s.value for s in FACILITY_SOURCES] + [FacilitySource.KINDERGARTEN.value],
     )
     sub.add_parser("geocode-facilities", help="좌표가 없는 생활 시설(마트 등) 주소 → 좌표")
+    sub.add_parser("resend-feedback", help="메일을 아직 못 보낸 의견을 운영자에게 다시 보내기")
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")

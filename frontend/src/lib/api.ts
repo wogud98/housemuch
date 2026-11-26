@@ -447,6 +447,11 @@ export const fetchFavorites = async (): Promise<FavoritesResponse> =>
   (await (await memberRequest("/me/favorites", "GET")).json()) as FavoritesResponse;
 export const addFavorite = async (target: FavoriteTarget): Promise<FavoritesResponse> =>
   (await (await memberRequest("/me/favorites", "POST", target)).json()) as FavoritesResponse;
+/** 의견 보내기(사용자 요청 2026-11-26). 로그인하지 않아도 된다(로그인했으면 닉네임이 함께 전달됨) */
+export const postFeedback = async (body: { message: string; contact?: string; page?: string }): Promise<void> => {
+  await memberRequest("/feedback", "POST", body);
+};
+
 export const removeFavorite = async (id: number): Promise<FavoritesResponse> =>
   (await (await memberRequest(`/me/favorites/${id}`, "DELETE")).json()) as FavoritesResponse;
 

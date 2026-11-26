@@ -49,6 +49,15 @@ class Settings(BaseSettings):
     childcare_api_key: SecretStr | None = None
     # 유치원알리미(e-childschoolinfo.moe.go.kr) Open API 인증키: 생활 시설 "유치원"(같은 날 준비)
     kindergarten_api_key: SecretStr | None = None
+    # 의견 보내기(사용자 요청 2026-11-26): 받은 의견을 운영자 메일로 보낸다. 표준 SMTP(Gmail 앱 비밀번호·AWS SES SMTP 모두 가능).
+    # 받는 주소·SMTP 계정은 비밀값(운영 SSM)이고 저장소에 넣지 않는다. 비어 있으면 DB에만 저장한다(나중에 다시 보낼 수 있음)
+    feedback_to_email: SecretStr | None = None
+    feedback_from_email: str | None = None  # 보내는 주소(SMTP 계정이 보낼 수 있는 주소)
+    smtp_host: str | None = None  # 예: smtp.gmail.com, email-smtp.ap-northeast-2.amazonaws.com
+    smtp_port: int = 587  # STARTTLS
+    smtp_user: SecretStr | None = None
+    smtp_password: SecretStr | None = None
+    feedback_total_daily_limit: int = 200  # 서비스 전체 하루 의견 수(스팸·메일 폭주 방지)
     # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
     ecos_api_key: SecretStr | None = None
     # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 계정 기준, 5회 — 사용자 결정 2026-11-25)

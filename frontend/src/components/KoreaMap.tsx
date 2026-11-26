@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import LoginPrompt from "@/components/LoginPrompt";
 import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
 import BudgetHint from "@/components/BudgetHint";
@@ -251,6 +252,7 @@ export default function KoreaMap() {
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   // 마이페이지(오른쪽 패널, 2026-11-26). 지역·단지를 고르면 그 패널이 자리를 넘겨받는다
   const [myPageOpen, setMyPageOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false); // 의견 보내기 창
   if (myPageOpen && (selectedCode != null || selectedComplexId != null)) setMyPageOpen(false);
   const legendCompact =
     (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
@@ -315,6 +317,12 @@ export default function KoreaMap() {
   const me = useMe();
   const loggedIn = isReady(me);
   if (myPageOpen && !loggedIn) setMyPageOpen(false); // 로그아웃하면 닫는다
+  // 의견과 함께 보낼 "보던 화면"(운영자가 어느 화면 이야기인지 알게). 개인 입력값은 넣지 않는다
+  const feedbackPage = [
+    mode === "budget" ? "살 수 있는 곳" : "시세",
+    housingType,
+    selectedComplexId != null ? `단지 #${selectedComplexId}` : selectedName ? `지역: ${selectedName}` : "지도",
+  ].join(" · ");
   const loggedOutRef = useRef(false); // 로그인 확인이 끝났고 로그아웃 상태(복원 시 확인용)
   useEffect(() => {
     loggedOutRef.current = me !== undefined && !loggedIn;
@@ -1612,6 +1620,7 @@ export default function KoreaMap() {
           <span className="max-xl:hidden">상담</span>
         </button>
         <AuthMenu
+          onOpenFeedback={() => setFeedbackOpen(true)}
           onOpenMyPage={() => {
             setSelectedComplexId(null);
             setSelectedCode(null);
@@ -1619,6 +1628,11 @@ export default function KoreaMap() {
           }}
         />
         <Presence value={loginFor} render={(f, cls) => <LoginPrompt feature={f} cls={cls} onClose={() => setLoginFor(null)} />} />
+        {/* 의견 보내기: 보내던 화면(지역·단지 선택, 모드)을 함께 보낸다 */}
+        <Presence
+          value={feedbackOpen ? feedbackPage : null}
+          render={(page, cls) => <FeedbackDialog page={page} cls={cls} onClose={() => setFeedbackOpen(false)} />}
+        />
         <Presence
           value={error}
           render={(err, cls) => (
