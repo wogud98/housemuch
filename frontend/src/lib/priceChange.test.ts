@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { latestInUnit, priceChange } from "./priceChange";
+import { gapLabel, latestInUnit, priceChange } from "./priceChange";
 
 describe("앞 거래 대비 오르내림", () => {
   it("앞 거래가 없으면 표시하지 않는다", () => {
@@ -24,5 +24,14 @@ describe("같은 조건 묶음의 가장 최근 거래", () => {
     const c = { deal_date: "2026-10-19", area_m2: 84.8, floor: 16, complex_name: "더샵" };
     const latest = latestInUnit([b, a, c]);
     expect(latest.has(a) && latest.has(c) && !latest.has(b)).toBe(true);
+  });
+});
+
+describe("앞 거래와의 기간", () => {
+  it("년·개월로", () => {
+    expect(gapLabel("2025-03-14", "2026-05-20")).toBe("1년 2개월");
+    expect(gapLabel("2025-03-14", "2025-08-01")).toBe("4개월");
+    expect(gapLabel("2025-03-14", "2025-03-30")).toBe("1개월 안");
+    expect(gapLabel("2024-11-26", "2026-11-26")).toBe("2년");
   });
 });

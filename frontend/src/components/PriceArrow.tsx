@@ -1,6 +1,6 @@
 import Popover from "@/components/Popover";
 import { formatKrw, formatKrwExact } from "@/lib/colors";
-import { type PriceChange, priceChange } from "@/lib/priceChange";
+import { gapLabel, type PriceChange, priceChange } from "@/lib/priceChange";
 
 /**
  * 같은 단지·면적·층 앞 거래 대비 오르내림(사용자 요청 2026-11-26). 오르면 빨강 ▲, 내리면 파랑 ▼(국내 시세 표기 관례).
@@ -101,6 +101,7 @@ export default function PriceArrow({
         <span className="text-[#6e6e73]">앞 거래</span>
         <span>
           {fmt(prevDate)} · <b className="font-semibold">{formatKrwExact(prev)}</b>
+          {prevDate && dealDate && <span className="text-[#6e6e73]"> ({gapLabel(prevDate, dealDate)} 전)</span>}
         </span>
         <span className="text-[#6e6e73]">현 거래</span>
         <span>
@@ -113,7 +114,8 @@ export default function PriceArrow({
           {c.pct}%)
         </span>
       </span>
-      <span className="mt-2 block text-[11px] text-[#6e6e73]">*동, 향, 수리 상태 등에 따라 가격이 다를 수 있는 점 참고</span>
+      <span className="mt-2 block text-[11px] text-[#6e6e73]">*2년 안의 앞 거래만 비교합니다.</span>
+      <span className="block text-[11px] text-[#6e6e73]">*동, 향, 수리 상태 등에 따라 가격이 다를 수 있는 점 참고</span>
     </Popover>
   );
 }

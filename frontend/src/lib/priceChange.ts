@@ -29,3 +29,14 @@ export function latestInUnit<T extends { deal_date: string; area_m2: number | nu
   }
   return new Set(best.values());
 }
+
+/** 두 날짜 사이를 "1년 2개월"·"5개월"처럼(앞 거래와 몇 달 차이인지 근거 상자에 함께) */
+export function gapLabel(from: string, to: string): string {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  let months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+  if (months < 1) return "1개월 안";
+  const y = Math.floor(months / 12);
+  months %= 12;
+  return [y ? `${y}년` : "", months ? `${months}개월` : ""].filter(Boolean).join(" ");
+}

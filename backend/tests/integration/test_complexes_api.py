@@ -158,3 +158,27 @@ async def test_trades_carry_previous_price_of_same_area_and_floor(
     )  # 같은 날이면 먼저 저장된 거래가 앞
     assert by_price[500_000_000]["prev_price_krw"] is None  # 가장 앞 거래
     assert by_price[700_000_000]["prev_price_krw"] is None  # 9층은 하나뿐 → 표시 안 함
+
+
+async def test_previous_price_only_within_two_years(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """앞 거래가 2년보다 오래되면 비교하지 않는다."""
+    inside_id, _ = await seed(session)
+    for key, days_ago, price in (("old", 365 * 3, 300_000_000), ("new", 1, 800_000_000)):
+        session.add(
+            Trade(
+                dedup_key=f"c-{key}",
+                housing_type=HousingType.APARTMENT,
+                region_code=DONG,
+                complex_id=inside_id,
+                deal_date=date.today() - timedelta(days=days_ago),
+                price_krw=price,
+                area_m2=Decimal("100.00"),
+                floor=20,
+                deal_kind=DealKind.BROKERED,
+            )  # fmt: skip
+        )
+    await session.flush()
+    trades = (await client.get(f"/complexes/{inside_id}")).json()["trades"]
+    assert {t["price_krw"]: t["prev_price_krw"] for t in trades}[800_000_000] is None

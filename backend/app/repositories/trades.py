@@ -345,12 +345,16 @@ async def complex_summary(
     return int(n), float(median) if median is not None else None
 
 
+PREV_WITHIN_DAYS = 730  # 오르내림 비교는 2년 안의 앞 거래만(사용자 결정 2026-11-26)
+
+
 async def previous_same_unit(
     session: AsyncSession, trades: Sequence[Trade]
 ) -> dict[int, tuple[int, date]]:
     """거래마다 같은 단지·같은 면적(㎡ 반올림)·같은 층의 바로 앞 거래 (가격, 날짜). 없으면 빠진다.
 
     최근 거래 목록에 오르내림(▲▼)을 붙이려고 쓴다(사용자 요청 2026-11-26). 해제된 거래는 비교에서 뺀다.
+    앞 거래가 2년(PREV_WITHIN_DAYS)보다 오래됐으면 비교하지 않는다(6년 전 거래와 비교해 +36.8%처럼 오해를 부르던 문제).
     면적이나 층이 없는 거래(단독·다가구 등)와 단지가 없는 거래는 비교하지 않는다.
     """
     targets = [
@@ -365,6 +369,7 @@ async def previous_same_unit(
     inner = (
         select(
             Trade.id.label("id"),
+            Trade.deal_date.label("deal_date"),
             func.lag(Trade.price_krw).over(partition_by=unit, order_by=order).label("prev_price"),
             func.lag(Trade.deal_date).over(partition_by=unit, order_by=order).label("prev_date"),
         )
@@ -377,6 +382,8 @@ async def previous_same_unit(
         .subquery()
     )
     stmt = select(inner.c.id, inner.c.prev_price, inner.c.prev_date).where(
-        inner.c.id.in_([t.id for t in targets]), inner.c.prev_price.is_not(None)
+        inner.c.id.in_([t.id for t in targets]),
+        inner.c.prev_price.is_not(None),
+        inner.c.prev_date >= inner.c.deal_date - PREV_WITHIN_DAYS,
     )
     return {tid: (int(p), d) for tid, p, d in (await session.execute(stmt)).all()}
