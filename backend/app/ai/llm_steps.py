@@ -126,7 +126,10 @@ async def write(req: WriteRequest) -> str:
             f"<fix>\n{req.feedback}\n금액은 숫자로 쓰지 말고 <calc>에 있는 자리 표시만 써서 다시 써라. 확인되지 않은 금액은 뺀다.\n</fix>"
         )
     kind = "대출 계산 결과 설명" if req.category is Category.LOAN else "법령·규정 설명"
-    msg = await chat_runnable(max_output_tokens=get_settings().chat_max_output_tokens).ainvoke(
+    st = get_settings()
+    msg = await chat_runnable(
+        max_output_tokens=st.chat_max_output_tokens, thinking_level=st.gemini_write_thinking_level
+    ).ainvoke(
         [SystemMessage(WRITE_SYSTEM + f"\n지금 할 일: {kind}"), HumanMessage("\n\n".join(parts))]
     )
     content = msg.content
