@@ -16,11 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.smtp_mail import MailError, send_mail
 from app.core.clock import KST
 from app.core.config import Settings, get_settings
+from app.db.redis import KV, incr_with_ttl
 from app.domain.feedback import DAILY_PER_IP, DigestItem, FeedbackDraft, build_digest, clean
 from app.domain.quota import ip_hash
 from app.models.auth import User
 from app.repositories import feedback as repo
-from app.services.chat import KV
 
 logger = logging.getLogger(__name__)
 SEND_TIMEOUT_S = 30
@@ -57,13 +57,6 @@ def mailer_from_settings(settings: Settings | None = None) -> Mailer | None:
     return send
 
 
-async def _count(kv: KV, key: str) -> int:
-    used = int(await kv.incr(key))
-    if used == 1:
-        await kv.expire(key, 2 * 24 * 3600)
-    return used
-
-
 async def submit(
     session: AsyncSession,
     kv: KV,
@@ -78,9 +71,12 @@ async def submit(
     draft = clean(message, contact, page)
     settings = get_settings()
     day = f"{datetime.now(KST):%Y%m%d}"
-    if await _count(kv, f"feedback:ip:{ip_hash(ip, settings.ip_secret())}:{day}") > DAILY_PER_IP:
+    if (
+        await incr_with_ttl(kv, f"feedback:ip:{ip_hash(ip, settings.ip_secret())}:{day}")
+        > DAILY_PER_IP
+    ):
         raise FeedbackLimitError(per_ip=True)
-    if await _count(kv, f"feedback:total:{day}") > settings.feedback_total_daily_limit:
+    if await incr_with_ttl(kv, f"feedback:total:{day}") > settings.feedback_total_daily_limit:
         raise FeedbackLimitError(per_ip=False)
     await repo.insert(
         session,

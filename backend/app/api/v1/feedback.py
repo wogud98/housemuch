@@ -10,13 +10,12 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import request_ip, require_csrf_header
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.domain.feedback import FeedbackInvalidError
 from app.schemas.feedback import FeedbackRequest, FeedbackResponse
 from app.services import auth as auth_svc
 from app.services import feedback as svc
-from app.services.chat import KV
 
 router = APIRouter(tags=["feedback"])
 

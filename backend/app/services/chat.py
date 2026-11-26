@@ -12,7 +12,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
 from app.core.clock import now_kst, today_kst
 from app.core.config import get_settings
+from app.db.redis import KV, incr_with_ttl
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
@@ -43,16 +44,6 @@ STATE_TTL_S = 60 * 60
 HISTORY_KEEP = 6
 RATABLE_KEEP = 5  # 👍/👎를 받을 수 있는 최근 답 수(대화 상태와 같이 1시간)
 ANSWER_TIMEOUT_S = 90  # 이보다 오래 걸리면 멈추고 질문 수를 되돌린다
-
-
-class KV(Protocol):
-    async def get(self, key: str) -> Any: ...
-    async def set(self, key: str, value: str, ex: int | None = None) -> Any: ...
-    async def incr(self, key: str) -> int: ...
-    async def expire(self, key: str, seconds: int) -> Any: ...
-    async def decr(self, key: str) -> int: ...
-    async def delete(self, key: str) -> Any: ...
-    async def getdel(self, key: str) -> Any: ...
 
 
 EVIDENCE_K = 3
@@ -117,10 +108,8 @@ async def consume_quota(kv: KV, client: "str | Quota") -> int:
     done: list[Counter] = []
     remaining: list[int] = []
     for c in _as_quota(client).counters():
-        used = int(await kv.incr(c.key))
+        used = await incr_with_ttl(kv, c.key)
         done.append(c)
-        if used == 1:
-            await kv.expire(c.key, 2 * 24 * 3600)  # 구간이 지나면 새 키를 쓰니 넉넉히 두고 지운다
         if used > c.limit:
             for d in done:
                 await kv.decr(d.key)
@@ -137,10 +126,7 @@ async def _smalltalk_refund_allowed(kv: KV, client: "str | Quota") -> bool:
     """이번 3시간 구간에 잡담으로 되돌려 준 횟수가 한도 안인가(계정 기준)."""
     account = _as_quota(client).counters()[0]  # 계정 카운터(구간 이름이 붙은 키)
     key = account.key.replace("chat:quota:", "chat:quota:smalltalk:", 1)
-    used = int(await kv.incr(key))
-    if used == 1:
-        await kv.expire(key, 2 * 24 * 3600)
-    return used <= SMALLTALK_REFUND_LIMIT
+    return await incr_with_ttl(kv, key) <= SMALLTALK_REFUND_LIMIT
 
 
 async def refund_quota(kv: KV, client: "str | Quota") -> None:

@@ -14,12 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError
 from app.api.v1.deps import request_ip, require_csrf_header, require_member
 from app.core.config import Environment, get_settings
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.models.auth import User
 from app.schemas.chat import ChatRatingRequest, ChatRequest, ChatResponse
 from app.services.chat import (
-    KV,
     Quota,
     QuotaExceededError,
     RatingTargetGoneError,

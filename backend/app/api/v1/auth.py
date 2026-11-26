@@ -13,11 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import require_csrf_header
 from app.core.config import Environment, get_settings
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.schemas.auth import ConsentRequest, MeResponse
 from app.services import auth as svc
-from app.services.chat import KV
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)

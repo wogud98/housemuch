@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.oauth import PROVIDERS, OAuthError, authorize_url, exchange_code, fetch_profile
 from app.core.config import get_settings
+from app.db.redis import KV
 from app.domain.auth_tokens import (
     challenge_s256,
     new_session_token,
@@ -29,7 +30,6 @@ from app.domain.auth_tokens import (
 )
 from app.models.auth import User
 from app.repositories import auth as repo
-from app.services.chat import KV
 
 SESSION_COOKIE = "hm_session"
 LOGIN_COOKIE = "hm_login"  # 로그인을 시작한 브라우저 표시(state 값, 10분)

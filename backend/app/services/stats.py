@@ -2,11 +2,11 @@
 
 import json
 from datetime import date
-from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import today_kst
+from app.db.redis import CacheKV
 from app.domain.affordability import count_affordable
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
@@ -61,17 +61,12 @@ async def get_map_stats(
     )
 
 
-class KV(Protocol):  # Redis 중 쓰는 부분만(services/chat.KV와 같은 모양)
-    async def get(self, key: str) -> Any: ...
-    async def set(self, key: str, value: str, ex: int | None = None) -> Any: ...
-
-
 AFFORDABLE_CACHE_TTL_S = 6 * 3600  # 거래는 하루 한 번(새벽) 다시 모은다
 
 
 async def _dong_prices(
     session: AsyncSession,
-    kv: KV | None,
+    kv: CacheKV | None,
     housing_type: HousingType,
     ym: str,
     min_area_m2: int | None,
@@ -99,7 +94,7 @@ async def get_affordable(
     min_area_m2: int | None = None,
     base_ym: str | None = None,
     today: date | None = None,
-    kv: KV | None = None,
+    kv: CacheKV | None = None,
 ) -> AffordableResponse:
     """지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율("살 수 있는 곳" 히트맵).
 
