@@ -59,7 +59,6 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
 | `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·병원·마트) 마커. kinds는 여러 번(school·hospital·store) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
-| `POST /chat` | 챗봇 질문 (호출 한도 있음) | 필요 |
 | `GET /auth/{provider}/login`, `/callback`, `POST /auth/logout` | 소셜 로그인 | — |
 | `GET /me`, `DELETE /me` | 내 정보, 회원 탈퇴(즉시 파기) | 필요 |
 
