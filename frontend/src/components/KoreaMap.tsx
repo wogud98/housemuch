@@ -964,7 +964,9 @@ export default function KoreaMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map || !stats) return;
-    if (budgetColoring) return; // 살 수 있는 곳 모드에서는 예산 색(effect 14)이 칠한다
+    // 살 수 있는 곳 모드에서는 시세 색을 칠하지 않는다(예산 색 effect 14가 칠함). 예전엔 "예산 데이터가 아직 없음"일 때도
+    // 시세 색을 칠해서, 확대 단계가 바뀌는 순간 시세 색이 잠깐 번쩍였다(2026-11-26)
+    if (mode === "budget") return;
     let last = "";
     const recolor = () => {
       const layer = `hm-fill-${stats.level}`;
@@ -991,15 +993,19 @@ export default function KoreaMap() {
       map.off("idle", recolor);
       map.off("sourcedata", onSource);
     };
-  }, [mapReady, stats, ramp, budgetColoring]);
+  }, [mapReady, stats, ramp, mode]);
 
-  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다
+  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다.
+  //     새 단계의 예산 데이터를 기다리는 동안은 그 단계에서 마지막으로 칠한 예산 색을(없으면 빈 색) 유지한다
+  const budgetExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
   useEffect(() => {
     const map = mapRef.current;
-    if (!mapReady || !map || !stats || !budgetColoring) return;
+    if (!mapReady || !map || !stats || mode !== "budget") return;
     const layer = `hm-fill-${stats.level}`;
-    if (map.getLayer(layer)) map.setPaintProperty(layer, "fill-color", budgetColoring.expression as never);
-  }, [mapReady, stats, budgetColoring]);
+    if (!map.getLayer(layer)) return;
+    if (budgetColoring) budgetExprRef.current[stats.level] = budgetColoring.expression;
+    map.setPaintProperty(layer, "fill-color", (budgetExprRef.current[stats.level] ?? NO_DATA_COLOR) as never);
+  }, [mapReady, stats, budgetColoring, mode]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
