@@ -89,11 +89,11 @@ export default function PanelResizer() {
         e.preventDefault();
         save(set(current() + (e.key === "ArrowLeft" ? 20 : -20)));
       }}
-      className="group absolute inset-y-0 left-0 z-10 hidden w-3 cursor-ew-resize touch-none items-center justify-center outline-none sm:flex"
+      className="group absolute inset-y-0 left-0 z-10 hidden w-4 cursor-ew-resize touch-none items-center justify-center outline-none sm:flex"
     >
       <span
         aria-hidden="true"
-        className="grid h-10 w-2 place-items-center rounded-full text-[11px] font-bold leading-none text-[#8e8e93] transition-colors duration-150 group-hover:bg-[rgba(0,113,227,0.12)] group-hover:text-[#0058b0] group-focus-visible:bg-[rgba(0,113,227,0.16)] group-focus-visible:text-[#0058b0]"
+        className="grid h-14 w-3.5 place-items-center text-[18px] font-bold leading-none text-[#6e6e73] transition-colors duration-150 group-hover:text-[#0058b0] group-focus-visible:text-[#0058b0]"
       >
         ‹
       </span>

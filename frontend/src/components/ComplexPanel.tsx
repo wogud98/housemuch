@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import BackButton from "@/components/BackButton";
 import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
 import { latestInUnit } from "@/lib/priceChange";
@@ -20,9 +21,11 @@ const TYPE_LABEL = { apartment: "아파트", officetel: "오피스텔", row_hous
 export default function ComplexPanel({
   complexId,
   onClose,
+  onBack,
 }: {
   complexId: number;
   onClose: () => void;
+  onBack?: () => void; // 되돌아갈 화면이 있으면 머리에 "‹ 이전"
 }) {
   const [result, setResult] = useState<{ id: number; detail?: ComplexDetail; error?: string } | null>(null);
   // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
@@ -60,6 +63,7 @@ export default function ComplexPanel({
       <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
+          {onBack && <BackButton onBack={onBack} />}
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
           {detail && (
             <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">

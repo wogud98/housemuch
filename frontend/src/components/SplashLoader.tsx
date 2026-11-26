@@ -9,9 +9,10 @@ import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
 export type LoadStage = "map" | "data" | "draw" | "done";
 
 const STAGE: Record<Exclude<LoadStage, "done">, { text: string; progress: number; creep: number }> = {
-  map: { text: "지도를 준비하는 중", progress: 22, creep: 52 },
-  data: { text: "실거래가를 불러오는 중", progress: 58, creep: 82 },
-  draw: { text: "지역 경계를 그리는 중", progress: 86, creep: 97 },
+  // 초반에 빨리 차오르도록 앞 단계 목표를 높게, 뒤로 갈수록 천천히(lib/loadProgress의 속도와 함께)
+  map: { text: "지도를 준비하는 중", progress: 38, creep: 58 },
+  data: { text: "실거래가를 불러오는 중", progress: 66, creep: 84 },
+  draw: { text: "지역 경계를 그리는 중", progress: 88, creep: 96 },
 };
 const MIN_SHOW_MS = 600; // 너무 빨리 끝나도 깜빡이지 않게
 const FADE_MS = 600;

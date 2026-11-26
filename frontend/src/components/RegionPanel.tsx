@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import BackButton from "@/components/BackButton";
 import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
 import { latestInUnit } from "@/lib/priceChange";
@@ -28,6 +29,10 @@ export default function RegionPanel({
   regulated = null,
   regulatedNote = "",
   onOpenComplex,
+  onBack,
+  onScrollPos,
+  restoreScroll = null,
+  onScrollRestored,
 }: {
   code: string;
   housingType: HousingType;
@@ -35,6 +40,10 @@ export default function RegionPanel({
   regulated?: RegulatedArea | null; // 이 지역이 속한 대출 규제지역(없으면 null)
   regulatedNote?: string; // 규제지역 대출 규제 요약
   onOpenComplex?: (complexId: number) => void; // 거래 줄을 두 번 누르면 그 단지로
+  onBack?: () => void; // 되돌아갈 화면이 있으면 머리에 "‹ 이전"
+  onScrollPos?: (y: number) => void; // 본문 스크롤 위치(단지로 갔다 돌아올 때 되살리려고)
+  restoreScroll?: number | null; // 되돌아왔을 때 맞출 스크롤 위치
+  onScrollRestored?: () => void;
 }) {
   // 결과를 요청 키와 함께 둔다. 키가 지금 요청과 다르면(다른 지역을 눌렀거나 유형을 바꿈) "불러오는 중"으로 본다.
   // 이렇게 하면 effect 안에서 state를 미리 비울 필요가 없다(응답이 왔을 때만 바꾼다).
@@ -68,6 +77,13 @@ export default function RegionPanel({
     return () => controller.abort();
   }, [code, housingType]);
 
+  // 단지에서 되돌아왔으면 내용이 그려진 뒤 보던 스크롤 위치로(사용자 요청 2026-11-26)
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (restoreScroll == null || !detail || !bodyRef.current) return;
+    bodyRef.current.scrollTop = restoreScroll;
+    onScrollRestored?.();
+  }, [restoreScroll, detail, onScrollRestored]);
   const perM2 = detail?.metric === "median_per_m2";
   // ㎡당 가격은 사람들이 익숙한 평당으로 보여 준다
   const show = (v: number) => formatKrw(perM2 ? perPyeong(v) : v);
@@ -80,6 +96,7 @@ export default function RegionPanel({
       <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
+          {onBack && <BackButton onBack={onBack} />}
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
           {detail && <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">{detail.full_name}</p>}
           {regulated && (
@@ -113,7 +130,11 @@ export default function RegionPanel({
 
       {/* 본문만 스크롤. min-h-0: 패널 높이 안에서 줄어들어 스크롤이 생기게.
           [&>*]:shrink-0: overflow-hidden인 묶음(최근 거래 등)은 flex에서 0까지 줄어들 수 있어서, 줄지 말고 스크롤되게(2026-11-26 거래가 1건·0건만 보이던 문제) */}
-      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
+      <div
+        ref={bodyRef}
+        onScroll={(e) => onScrollPos?.(e.currentTarget.scrollTop)}
+        className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0"
+      >
         {error && (
           <p role="alert" className="text-sm text-[#c4251b]">
             {error}

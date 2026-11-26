@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { addProtocol, Map as MapLibreMap, type MapLayerMouseEvent, type MapMouseEvent, setWorkerUrl } from "maplibre-gl";
 import { Protocol } from "pmtiles";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
@@ -188,6 +188,8 @@ export default function KoreaMap() {
   const syncBack = () => setCanGoBack(historyRef.current.size > 0);
   // 지도 이벤트(오른쪽 두 번 클릭)에서 최신 되돌아가기 함수를 부르려고(아래 goBack이 렌더마다 넣는다)
   const goBackRef = useRef<(duration?: number) => void>(() => {});
+  const regionScrollRef = useRef(0); // 지역 패널 본문 스크롤(단지로 갔다 돌아올 때 되살림)
+  const [restoreScroll, setRestoreScroll] = useState<number | null>(null);
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -1335,6 +1337,7 @@ export default function KoreaMap() {
   };
 
   /** 이전 화면으로: 카메라를 되돌리고, 그때 선택(지역·단지)을 담아 뒀으면 함께 되살린다 */
+  const clearRestoreScroll = useCallback(() => setRestoreScroll(null), []);
   const goBack = (duration: number = MOTION.moveMs) => {
     const map = mapRef.current;
     const entry = historyRef.current.popEntry();
@@ -1345,6 +1348,7 @@ export default function KoreaMap() {
     if (entry.sel) {
       setSelectedComplexId(entry.sel.complexId);
       setSelectedCode(entry.sel.code);
+      if (entry.sel.scroll) setRestoreScroll(entry.sel.scroll);
     }
   };
   useEffect(() => {
@@ -1354,7 +1358,7 @@ export default function KoreaMap() {
   /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
   const openComplexFromTrade = (complexId: number) => {
     const map = mapRef.current;
-    if (map) historyRef.current.push(cameraOf(map), { code: selectedCode, complexId: selectedComplexId });
+    if (map) historyRef.current.push(cameraOf(map), { code: selectedCode, complexId: selectedComplexId, scroll: regionScrollRef.current });
     syncBack();
     setSelectedComplexId(complexId);
     fetchComplexDetail(complexId)
@@ -1562,24 +1566,6 @@ export default function KoreaMap() {
             setAskRequest({ id: Date.now(), text });
           }}
         />
-        {/* 이전 화면으로(오른쪽 두 번 클릭과 같음, 사용자 요청 2026-11-26). 돌아갈 화면이 있을 때만 */}
-        <Presence
-          value={canGoBack || null}
-          render={(_, cls) => (
-            <button
-              type="button"
-              onClick={() => goBack()}
-              aria-label="이전 화면으로"
-              title="이전 화면으로 · 오른쪽 클릭 두 번과 같음"
-              className={`${cls} hm-glass grid size-11 place-items-center rounded-full text-[#3a3a3c] hover:text-[#1d1d1f]`}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9 14 4 9l5-5" />
-                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-              </svg>
-            </button>
-          )}
-        />
         <button
           type="button"
           onClick={resetView}
@@ -1646,6 +1632,7 @@ export default function KoreaMap() {
             <ComplexPanel
               complexId={id}
               onClose={() => setSelectedComplexId(null)}
+              onBack={canGoBack ? () => goBack() : undefined}
             />
           )}
         />
@@ -1663,6 +1650,12 @@ export default function KoreaMap() {
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
               onOpenComplex={openComplexFromTrade}
+              onBack={canGoBack ? () => goBack() : undefined}
+              onScrollPos={(y) => {
+                regionScrollRef.current = y;
+              }}
+              restoreScroll={restoreScroll}
+              onScrollRestored={clearRestoreScroll}
             />
           )}
         />

@@ -25,6 +25,7 @@ export interface CameraState {
 export interface SelectionState {
   code: string | null;
   complexId: number | null;
+  scroll?: number; // 그때 지역 패널 본문의 스크롤 위치
 }
 
 /**

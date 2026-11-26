@@ -9,7 +9,9 @@ export interface StageTarget {
 }
 
 export function nextProgress(shown: number, t: StageTarget): number {
-  if (shown < t.progress) return Math.min(t.progress, shown + Math.max(0.8, (t.progress - shown) * 0.18));
-  if (shown < t.creep) return shown + (t.creep - shown) * 0.025;
+  // 초반은 빠르게, 중후반은 조금 느리게(사용자 요청 2026-11-26): 진행률이 높을수록 따라가는 속도·기다리며 오르는 속도를 줄인다
+  const pace = shown < 40 ? 1 : shown < 75 ? 0.6 : 0.35;
+  if (shown < t.progress) return Math.min(t.progress, shown + Math.max(0.6 * pace, (t.progress - shown) * 0.22 * pace));
+  if (shown < t.creep) return shown + (t.creep - shown) * 0.04 * pace;
   return shown;
 }
