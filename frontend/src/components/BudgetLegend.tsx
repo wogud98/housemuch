@@ -41,22 +41,24 @@ export default function BudgetLegend({
 
   return (
     <section aria-label="살 수 있는 곳 범례" className="hm-glass w-[20rem] rounded-2xl px-4 py-3 text-xs text-[#1d1d1f]">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-semibold leading-snug">
+      {/* 머리 줄 전체가 접기 단추(지도 설정 창처럼, 2026-11-26) */}
+      <button
+        type="button"
+        onClick={() => onCollapsedChange(true)}
+        aria-expanded={true}
+        aria-label="범례 접기 · 내 예산으로 살 수 있는 거래 비율"
+        className="group -mx-1 -my-1 flex w-[calc(100%+0.5rem)] items-start justify-between gap-3 rounded-lg px-1 py-1 text-left hover:bg-[rgba(118,118,128,0.08)]"
+      >
+        <span className="text-[13px] font-semibold leading-snug">
           내 예산으로 살 수 있는 거래 비율
           <span className="block text-[12px] font-normal text-[#6e6e73]">최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
-        </p>
-        <button
-          type="button"
-          onClick={() => onCollapsedChange(true)}
-          aria-label="범례 접기"
-          className="-mr-1 grid size-7 flex-none place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        </span>
+        <span className="grid size-6 flex-none place-items-center rounded-full text-[#6e6e73] group-hover:text-[#1d1d1f]" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
             <path d="m6 9 6 6 6-6" />
           </svg>
-        </button>
-      </div>
+        </span>
+      </button>
       <div className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]" aria-hidden="true">
         {colors.map((c) => (
           <span key={c} className="flex-1" style={{ background: c }} />

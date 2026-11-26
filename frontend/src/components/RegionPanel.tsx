@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import PriceArrow from "@/components/PriceArrow";
 import TradeSort from "@/components/TradeSort";
 import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
@@ -161,7 +162,10 @@ export default function RegionPanel({
                           {t.complex_name && ` · ${t.dong_name}`}
                         </span>
                       </span>
-                      <span className="shrink-0 font-semibold tabular-nums">{formatKrw(t.price_krw)}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
+                        <span className="font-semibold tabular-nums">{formatKrw(t.price_krw)}</span>
+                      </span>
                     </li>
                   ))}
                 </ul>

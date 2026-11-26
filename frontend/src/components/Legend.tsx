@@ -75,21 +75,23 @@ export default function Legend({
       aria-label="범례"
       className="hm-glass w-[20rem] rounded-2xl px-4 py-3 text-xs text-[#1d1d1f]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[13px] font-semibold">
+      {/* 머리 줄 전체가 접기 단추(지도 설정 창처럼 어디를 눌러도 됨, 2026-11-26) */}
+      <button
+        type="button"
+        onClick={() => onCollapsedChange(true)}
+        aria-expanded={true}
+        aria-label={`범례 접기 · ${LEVEL_LABEL[stats.level]} ${unit}`}
+        className="group -mx-1 -my-1 flex w-[calc(100%+0.5rem)] items-center justify-between gap-3 rounded-lg px-1 py-1 text-left hover:bg-[rgba(118,118,128,0.08)]"
+      >
+        <span className="text-[13px] font-semibold">
           {LEVEL_LABEL[stats.level]} {unit}
-        </p>
-        <button
-            type="button"
-            onClick={() => onCollapsedChange(true)}
-            aria-label="범례 접기"
-            className="-mr-1 grid size-7 place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-      </div>
+        </span>
+        <span className="grid size-6 place-items-center rounded-full text-[#6e6e73] group-hover:text-[#1d1d1f]" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"
         aria-hidden="true"

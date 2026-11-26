@@ -988,3 +988,14 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
     opacity: 1;
   }
 }
+
+/* 큰 오르내림(10% 이상) 화살표: 칸 단위로 살짝 튄다(픽셀 테마). 움직임 줄이기면 멈춤 */
+.hm-arrow-hop {
+  animation: hm-arrow-hop 1.2s steps(2, jump-none) infinite alternate;
+}
+@keyframes hm-arrow-hop {
+  to { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-arrow-hop { animation: none; }
+}

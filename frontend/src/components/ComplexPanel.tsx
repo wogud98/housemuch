@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import PriceArrow from "@/components/PriceArrow";
 import TradeSort from "@/components/TradeSort";
 
 import { type ComplexDetail, fetchComplexDetail } from "@/lib/api";
@@ -96,7 +97,10 @@ export default function ComplexPanel({
                         {t.area_m2 != null && ` · ${Math.round(t.area_m2)}㎡`}
                         {t.floor != null && ` · ${t.floor}층`}
                       </span>
-                      <span className="font-semibold">{formatKrw(t.price_krw)}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
+                        <span className="font-semibold">{formatKrw(t.price_krw)}</span>
+                      </span>
                     </li>
                   ))}
                 </ul>

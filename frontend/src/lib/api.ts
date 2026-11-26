@@ -66,6 +66,8 @@ export interface TradeRow {
   floor: number | null;
   complex_name: string | null;
   dong_name: string;
+  prev_price_krw?: number | null; // 같은 단지·면적·층 바로 앞 거래(오르내림 표시)
+  prev_deal_date?: string | null;
 }
 
 export interface RegionDetail {

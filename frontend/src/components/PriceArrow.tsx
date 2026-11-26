@@ -1,0 +1,71 @@
+import { formatKrw } from "@/lib/colors";
+import { type PriceChange, priceChange } from "@/lib/priceChange";
+
+/**
+ * 같은 단지·면적·층 앞 거래 대비 오르내림(사용자 요청 2026-11-26). 오르면 빨강 ▲, 내리면 파랑 ▼(국내 시세 표기 관례).
+ * 로고 테마: 픽셀 화살표 + 진한 테두리 + 블록 그림자. 변화가 클수록 화살표가 커지고(3%·10% 기준), 10% 이상은 두 겹에 살짝 튄다.
+ * 앞 거래가 없으면(같은 조건 거래가 하나뿐) 아무것도 그리지 않는다.
+ */
+const ARROW = [
+  // 7×7 칸 위쪽 화살표(# 테두리, o 채움)
+  "..###..",
+  ".#ooo#.",
+  "#ooooo#",
+  "##ooo##",
+  ".#ooo#.",
+  ".#ooo#.",
+  ".#####.",
+];
+const SIZE = { flat: 10, small: 10, mid: 14, big: 16 } as const;
+
+function PixelArrow({ c, px }: { c: PriceChange; px: number }) {
+  const fill = c.dir === "up" ? "#ff3b30" : "#0a84ff";
+  return (
+    <svg
+      width={px}
+      height={px}
+      viewBox="0 0 7 7"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className={`hm-lock-3d flex-none ${c.dir === "down" ? "rotate-180" : ""}`}
+    >
+      {ARROW.flatMap((row, y) =>
+        [...row].map((ch, x) =>
+          ch === "." ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={ch === "#" ? "#1d1d1f" : fill} />,
+        ),
+      )}
+    </svg>
+  );
+}
+
+export default function PriceArrow({ price, prev, prevDate }: { price: number; prev?: number | null; prevDate?: string | null }) {
+  const c = priceChange(price, prev);
+  if (!c || prev == null) return null;
+  const when = prevDate ? `${prevDate.slice(2, 7).replace("-", ".")} ` : "";
+  const label =
+    c.dir === "flat"
+      ? `같은 면적·층 앞 거래(${when}${formatKrw(prev)})와 같음`
+      : `같은 면적·층 앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}`;
+  if (c.dir === "flat")
+    return (
+      <span title={label} aria-label={label} className="text-[11px] font-semibold text-[#8e8e93]">
+        =
+      </span>
+    );
+  const color = c.dir === "up" ? "text-[#d70015]" : "text-[#0058b0]";
+  return (
+    <span title={label} aria-label={label} className={`flex items-center gap-1 ${color}`}>
+      <span className={`flex flex-col items-center leading-none ${c.tier === "big" ? "hm-arrow-hop" : ""}`}>
+        <PixelArrow c={c} px={SIZE[c.tier]} />
+        {c.tier === "big" && (
+          <span className="-mt-1.5">
+            <PixelArrow c={c} px={SIZE[c.tier]} />
+          </span>
+        )}
+      </span>
+      <span className={`tabular-nums font-bold ${c.tier === "small" ? "text-[11px]" : c.tier === "mid" ? "text-[12px]" : "text-[13px]"}`}>
+        {c.pct}%
+      </span>
+    </span>
+  );
+}

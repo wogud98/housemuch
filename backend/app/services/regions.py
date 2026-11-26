@@ -49,6 +49,9 @@ async def get_region_detail(
     trades = await trade_repo.recent_trades(
         session, code_prefix=code_prefix(code), housing_type=housing_type
     )
+    prev = await trade_repo.previous_same_unit(
+        session, [t for t, _, _ in trades]
+    )  # 같은 면적·층 앞 거래
     return RegionDetailResponse(
         code=code,
         name=region.name,
@@ -83,6 +86,8 @@ async def get_region_detail(
                 floor=t.floor,
                 complex_name=cname,
                 dong_name=dname,
+                prev_price_krw=prev[t.id][0] if t.id in prev else None,
+                prev_deal_date=prev[t.id][1] if t.id in prev else None,
             )
             for t, cname, dname in trades
         ],

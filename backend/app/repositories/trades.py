@@ -326,3 +326,40 @@ async def complex_summary(
     )
     n, median = (await session.execute(stmt)).one()
     return int(n), float(median) if median is not None else None
+
+
+async def previous_same_unit(
+    session: AsyncSession, trades: Sequence[Trade]
+) -> dict[int, tuple[int, date]]:
+    """거래마다 같은 단지·같은 면적(㎡ 반올림)·같은 층의 바로 앞 거래 (가격, 날짜). 없으면 빠진다.
+
+    최근 거래 목록에 오르내림(▲▼)을 붙이려고 쓴다(사용자 요청 2026-11-26). 해제된 거래는 비교에서 뺀다.
+    면적이나 층이 없는 거래(단독·다가구 등)와 단지가 없는 거래는 비교하지 않는다.
+    """
+    targets = [
+        t
+        for t in trades
+        if t.complex_id is not None and t.area_m2 is not None and t.floor is not None
+    ]
+    if not targets:
+        return {}
+    unit = (Trade.complex_id, func.round(Trade.area_m2), Trade.floor)
+    order = (Trade.deal_date, Trade.id)
+    inner = (
+        select(
+            Trade.id.label("id"),
+            func.lag(Trade.price_krw).over(partition_by=unit, order_by=order).label("prev_price"),
+            func.lag(Trade.deal_date).over(partition_by=unit, order_by=order).label("prev_date"),
+        )
+        .where(
+            Trade.complex_id.in_({t.complex_id for t in targets}),
+            Trade.canceled.is_(False),
+            Trade.area_m2.is_not(None),
+            Trade.floor.is_not(None),
+        )
+        .subquery()
+    )
+    stmt = select(inner.c.id, inner.c.prev_price, inner.c.prev_date).where(
+        inner.c.id.in_([t.id for t in targets]), inner.c.prev_price.is_not(None)
+    )
+    return {tid: (int(p), d) for tid, p, d in (await session.execute(stmt)).all()}
