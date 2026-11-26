@@ -83,6 +83,7 @@ export function buildFillColorExpression(
 
 /** 3,456,000,000 → "34.6억", 85,000,000 → "8,500만" (범례·툴팁용) */
 export function formatKrw(won: number): string {
+  if (won === 0) return "0"; // "0만"이 아니라 0(그래프 세로축 0 등, 2026-11-26)
   if (won >= 100_000_000) {
     const eok = won / 100_000_000;
     return `${eok >= 10 ? Math.round(eok) : eok.toFixed(1)}억`;
@@ -158,6 +159,7 @@ export function saveRampKey(key: RampKey): void {
 
 /** 원 → "5억 2,300만" 처럼 억·만 단위로(대출 계산 결과처럼 정확히 보여야 할 때). 만 원 아래는 버린다. */
 export function formatKrwExact(won: number): string {
+  if (won === 0) return "0";
   const man = Math.floor(won / 10_000);
   const eok = Math.floor(man / 10_000);
   const rest = man % 10_000;
