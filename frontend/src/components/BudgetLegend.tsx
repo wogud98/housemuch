@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+
+import { OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
+import { NO_DATA_STRIPE } from "@/lib/colors";
+
+/**
+ * '살 수 있는 곳' 지도 범례(사용자 요청 2026-11-26): 초록이 무엇을 뜻하는지 지도 옆에서 바로 보이게.
+ * 색 = 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율(lib/budgetMap). 시세 범례처럼 접고 펼 수 있다.
+ */
+export default function BudgetLegend({
+  compact = false,
+  count,
+}: {
+  compact?: boolean;
+  count: { inside: number; total: number; level: string } | null;
+}) {
+  const [collapsed, setCollapsed] = useState(compact);
+  const [wasCompact, setWasCompact] = useState(compact);
+  if (wasCompact !== compact) {
+    setWasCompact(compact);
+    setCollapsed(compact);
+  }
+  const colors = [OVER_BUDGET_COLOR, ...SHARE_STEPS.map((s) => s.color)];
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={() => setCollapsed(false)}
+        aria-expanded={false}
+        aria-label="살 수 있는 곳 범례 펼치기(초록이 진할수록 예산 안 거래가 많음)"
+        title="범례 펼치기"
+        className="hm-glass flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
+      >
+        <span className="text-[#6e6e73]">Low</span>
+        <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
+          {colors.map((c) => (
+            <span key={c} className="flex-1" style={{ background: c }} />
+          ))}
+        </span>
+        <span>High</span>
+      </button>
+    );
+  }
+
+  return (
+    <section aria-label="살 수 있는 곳 범례" className="hm-glass w-[20rem] rounded-2xl px-4 py-3 text-xs text-[#1d1d1f]">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[13px] font-semibold leading-snug">
+          내 예산으로 살 수 있는 거래 비율
+          <span className="block text-[12px] font-normal text-[#6e6e73]">최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          aria-label="범례 접기"
+          className="-mr-1 grid size-7 flex-none place-items-center rounded-full text-[#6e6e73] hover:bg-[rgba(118,118,128,0.12)] hover:text-[#1d1d1f]"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+      <div className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]" aria-hidden="true">
+        {colors.map((c) => (
+          <span key={c} className="flex-1" style={{ background: c }} />
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-5 text-[11px] tabular-nums text-[#3a3a3c]">
+        <span>없음</span>
+        {SHARE_STEPS.map((s) => (
+          <span key={s.label}>{s.label}</span>
+        ))}
+      </div>
+      <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#6e6e73]">
+        <span
+          aria-hidden="true"
+          className="inline-block size-2.5 rounded-sm ring-1 ring-neutral-300"
+          style={{ background: `repeating-linear-gradient(135deg, ${NO_DATA_STRIPE} 0 1px, transparent 1px 4px)` }}
+        />
+        빗금: 거래가 5건 미만이라 칠하지 않음
+      </p>
+      {count && (
+        <p className="mt-1.5 text-[12px]">
+          예산 안 거래가 있는 {count.level} <b className="tabular-nums">{count.inside.toLocaleString("ko-KR")}</b>곳 / {count.total.toLocaleString("ko-KR")}곳
+        </p>
+      )}
+    </section>
+  );
+}

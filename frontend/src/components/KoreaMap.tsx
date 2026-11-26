@@ -12,6 +12,7 @@ import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
 import LoginPrompt from "@/components/LoginPrompt";
 import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
+import BudgetLegend from "@/components/BudgetLegend";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
 import RedevCard, { type RedevZone } from "@/components/RedevCard";
@@ -1362,15 +1363,33 @@ export default function KoreaMap() {
           )}
         />
       </div>
-      <div className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden" : ""}`}>
-        <Legend
-          stats={stats}
-          scale={scale}
-          ramp={ramp}
-          regulated={view.regulated && !!regulated}
-          redevelopment={view.redevelopment}
-          compact={legendCompact}
-        />
+      {/* 범례 자리: 살 수 있는 곳 모드는 왼쪽 예산 패널(22.5rem)이 아래까지 내려오니 그 오른쪽에.
+          휴대폰은 예산 패널이 아래에서 올라와 가리므로 패널 안의 색 설명만 쓴다 */}
+      <div
+        className={`pointer-events-none absolute bottom-8 [&>*]:pointer-events-auto ${
+          mode === "budget" ? "left-[24.25rem] hidden sm:block" : "left-4"
+        }`}
+      >
+        {mode === "budget" ? (
+          // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
+          <BudgetLegend
+            compact={legendCompact}
+            count={
+              budgetColoring && stats
+                ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
+                : null
+            }
+          />
+        ) : (
+          <Legend
+            stats={stats}
+            scale={scale}
+            ramp={ramp}
+            regulated={view.regulated && !!regulated}
+            redevelopment={view.redevelopment}
+            compact={legendCompact}
+          />
+        )}
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
