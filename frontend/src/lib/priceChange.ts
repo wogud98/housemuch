@@ -16,3 +16,16 @@ export function priceChange(price: number, prev: number | null | undefined): Pri
   const tier: ChangeTier = pct < 3 ? "small" : pct < 10 ? "mid" : "big";
   return { dir: raw > 0 ? "up" : "down", pct, tier };
 }
+
+/** 같은 단지·면적·층 묶음에서 가장 최근 거래인가(그 거래의 오르내림만 색, 나머지는 회색). 목록 안 기준 */
+export function latestInUnit<T extends { deal_date: string; area_m2: number | null; floor: number | null; complex_name?: string | null }>(
+  rows: readonly T[],
+): Set<T> {
+  const best = new Map<string, T>();
+  for (const r of rows) {
+    const k = `${r.complex_name ?? ""}|${r.area_m2 == null ? "" : Math.round(r.area_m2)}|${r.floor ?? ""}`;
+    const cur = best.get(k);
+    if (!cur || r.deal_date > cur.deal_date) best.set(k, r);
+  }
+  return new Set(best.values());
+}

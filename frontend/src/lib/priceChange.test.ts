@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { priceChange } from "./priceChange";
+import { latestInUnit, priceChange } from "./priceChange";
 
 describe("앞 거래 대비 오르내림", () => {
   it("앞 거래가 없으면 표시하지 않는다", () => {
@@ -14,5 +14,15 @@ describe("앞 거래 대비 오르내림", () => {
     expect(priceChange(103, 100)).toEqual({ dir: "up", pct: 3, tier: "mid" });
     expect(priceChange(98, 100)).toEqual({ dir: "down", pct: 2, tier: "small" });
     expect(priceChange(100, 100)).toEqual({ dir: "flat", pct: 0, tier: "flat" });
+  });
+});
+
+describe("같은 조건 묶음의 가장 최근 거래", () => {
+  it("면적·층이 같은 거래 중 날짜가 가장 늦은 것만", () => {
+    const a = { deal_date: "2026-06-02", area_m2: 84.8, floor: 13, complex_name: "더샵" };
+    const b = { deal_date: "2025-07-04", area_m2: 84.8, floor: 13, complex_name: "더샵" };
+    const c = { deal_date: "2026-10-19", area_m2: 84.8, floor: 16, complex_name: "더샵" };
+    const latest = latestInUnit([b, a, c]);
+    expect(latest.has(a) && latest.has(c) && !latest.has(b)).toBe(true);
   });
 });

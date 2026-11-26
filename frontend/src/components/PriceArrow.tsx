@@ -21,8 +21,8 @@ const ARROW = [
 // 가장 작은 변화(3% 미만)도 눈에 띄게 14px부터(사용자 의견 2026-11-26: 1.5% 화살표가 너무 작음)
 const SIZE = { flat: 12, small: 14, mid: 16, big: 18 } as const;
 
-function PixelArrow({ c, px }: { c: PriceChange; px: number }) {
-  const fill = c.dir === "up" ? "#ff3b30" : "#0a84ff";
+function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; muted?: boolean }) {
+  const fill = muted ? "#aeaeb2" : c.dir === "up" ? "#ff3b30" : "#0a84ff";
   return (
     <svg
       width={px}
@@ -48,6 +48,7 @@ export default function PriceArrow({
   dealDate,
   area,
   floor,
+  muted = false,
 }: {
   price: number;
   prev?: number | null;
@@ -55,37 +56,29 @@ export default function PriceArrow({
   dealDate?: string; // 근거 상자에 쓰는 이 거래의 날짜·면적·층
   area?: number | null;
   floor?: number | null;
+  muted?: boolean; // 같은 단지·면적·층에서 가장 최근 거래가 아니면 회색(사용자 결정 2026-11-26)
 }) {
   const c = priceChange(price, prev);
-  if (!c || prev == null) return null;
+  // 0%는 아예 표시하지 않는다(사용자 결정 2026-11-26)
+  if (!c || prev == null || c.dir === "flat") return null;
   const when = prevDate ? `${prevDate.slice(2, 7).replace("-", ".")} ` : "";
   const where = [area != null ? `${Math.round(area)}㎡` : null, floor != null ? `${floor}층` : null].filter(Boolean).join(" ") + " ";
-  const label =
-    c.dir === "flat"
-      ? `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)})와 같음. 눌러서 근거 보기`
-      : `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}. 눌러서 근거 보기`;
+  const label = `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}. 눌러서 근거 보기`;
   // 색 배경 칩으로 감싸 한눈에(오름 빨강·내림 파랑)
-  const color =
-    c.dir === "up"
+  const color = muted
+    ? "bg-[rgba(118,118,128,0.1)] text-[#8e8e93]"
+    : c.dir === "up"
       ? "bg-[rgba(255,59,48,0.12)] text-[#c4001a]"
-      : c.dir === "down"
-        ? "bg-[rgba(10,132,255,0.12)] text-[#0050a8]"
-        : "bg-[rgba(118,118,128,0.12)] text-[#6e6e73]";
+      : "bg-[rgba(10,132,255,0.12)] text-[#0050a8]";
   const chip = (
     <span className={`flex items-center gap-1 rounded-md py-0.5 pl-0.5 pr-1.5 ${color}`}>
       {/* 화살표는 늘 같은 폭(18px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
-      <span className={`flex w-[18px] flex-none flex-col items-center leading-none ${c.tier === "big" ? "hm-arrow-hop" : ""}`}>
-        {c.dir === "flat" ? (
-          <span className="text-[12px] font-bold">=</span>
-        ) : (
-          <>
-            <PixelArrow c={c} px={SIZE[c.tier]} />
-            {c.tier === "big" && (
-              <span className="-mt-2">
-                <PixelArrow c={c} px={SIZE[c.tier]} />
-              </span>
-            )}
-          </>
+      <span className={`flex w-[18px] flex-none flex-col items-center leading-none ${c.tier === "big" && !muted ? "hm-arrow-hop" : ""}`}>
+        <PixelArrow c={c} px={SIZE[c.tier]} muted={muted} />
+        {c.tier === "big" && (
+          <span className="-mt-2">
+            <PixelArrow c={c} px={SIZE[c.tier]} muted={muted} />
+          </span>
         )}
       </span>
       <span className={`tabular-nums font-bold ${c.tier === "big" ? "text-[13px]" : "text-[12px]"}`}>{c.pct}%</span>
@@ -114,7 +107,7 @@ export default function PriceArrow({
           {fmt(dealDate)} · <b className="font-semibold">{formatKrwExact(price)}</b>
         </span>
         <span className="text-[#6e6e73]">차&nbsp;&nbsp;&nbsp;이</span>
-        <span className={`font-semibold ${c.dir === "up" ? "text-[#c4001a]" : c.dir === "down" ? "text-[#0050a8]" : ""}`}>
+        <span className={`font-semibold ${c.dir === "up" ? "text-[#c4001a]" : "text-[#0050a8]"}`}>
           {sign}
           {formatKrwExact(Math.abs(diff))} ({sign}
           {c.pct}%)

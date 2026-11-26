@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
+import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
 import TradeSort from "@/components/TradeSort";
 import InfoNote from "@/components/InfoNote";
@@ -216,7 +217,7 @@ export default function RegionPanel({
                       {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="flex w-[4.75rem] justify-start">
-                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} />
+                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} muted={!latestInUnit(detail.recent_trades).has(t)} />
                         </span>
                         <span className="w-[6.5rem] text-right font-semibold tabular-nums">{formatKrwExact(t.price_krw)}</span>
                       </span>
