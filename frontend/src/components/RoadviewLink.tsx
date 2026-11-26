@@ -1,6 +1,6 @@
 "use client";
 
-import { popupFeatures, ROADVIEW_WINDOW, roadviewUrl } from "@/lib/roadview";
+import { popupFeatures, ROADVIEW_ENABLED, ROADVIEW_WINDOW, roadviewUrl } from "@/lib/roadview";
 
 /**
  * 단지 위치의 카카오맵 로드뷰를 우리 사이트 위에 뜨는 작은 창으로 여는 단추(A안, 2026-11-26 새 탭 → 새 창).
@@ -9,7 +9,7 @@ import { popupFeatures, ROADVIEW_WINDOW, roadviewUrl } from "@/lib/roadview";
  */
 export default function RoadviewLink({ lat, lng }: { lat: number | null; lng: number | null }) {
   const href = roadviewUrl(lat, lng);
-  if (!href) return null;
+  if (!ROADVIEW_ENABLED || !href) return null; // 지금은 막아 둠(lib/roadview ROADVIEW_ENABLED)
   return (
     <a
       href={href}
