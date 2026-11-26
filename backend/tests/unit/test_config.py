@@ -30,7 +30,9 @@ def test_env_variables_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_secret_values_are_masked_in_repr() -> None:
     settings = Settings(
-        gemini_api_key="real-key-value", childcare_api_key="cc-key", kindergarten_api_key="kg-key"
+        gemini_api_key="real-key-value",
+        childcare_api_key="cc-key",
+        kindergarten_api_key="kg-key",  # gitleaks:allow — 테스트용 가짜 값
     )
     text = repr(settings)
     assert "real-key-value" not in text and "cc-key" not in text and "kg-key" not in text
