@@ -29,19 +29,18 @@ def _item(fid: int, msg: str, nickname: str | None, contact: str | None, page: s
     )
 
 
-def test_digest_summarizes_and_lists_each_feedback() -> None:
+def test_digest_sends_originals_in_order_without_grouping() -> None:
     items = [
         _item(
             1, "거래 내역이 더 보였으면 좋겠어요", "재리팬", None, "시세 · apartment · 지역: 잠원동"
         ),
         _item(
             2,
-            "예산 입력이 어려워요 설명 부탁",
+            "예산 입력이 어려워요\n설명 부탁",
             None,
             "user@example.com",
             "살 수 있는 곳 · apartment · 지도",
         ),
-        _item(3, "지도 색을 더 고르고 싶어요", None, "010-0000-0000", "시세 · officetel · 지도"),
     ]
     msg = build_digest(
         items,
@@ -50,12 +49,11 @@ def test_digest_summarizes_and_lists_each_feedback() -> None:
         from_addr="b@x.kr",
         tz=KST,
     )
-    assert msg["Subject"] == "[하우스머치 의견] 11월 27일 아침 정리 · 3건"  # 한국 시간 날짜
+    assert msg["Subject"] == "[하우스머치 의견] 11월 27일 · 2건"  # 한국 시간 날짜
     body = msg.get_content()
-    assert "회원 1 · 비회원 2" in body and "시세 2건, 살 수 있는 곳 1건" in body
-    assert (
-        "#1 · 11/26 22:01 · 재리팬" in body
-        and "#2 · 11/26 22:02 · 비회원 · 연락처 user@example.com" in body
+    assert body.startswith(
+        "#1 · 11/26 22:01 · 재리팬\n화면: 시세 · apartment · 지역: 잠원동\n거래 내역이 더 보였으면 좋겠어요"
     )
-    # 답장할 이메일은 이메일 모양인 것만 맨 아래에 모은다
-    assert body.rstrip().endswith("답장할 이메일:\n#2 user@example.com")
+    assert "#2 · 11/26 22:02 · 비회원 · 연락처 user@example.com" in body
+    assert "예산 입력이 어려워요\n설명 부탁" in body  # 원문 그대로(줄바꿈 유지)
+    assert "건)" not in body and "화면별" not in body  # 분류·요약 없음

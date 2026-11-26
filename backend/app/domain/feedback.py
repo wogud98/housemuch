@@ -1,7 +1,6 @@
 """의견 보내기 규칙(순수 함수, 사용자 요청 2026-11-26): 받은 글 다듬기·검사와 매일 아침 운영자에게 보낼 정리 메일."""
 
 import re
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -51,43 +50,24 @@ class DigestItem:
     draft: FeedbackDraft
 
 
-def _area(page: str | None) -> str:
-    """보던 화면의 첫 칸(시세·살 수 있는 곳 등)으로 묶는다."""
-    return (page or "").split(" · ")[0] or "알 수 없음"
-
-
 def build_digest(
     items: list[DigestItem], *, day: datetime, to_addr: str, from_addr: str, tz: timezone
 ) -> EmailMessage:
-    """하루치 의견을 한 통으로 정리(사용자 결정 2026-11-26: 매일 아침 7시). AI 요약 없이 코드로:
-    화면별·회원별 건수 → 건별 내용(받은 순서). 이메일을 남긴 건은 맨 아래에 모아 답장하기 쉽게."""
-    by_area = Counter(_area(i.draft.page) for i in items)
-    members = sum(1 for i in items if i.nickname)
+    """하루치 의견을 한 통으로(사용자 결정 2026-11-26: 매일 아침 7시, 분류·요약 없이 원문 그대로).
+    건마다 번호·받은 시각·보낸 사람·연락처·보던 화면을 붙이고 받은 순서대로 둔다."""
     msg = EmailMessage()
-    msg["Subject"] = f"[하우스머치 의견] {day.astimezone(tz):%m월 %d일} 아침 정리 · {len(items)}건"
+    msg["Subject"] = f"[하우스머치 의견] {day.astimezone(tz):%m월 %d일} · {len(items)}건"
     msg["From"] = from_addr
     msg["To"] = to_addr
-    lines = [
-        f"새 의견 {len(items)}건 (회원 {members} · 비회원 {len(items) - members})",
-        "화면별: " + ", ".join(f"{a} {n}건" for a, n in by_area.most_common()),
-        "",
-    ]
+    lines: list[str] = []
     for i in items:
         d = i.draft
         lines += [
-            "─" * 30,
             f"#{i.feedback_id} · {i.received_at.astimezone(tz):%m/%d %H:%M} · {i.nickname or '비회원'}"
             + (f" · 연락처 {d.contact}" if d.contact else ""),
             f"화면: {d.page or '(알 수 없음)'}",
             d.message,
             "",
         ]
-    replies = [
-        f"#{i.feedback_id} {i.draft.contact}"
-        for i in items
-        if i.draft.contact and "@" in i.draft.contact
-    ]
-    if replies:
-        lines += ["─" * 30, "답장할 이메일:", *replies]
     msg.set_content("\n".join(lines))
     return msg

@@ -88,7 +88,7 @@ async def test_feedback_is_saved_then_sent_as_one_morning_digest(
     assert await svc.send_digest(session, outbox, datetime.now(UTC)) == 2
     assert len(outbox.sent) == 1  # 한 통으로
     body = outbox.sent[0].get_content()
-    assert "회원 1 · 비회원 1" in body and "재리팬" in body
+    assert "재리팬" in body and "비회원" in body and "즐겨찾기 정말 편해요" in body
     assert await svc.send_digest(session, outbox, datetime.now(UTC)) == 0  # 보낸 것은 다시 안 감
     assert len(outbox.sent) == 1
 
