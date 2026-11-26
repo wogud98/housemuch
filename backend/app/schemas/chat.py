@@ -68,6 +68,9 @@ class ChatSource(BaseModel):
 
 class ChatResponse(BaseModel):
     conversation_id: str
+    turn: int = Field(
+        0, description="이 대화에서 몇 번째 답인지(👍/👎를 보낼 때 씀). 0 = 평가할 수 없는 답"
+    )
     kind: Literal["answer", "ask", "refuse", "error"]
     answer: str
     calc: dict[str, object] | None = Field(
@@ -96,3 +99,12 @@ class ChatResponse(BaseModel):
 
 
 ChatRequest.model_rebuild()
+
+
+class ChatRatingRequest(BaseModel):
+    """답변 하나에 👍(1)/👎(-1). 이유는 👎일 때 선택."""
+
+    conversation_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    turn: int = Field(ge=1)
+    rating: Literal[1, -1]
+    reason: str | None = Field(default=None, max_length=300)

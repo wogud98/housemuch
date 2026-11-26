@@ -54,6 +54,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `POST /chat/stream` | `/chat`과 같고 진행 단계(질문 이해·계산·근거 찾기·답변 쓰기)를 Server-Sent Events로 먼저 보냄. 화면이 쓰는 주소 — 구현됨 | 필요 |
 | `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
+| `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
 | `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
@@ -76,6 +77,8 @@ infra/      Terraform, docker-compose, Caddyfile
 | `users` | id, nickname, age_confirmed_at, policy_version, created_at | |
 | `auth_identities` | user_id, provider, provider_user_id (unique) | |
 | `sessions` | id, user_id, expires_at | |
+| `chat_ratings` | user_id, conversation_id, turn(unique 셋), rating ±1, category, kind, question·answer(개인정보 지운 글), reason. 180일 뒤 삭제 | |
+| `chat_events` | 답마다 category, kind(answer·ask·refuse·error·failed), ms, calc. 글·계정 없음, 180일 뒤 삭제 | |
 | `favorites` | user_id, complex_id 또는 region_code(둘 중 하나, CHECK), created_at. (user_id, 대상) unique, 사용자·단지·지역 삭제 시 함께 삭제 | |
 | `chat_messages` | id, user_id, role, content, created_at | 동의한 경우에만 저장, 보관 기간 후 파기 |
 

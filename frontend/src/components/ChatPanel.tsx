@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
+import ChatRating from "@/components/ChatRating";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
 import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
@@ -364,6 +365,8 @@ function Answer({
           </span>
         </p>
       )}
+      {/* 👍/👎: 서버가 번호를 붙인 답만(잡담 안내 등 번호 없는 답은 제외) */}
+      {reply.turn ? <ChatRating conversationId={reply.conversation_id} turn={reply.turn} /> : null}
     </div>
     </div>
   );

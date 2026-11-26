@@ -134,6 +134,7 @@ class ChatOutcome:
     slots: dict[str, Any]
     notices: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)  # 되물을 때 빠진 값(화면 입력 칸)
+    category: str | None = None  # 질문 분류(이용 통계·👍/👎 분석용, 글 없이 종류만)
 
     @property
     def receipt(self) -> Receipt | None:
@@ -474,4 +475,5 @@ async def run_chat(
         slots=s.get("slots", slots),  # 계산 뒤에도 기억(그래서 얼마야?·노원구는?·값 정정)
         notices=s.get("notices", []),
         missing=s.get("missing", []),
+        category=c.category.value if (c := s.get("classification")) is not None else None,
     )

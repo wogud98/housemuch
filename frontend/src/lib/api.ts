@@ -320,6 +320,7 @@ export type ChatCalc = Partial<LoanEstimate> & { region?: string | null };
 
 export interface ChatReply {
   conversation_id: string;
+  turn?: number; // 이 대화의 몇 번째 답(👍/👎 보낼 때). 0이거나 없으면 평가할 수 없는 답
   kind: "answer" | "ask" | "refuse" | "error";
   answer: string;
   calc: ChatCalc | null;
@@ -447,6 +448,16 @@ export const fetchFavorites = async (): Promise<FavoritesResponse> =>
   (await (await memberRequest("/me/favorites", "GET")).json()) as FavoritesResponse;
 export const addFavorite = async (target: FavoriteTarget): Promise<FavoritesResponse> =>
   (await (await memberRequest("/me/favorites", "POST", target)).json()) as FavoritesResponse;
+/** 상담 답에 👍(1)/👎(-1)(상담 개선 5단계). 질문·답은 서버가 가진 개인정보를 지운 글로 저장된다 */
+export const postChatRating = async (body: {
+  conversation_id: string;
+  turn: number;
+  rating: 1 | -1;
+  reason?: string;
+}): Promise<void> => {
+  await memberRequest("/chat/rating", "POST", body);
+};
+
 /** 의견 보내기(사용자 요청 2026-11-26). 로그인하지 않아도 된다(로그인했으면 닉네임이 함께 전달됨) */
 export const postFeedback = async (body: { message: string; contact?: string; page?: string }): Promise<void> => {
   await memberRequest("/feedback", "POST", body);

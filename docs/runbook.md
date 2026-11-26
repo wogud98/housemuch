@@ -95,6 +95,11 @@ p KAKAO_CLIENT_SECRET ...
 3. DB(실거래·경계·테두리·지식 색인): `SERVER_HOST=… scripts/deploy/db-push.sh` (운영 DB를 덮어씀, 사용자 없을 때만)
 4. 브라우저로 `<PUBLIC_URL>` 확인: 지도 색칠, 검색, 로그인(Google·카카오), 상담 1회.
 
+## 상담 품질 보기(상담 개선 5단계)
+- `uv run python -m app.workers.cli chat-stats --days 7`: 분류·종류별 답 수·평균 시간, 분류별 👍/👎, 최근 👎(개인정보 지운 글).
+  운영: `docker compose -f docker-compose.prod.yml run --rm -T api python -m app.workers.cli chat-stats --days 7`
+- 보관: 👍/👎·이용 기록 180일, 의견 1년(매일 새벽 3시 반 `purge_old_records`).
+
 ## 비용 알림
 AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만). 두 가지를 걸어 두었다(2026-11-25):
 - 관리 계정 `housemuch-org-monthly`: 조직 전체 월 10달러, 실제 50%·80%·100%와 예상 100%에서 이메일(CLI로 생성, terraform 밖)
