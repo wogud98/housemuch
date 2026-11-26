@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import InfoNote from "@/components/InfoNote";
 import MorphBox from "@/components/MorphBox";
 import SegIndicator from "@/components/SegIndicator";
+import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
@@ -61,6 +62,7 @@ export default function BudgetPanel({
   const [income, setIncome] = useState(initial.income);
   const [other, setOther] = useState(initial.other);
   const [buyer, setBuyer] = useState<LoanBuyer>(initial.buyer);
+  const areaUnit = useAreaUnit(); // 최소 면적 선택의 표기(㎡/평)
   const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>(initial.product);
   const [years, setYears] = useState<30 | 40>(initial.years);
@@ -237,8 +239,8 @@ export default function BudgetPanel({
             <Segment
               options={[
                 { key: 0, label: "전체" },
-                { key: 59, label: "59㎡+" },
-                { key: 84, label: "84㎡+" },
+                { key: 59, label: `${formatArea(59, areaUnit)}+` },
+                { key: 84, label: `${formatArea(84, areaUnit)}+` },
               ]}
               value={minArea}
               onChange={setMinArea}

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
 import PanelResizer from "@/components/PanelResizer";
 import PriceArrow from "@/components/PriceArrow";
@@ -74,6 +75,9 @@ export default function ComplexPanel({
             </p>
           )}
         </div>
+        {/* 면적 단위 [㎡ | 평] + 닫기 */}
+        <div className="flex shrink-0 items-center gap-2">
+          <AreaUnitSwitch />
         <button
           type="button"
           onClick={onClose}
@@ -84,6 +88,7 @@ export default function ComplexPanel({
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
+        </div>
       </header>
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         {error && (
