@@ -1275,9 +1275,9 @@ export default function KoreaMap() {
               onClick={resetView}
               aria-label="HOWs MUCH (하우스머치) 처음 화면으로"
               title="처음 화면으로"
-              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#1d1d1f] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[72px] sm:leading-[33px]"
+              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#111] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[72px] sm:leading-[33px]"
             >
-              HOW<span className="text-[#0071e3]">s</span>
+              HOW<span className="text-[#0062c4]">s</span>
               <span className="ml-[0.3em]">MUCH</span>
             </button>
           </h1>
