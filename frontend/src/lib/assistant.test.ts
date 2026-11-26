@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assistantPose, poseForReply, poseForStage, SLEEP_AFTER_MS } from "./assistant";
+import { assistantPose, formatHm, nextQuotaReset, poseForReply, poseForStage, SLEEP_AFTER_MS } from "./assistant";
 
 describe("재리 그림 고르기", () => {
   it("상담 단계마다 지금 하는 일", () => {
@@ -26,5 +26,15 @@ describe("재리 그림 고르기", () => {
     expect(assistantPose({ ...base, loggedIn: false, idleMs: SLEEP_AFTER_MS })).toBe("sleep");
     expect(assistantPose({ ...base, remaining: 0 })).toBe("sleep");
     expect(assistantPose({ ...base, idleMs: SLEEP_AFTER_MS - 1 })).toBe("sit");
+  });
+});
+
+describe("질문 수 다시 채워지는 때", () => {
+  it("한국 시간 3시간 구간의 다음 시작", () => {
+    // 2026-11-25 14:37 KST = 05:37 UTC → 15:00 KST = 06:00 UTC
+    expect(nextQuotaReset(new Date("2026-11-25T05:37:00Z")).toISOString()).toBe("2026-11-25T06:00:00.000Z");
+    // 23:10 KST → 다음 날 00:00 KST(= 15:00 UTC)
+    expect(nextQuotaReset(new Date("2026-11-25T14:10:00Z")).toISOString()).toBe("2026-11-25T15:00:00.000Z");
+    expect(formatHm(new Date("2026-11-25T06:00:00Z"))).toBe("15:00");
   });
 });

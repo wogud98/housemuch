@@ -6,7 +6,7 @@ import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
-import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining } from "@/lib/assistant";
+import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -131,7 +131,8 @@ export default function ChatPanel({
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 오늘 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
+            테스트 중 · 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
+            {remaining !== null && remaining < (dailyLimit ?? 0) && ` · ${formatHm(nextQuotaReset())}에 다시 채워짐`}
           </p>
         </div>
         <div className="flex gap-1">
@@ -169,7 +170,7 @@ export default function ChatPanel({
             <p className="flex flex-col text-[13px] text-[#6e6e73]">
               {(me.logged_in
                 ? ["화면 아래 동의 카드를 확인해 주세요.", "만 14세 이상 확인과 처리방침 동의를 마치면 바로 쓸 수 있습니다."]
-                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담은 계정당 하루 질문 수가 정해져 있습니다."]
+                : ["지도·시세는 로그인 없이 볼 수 있습니다.", "상담 질문은 3시간마다 다시 채워집니다."]
               ).map((line) => (
                 <span key={line}>{line}</span>
               ))}

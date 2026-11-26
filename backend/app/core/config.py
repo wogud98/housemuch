@@ -54,12 +54,15 @@ class Settings(BaseSettings):
         "gemini-3-flash-preview",
         "gemini-flash-lite-latest",
     ]
-    chat_daily_limit: int = 5
-    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py)
-    chat_device_daily_limit: int = 5
-    chat_ip_daily_limit: int = 10  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
-    # 서비스 전체(비용 폭주 방지). 월 Gemini 예산 약 8천 원 ÷ 질문당 약 2원 ÷ 30일 ≈ 130(사용자 결정 2026-11-25)
-    chat_total_daily_limit: int = 130
+    # 1인 질문 수: 한국 시간 3시간 구간(00·03·06…시)마다 이만큼(사용자 결정 2026-11-26: 3시간마다 10회).
+    # 이름의 daily는 예전 이름(운영 SSM 키와 맞추려고 유지), 실제 단위는 chat_quota_window_hours
+    chat_daily_limit: int = 10
+    chat_quota_window_hours: int = 3
+    # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py, 같은 구간)
+    chat_device_daily_limit: int = 10
+    chat_ip_daily_limit: int = 20  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
+    # 서비스 전체 하루 상한(비용 폭주 방지). 1인 한도와 함께 2배(2026-11-26): 질문당 약 2원이면 최대 월 약 1만 6천 원
+    chat_total_daily_limit: int = 260
     # IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET). 없으면 고정 개발용 값
     quota_hash_secret: SecretStr | None = None
     # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)

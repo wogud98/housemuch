@@ -59,7 +59,28 @@ export function markChatActivity(): void {
   emit();
 }
 
+/** 질문 수가 다시 채워지는 때: 한국 시간 3시간 구간(00·03·06…시)의 다음 시작(서버 domain/quota.window_reset과 같다) */
+export function nextQuotaReset(now: Date = new Date(), hours = 3): Date {
+  const KST = 9 * 3600_000;
+  const span = hours * 3600_000;
+  return new Date(Math.floor((now.getTime() + KST) / span) * span + span - KST);
+}
+
+/** "15:00"(한국 시간) */
+export function formatHm(d: Date): string {
+  return d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
+}
+
+let refillTimer: number | undefined;
+
 export function setChatRemaining(remaining: number | null): void {
+  // 다 썼으면 다음 구간 시작에 저절로 풀어 준다(재리가 깨어나고, 다음 답에서 정확한 남은 수를 받음)
+  if (typeof window !== "undefined") {
+    window.clearTimeout(refillTimer);
+    if (remaining === 0) {
+      refillTimer = window.setTimeout(() => setChatRemaining(null), nextQuotaReset().getTime() - Date.now() + 1000);
+    }
+  }
   if (state.remaining === remaining) return;
   state = { ...state, remaining };
   emit();

@@ -1,4 +1,4 @@
-"""상담 챗봇 API(T-007). 로그인·동의를 마친 사용자만, 계정당 하루 질문 수 제한. 응답은 캐시하지 않는다."""
+"""상담 챗봇 API(T-007). 로그인·동의를 마친 사용자만, 계정·기기·IP마다 3시간 구간별 질문 수 제한. 응답은 캐시하지 않는다."""
 
 import asyncio
 import json
@@ -18,7 +18,7 @@ from app.db.session import get_session
 from app.domain.rate_limit import client_ip
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services import auth as auth_svc
-from app.services.chat import KV, Quota, QuotaExceededError, ServiceBusyError, ask
+from app.services.chat import KV, Quota, QuotaExceededError, ServiceBusyError, ask, quota_reset_at
 
 router = APIRouter(tags=["chat"])
 # 답을 쓰는 동안 이 간격으로 빈 신호를 보낸다. 운영의 CloudFront는 응답 사이가 60초 넘게 비면 연결을 끊는다
@@ -27,7 +27,10 @@ logger = logging.getLogger(__name__)
 
 
 _ERRORS: dict[type[Exception], tuple[int, str]] = {
-    QuotaExceededError: (429, "오늘 질문 수를 모두 썼습니다. 내일 다시 이용해 주세요."),
+    QuotaExceededError: (
+        429,
+        "질문 수를 모두 썼습니다. 3시간마다 다시 채워집니다.",
+    ),  # 시각은 _detail이 붙임
     ServiceBusyError: (429, "오늘은 상담 요청이 많아 마감했습니다. 내일 다시 이용해 주세요."),
     ProviderNotConfiguredError: (503, "상담 기능이 아직 준비되지 않았습니다."),
     ProviderUnavailableError: (
@@ -35,6 +38,13 @@ _ERRORS: dict[type[Exception], tuple[int, str]] = {
         "상담 요청이 잠시 몰려 있거나 답이 너무 늦어 멈췄습니다. 잠시 뒤 다시 시도해 주세요(질문 수는 차감되지 않았습니다).",
     ),
 }
+
+
+def _detail(e: Exception) -> tuple[int, str]:
+    status, detail = _ERRORS[type(e)]
+    if isinstance(e, QuotaExceededError):
+        detail += f" {quota_reset_at():%H:%M}부터 다시 물어볼 수 있어요."
+    return status, detail
 
 
 DEVICE_COOKIE = "hm_device"  # 브라우저마다 무작위 ID(질문 수를 계정과 함께 기기 단위로도 셈)
@@ -98,7 +108,7 @@ async def chat(
     try:
         result = await ask(session, kv, client, req)
     except tuple(_ERRORS) as e:
-        status, detail = _ERRORS[type(e)]
+        status, detail = _detail(e)
         raise HTTPException(status_code=status, detail=detail) from e
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -138,7 +148,7 @@ async def chat_stream(
                 result = await ask(session, kv, client, req, on_stage)
                 await queue.put(_sse("result", result.model_dump(mode="json")))
             except tuple(_ERRORS) as e:
-                status, detail = _ERRORS[type(e)]
+                status, detail = _detail(e)
                 await queue.put(_sse("error", {"status": status, "detail": detail}))
             except Exception:  # Redis 장애 등 예상 밖 오류: 말없이 끊지 않고 알린다
                 logger.exception("상담 스트림 처리 실패")

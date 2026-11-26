@@ -1,6 +1,6 @@
 """상담 챗봇 서비스(T-007): 질문 수 제한 → 개인정보 지우기 → 대화 흐름 → 대화 상태 저장.
 
-- 질문 수: 로그인·동의 사용자 계정 기준 하루 chat_daily_limit회(5회), 한국 시간 자정에 초기화. Redis 카운터.
+- 질문 수: 계정·기기·IP마다 한국 시간 3시간 구간마다 chat_daily_limit회(10회), 서비스 전체는 하루 상한. Redis 카운터.
 - 대화 상태: 개인정보를 지운 최근 6개 메시지와 되묻기 중인 계산 값만 Redis에 1시간(사용자 결정 2026-11-24). DB에는 저장하지 않는다.
 - 대화 흐름(app.ai)에 실제 LLM 단계·계산 도구·근거 검색을 넣어 준다(계층: services → ai).
 """
@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
-from app.domain.quota import Counter, Limits, counters
+from app.domain.quota import Counter, Limits, counters, window_reset
 from app.domain.slot_display import describe
 from app.repositories import knowledge as knowledge_repo
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs, UnderstoodValue
@@ -56,8 +56,17 @@ class ServiceBusyError(Exception):
     """서비스 전체 하루 상한에 닿음(비용 폭주 방지)."""
 
 
+def _now() -> datetime:
+    return datetime.now(KST)
+
+
 def _today() -> date:
-    return datetime.now(KST).date()
+    return _now().date()
+
+
+def quota_reset_at() -> datetime:
+    """1인 질문 수가 다시 채워지는 때(다음 3시간 구간 시작, 한국 시간)."""
+    return window_reset(_now(), get_settings().chat_quota_window_hours)
 
 
 @dataclass(frozen=True)
@@ -78,7 +87,13 @@ class Quota:
         )
         secret = s.quota_hash_secret.get_secret_value() if s.quota_hash_secret else "dev"
         return counters(
-            _today(), limits, account=self.account, device=self.device, ip=self.ip, secret=secret
+            _now(),
+            limits,
+            window_hours=s.chat_quota_window_hours,
+            account=self.account,
+            device=self.device,
+            ip=self.ip,
+            secret=secret,
         )
 
 
@@ -95,7 +110,7 @@ async def consume_quota(kv: KV, client: "str | Quota") -> int:
         used = int(await kv.incr(c.key))
         done.append(c)
         if used == 1:
-            await kv.expire(c.key, 2 * 24 * 3600)
+            await kv.expire(c.key, 2 * 24 * 3600)  # 구간이 지나면 새 키를 쓰니 넉넉히 두고 지운다
         if used > c.limit:
             for d in done:
                 await kv.decr(d.key)
@@ -228,5 +243,6 @@ async def _ask(
         notices=out.notices,
         remaining=remaining,
         daily_limit=get_settings().chat_daily_limit,
+        reset_at=quota_reset_at().isoformat(),
     )
     return response, out.kind == "smalltalk"

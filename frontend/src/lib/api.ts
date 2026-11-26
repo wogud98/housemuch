@@ -312,7 +312,7 @@ export function regulatedAreaFor(areas: readonly RegulatedArea[], code: string):
   return areas.find((a) => code.startsWith(a.prefix)) ?? null;
 }
 
-/** 상담 챗봇(POST /chat, /chat/stream). 로그인·동의를 마친 사용자만, 계정당 하루 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 1시간 뒤 지워짐). */
+/** 상담 챗봇(POST /chat, /chat/stream). 로그인·동의를 마친 사용자만, 계정·기기·IP마다 3시간 구간별 질문 수 제한. 소득·자산은 서버가 저장하지 않는다(대화는 1시간 뒤 지워짐). */
 export type ChatCalc = Partial<LoanEstimate> & { region?: string | null };
 
 export interface ChatReply {
@@ -324,7 +324,8 @@ export interface ChatReply {
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;
-  daily_limit: number; // 하루 질문 수(서버 설정)
+  daily_limit: number; // 3시간 구간마다의 질문 수(서버 설정, 이름은 예전 그대로)
+  reset_at?: string | null; // 질문 수가 다시 채워지는 때(ISO, 한국 시간)
   understood?: UnderstoodValue[]; // 지금까지 받은 대출 계산 값("이렇게 이해했어요")
   missing?: LoanKey[]; // 되물을 때 빠진 값(입력 칸으로 보여 줌)
 }

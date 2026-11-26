@@ -159,8 +159,9 @@ async def test_daily_limit_and_scope(client: AsyncClient) -> None:
             and r.json()["kind"] == "refuse"
             and r.json()["remaining"] == LIMIT - 1 - i
         )
+        assert r.json()["reset_at"]  # 다시 채워지는 때(3시간 구간)
     r = await client.post("/chat", json={"question": "주식 추천"})
-    assert r.status_code == 429
+    assert r.status_code == 429 and "부터 다시 물어볼 수 있어요" in r.json()["detail"]
 
 
 async def test_validation(client: AsyncClient) -> None:
