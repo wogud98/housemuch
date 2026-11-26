@@ -53,10 +53,6 @@ import {
 } from "@/lib/api";
 import {
   buildFillColorExpression,
-  DEFAULT_RAMP,
-  loadRampKey,
-  RAMPS,
-  saveRampKey,
   type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
@@ -69,6 +65,7 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
+import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
@@ -97,7 +94,6 @@ import {
   WATER_LINE_LAYERS,
   WATER_LABEL_LAYERS,
   BOUNDARY_WIDTH,
-  selectionColorFor,
   selectionOffset,
   subwayCasingWidth as subwayCasingWidthExpr,
   subwayWidth as subwayWidthExpr,
@@ -181,7 +177,7 @@ function initMapLibre() {
 
 /** 매물 알약 위 커서: globals.css의 집 배지 화살표(터치 기기는 영향 없음). 지역 면·정비구역 위는 지도 기본 커서 */
 const MAP_POINTER_CURSOR = "var(--hm-cursor-pointer)";
-const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false };
+const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, theme: DEFAULT_THEME, regulated: true, subway: true, redevelopment: false };
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -318,9 +314,11 @@ export default function KoreaMap() {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {
       if (loggedIn) {
-        const savedRamp = loadRampKey(); // 저장해 둔 지도 색·커서 크기(이 브라우저에만 기억)
+        const savedTheme = loadTheme(); // 저장해 둔 지도 테마·커서 크기(이 브라우저에만 기억)
         const savedCursor = loadCursorScale();
-        setView((v) => (v.ramp === savedRamp && v.cursorScale === savedCursor ? v : { ...v, ramp: savedRamp, cursorScale: savedCursor }));
+        setView((v) =>
+          sameTheme(v.theme, savedTheme) && v.cursorScale === savedCursor ? v : { ...v, theme: savedTheme, cursorScale: savedCursor },
+        );
       } else {
         setView(INITIAL_VIEW);
         setMode("price");
@@ -328,9 +326,10 @@ export default function KoreaMap() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [me, loggedIn]);
-  const ramp = RAMPS[view.ramp];
+  // 칠할 7단계 색은 테마에서 한 곳(lib/mapTheme themeRamp)으로 만든다
+  const ramp = useMemo(() => themeRamp(view.theme), [view.theme]);
   const rampRef = useRef<readonly string[]>(ramp);
-  const selColor = selectionColorFor(view.ramp);
+  const selColor = themeSelectionColor(ramp);
   const selColorRef = useRef(selColor);
   useEffect(() => {
     rampRef.current = ramp;
@@ -1664,7 +1663,7 @@ export default function KoreaMap() {
           value={view}
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
-            if (next.ramp !== view.ramp) saveRampKey(next.ramp);
+            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme);
             if (next.cursorScale !== view.cursorScale) saveCursorScale(next.cursorScale);
             setView(next);
           }}

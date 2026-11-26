@@ -3,7 +3,8 @@
 import FacilityIcon from "@/components/FacilityIcon";
 import DockPanel from "@/components/DockPanel";
 import type { FacilityKind } from "@/lib/api";
-import { RAMP_KEYS, RAMP_LABEL, RAMPS, type RampKey } from "@/lib/colors";
+import { RAMP_KEYS, RAMP_LABEL } from "@/lib/colors";
+import { customThemeHint, type MapTheme, SATURATION, themeRamp, type ThemePreset } from "@/lib/mapTheme";
 import { FACILITY_GROUPS, FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 import { REDEV_STAGES } from "@/lib/mapStyle";
 import { CURSOR_BASE_PX, CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
@@ -12,7 +13,7 @@ export interface MapView {
   priceStrength: number; // 지역 색 진하기 0~1
   cursorScale: number; // 커서 크기(1 = 24px, 0.75~2.5)
   facilities: Partial<Record<FacilityKind, boolean>>; // 생활 시설 칩(처음엔 모두 꺼짐)
-  ramp: RampKey; // 시세 색 체계(그라파이트·앰버·코발트·색각 친화)
+  theme: MapTheme; // 지도 색(기본 4가지 또는 직접 고른 두 색) + 채도(lib/mapTheme)
   regulated: boolean; // 대출 규제지역 테두리(처음엔 켜짐)
   subway: boolean; // 지하철 노선(처음엔 켜짐)
   redevelopment: boolean; // 재개발·재건축 구역(서울은 단계별, 그 밖은 한 색. 처음엔 꺼짐)
@@ -37,6 +38,7 @@ export default function MapControls({
   onLocked?: () => void;
 }) {
   const set = (patch: Partial<MapView>) => onChange({ ...value, ...patch });
+  const setTheme = (patch: Partial<MapTheme> & { preset?: ThemePreset }) => set({ theme: { ...value.theme, ...patch } });
   const activeKinds = FACILITY_KINDS.filter((k) => value.facilities[k]);
 
   return (
@@ -168,8 +170,8 @@ export default function MapControls({
         }
         summary={
           <span className="flex h-2 w-9 overflow-hidden rounded-sm" aria-hidden="true">
-            {RAMPS[value.ramp].map((c) => (
-              <span key={c} className="flex-1" style={{ background: c }} />
+            {themeRamp(value.theme).map((c, i) => (
+              <span key={i} className="flex-1" style={{ background: c }} />
             ))}
           </span>
         }
@@ -181,41 +183,73 @@ export default function MapControls({
               aria-label="지도 색"
               className="grid grid-cols-2 gap-1.5"
             >
-              {RAMP_KEYS.map((k) => {
-                const on = value.ramp === k;
+              {[...RAMP_KEYS, "custom" as const].map((k) => {
+                const on = value.theme.preset === k;
+                // 미리보기 막대: 그 색 체계에 지금 채도를 적용한 모습
+                const preview = themeRamp({ ...value.theme, preset: k });
                 return (
                   <button
                     key={k}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => set({ ramp: k })}
+                    onClick={() => setTheme({ preset: k })}
                     className={`flex flex-col gap-1 rounded-lg px-2 py-1.5 text-left ring-1 transition-colors ${
                       on
                         ? "bg-white font-semibold text-[#1d1d1f] shadow-sm ring-2 ring-[#0a84ff]"
                         : "bg-white/70 text-[#3a3a3c] ring-black/10 hover:bg-white"
                     }`}
                   >
-                    <span
-                      className="flex h-2 overflow-hidden rounded-sm"
-                      aria-hidden="true"
-                    >
-                      {RAMPS[k].map((c) => (
-                        <span
-                          key={c}
-                          className="flex-1"
-                          style={{ background: c }}
-                        />
+                    <span className="flex h-2 overflow-hidden rounded-sm" aria-hidden="true">
+                      {preview.map((c, i) => (
+                        <span key={i} className="flex-1" style={{ background: c }} />
                       ))}
                     </span>
-                    <span className="text-[11px]">{RAMP_LABEL[k]}</span>
+                    <span className="text-[11px]">{k === "custom" ? "직접 고르기" : RAMP_LABEL[k]}</span>
                   </button>
                 );
               })}
             </div>
+            {value.theme.preset === "custom" && (
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center gap-3">
+                  {(["low", "high"] as const).map((end) => (
+                    <label key={end} className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={value.theme[end]}
+                        onChange={(e) => setTheme({ [end]: e.target.value })}
+                        className="size-7 cursor-pointer rounded-md border-0 bg-transparent p-0"
+                      />
+                      <span className="text-[11px] text-[#3a3a3c]">{end === "low" ? "싼 곳" : "비싼 곳"}</span>
+                    </label>
+                  ))}
+                </div>
+                {customThemeHint(value.theme) && (
+                  <span className="text-[11px] text-[#b25000]">{customThemeHint(value.theme)}</span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">
+              <span className="text-[12px] font-semibold">채도</span>
+              <span className="tabular-nums text-[#6e6e73]">
+                {value.theme.saturation === 0 ? "흑백" : `${Math.round(value.theme.saturation * 100)}%`}
+              </span>
+            </span>
+            <input
+              type="range"
+              min={SATURATION.min * 100}
+              max={SATURATION.max * 100}
+              step={SATURATION.step * 100}
+              value={Math.round(value.theme.saturation * 100)}
+              onChange={(e) => setTheme({ saturation: Number(e.target.value) / 100 })}
+              className="accent-[#0a84ff]"
+            />
+          </label>
           <label className="flex flex-col gap-1">
             <span className="flex justify-between">
               <span className="text-[12px] font-semibold">지역 색 진하기</span>
