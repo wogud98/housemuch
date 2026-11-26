@@ -1353,7 +1353,8 @@ export default function KoreaMap() {
   }, []);
 
   return (
-    <div className="relative h-full w-full" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
+    // overflow-clip: 패널이 화면 밖에서 미끄러져 들어오는 동안 창에 스크롤 막대가 잠깐 생겼다 사라지던(번쩍임) 문제 방지(2026-11-26)
+    <div className="relative h-full w-full overflow-clip" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
       <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
@@ -1361,7 +1362,7 @@ export default function KoreaMap() {
       {/* 위쪽 막대: 컴퓨터 화면(640px~)에서는 창을 줄여도 한 줄을 유지하고, 대신 로고·검색칸·단추를 단계적으로 줄인다
           (사용자 요청 2026-11-26). 1280px 미만: 로고·여백 축소, 상담은 아이콘만.
           1024px 미만: 로고를 줄인 "HsM", 주택 유형은 펼침 단추 하나로. 휴대폰(640px 미만)은 두 줄 */}
-      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-2 sm:p-5 lg:gap-3 [&>*]:pointer-events-auto">
+      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-2 p-4 sm:flex-nowrap sm:p-5 lg:gap-3 [&>*]:pointer-events-auto">
         <div className="flex w-full items-center gap-3 sm:w-auto sm:min-w-0 sm:flex-1 sm:gap-2 lg:gap-3 xl:flex-none">
           {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo)를 배경 없이 지도 위에 크게(2026-11-26).
               밝은 글자 + 진한 테두리 + 오른쪽 아래 입체 그림자(hm-logo, 사용자 시안). 소문자 s만 강조색(밝은 파랑).
@@ -1391,7 +1392,7 @@ export default function KoreaMap() {
             <SearchBox key={selectedCode ?? "none"} onSelect={onSearchSelect} />
           </div>
         </div>
-        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex shrink-0 gap-0.5 rounded-xl p-[3px] text-[14px] sm:text-[13px] lg:text-[14px]">
+        <div role="radiogroup" aria-label="지도 모드" className="hm-glass hm-seg-slide flex shrink-0 gap-0.5 rounded-xl p-[3px] text-[13px] lg:text-[14px]">
           <SegIndicator watch={mode} />
           <button
             type="button"
@@ -1399,7 +1400,7 @@ export default function KoreaMap() {
             aria-checked={mode === "price"}
             onClick={() => setMode("price")}
             data-label="시세"
-            className="hm-seg-item whitespace-nowrap px-4 py-2 sm:px-2.5 lg:px-3 xl:px-4"
+            className="hm-seg-item whitespace-nowrap px-2.5 py-2 lg:px-3 xl:px-4"
           >
             시세
           </button>
@@ -1410,7 +1411,7 @@ export default function KoreaMap() {
             onClick={() => (loggedIn ? setMode("budget") : setLoginFor("살 수 있는 곳"))}
             title={loggedIn ? "내 예산으로 살 수 있는 최대 집값 계산" : "로그인 후 이용할 수 있습니다"}
             data-label="살 수 있는 곳"
-            className={`hm-seg-item relative whitespace-nowrap px-4 py-2 sm:px-2.5 lg:px-3 xl:px-4 ${loggedIn ? "" : "text-[#8e8e93]"}`}
+            className={`hm-seg-item relative whitespace-nowrap px-2.5 py-2 lg:px-3 xl:px-4 ${loggedIn ? "" : "text-[#8e8e93]"}`}
           >
             {/* 자물쇠는 모서리에: 글자 폭(굵은 글씨 자리 확보)을 바꾸지 않게 */}
             {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
@@ -1428,14 +1429,14 @@ export default function KoreaMap() {
           aria-expanded={chatOpen}
           aria-label="상담"
           title={loggedIn ? "재리에게 물어보기" : "로그인 후 이용할 수 있습니다"}
-          className={`hm-glass relative flex h-[46px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[14px] font-medium sm:px-3 xl:px-4 ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
+          className={`hm-glass relative flex h-[46px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[14px] font-medium xl:px-4 ${chatOpen ? "text-[#0058b0]" : loggedIn ? "text-[#1d1d1f]" : "text-[#8e8e93]"}`}
         >
           {!loggedIn && <LockMark className="absolute -right-1 -top-1.5" />}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
           </svg>
           {/* 좁은 컴퓨터 화면에서는 아이콘만(이름은 aria-label·title로) */}
-          <span className="sm:max-xl:hidden">상담</span>
+          <span className="max-xl:hidden">상담</span>
         </button>
         <AuthMenu />
         <Presence value={loginFor} render={(f, cls) => <LoginPrompt feature={f} cls={cls} onClose={() => setLoginFor(null)} />} />

@@ -67,7 +67,7 @@ function TypeMenu({ value, onChange }: { value: HousingType; onChange: (t: Housi
         aria-expanded={open}
         aria-label={`주택 유형: ${current}`}
         onClick={() => setOpen((o) => !o)}
-        className="hm-glass flex h-[46px] items-center gap-1 whitespace-nowrap rounded-xl px-3 text-[14px] font-medium text-[#1d1d1f] sm:text-[13px]"
+        className="hm-glass flex h-[46px] items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[13px] font-medium text-[#1d1d1f]"
       >
         {current}
         <svg

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import PixelHouse from "@/components/PixelHouse";
 import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
 
 export type LoadStage = "map" | "data" | "draw" | "done";
@@ -84,44 +85,11 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
       <div className="hm-loader-vignette" aria-hidden="true" />
 
       <div className="relative flex flex-col items-center gap-5 p-6">
-        <div className="hm-loader-tile">
-          <svg viewBox="200 372 850 540" aria-hidden="true" className="h-auto w-[90%] overflow-visible">
-            <defs>
-              <linearGradient id="hm-ld-hot" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#5aaeff" />
-                <stop offset="1" stopColor="#0a63d8" />
-              </linearGradient>
-              <linearGradient id="hm-ld-pin" x1="0.1" y1="0" x2="0.9" y2="1">
-                <stop offset="0" stopColor="#6db4ff" />
-                <stop offset=".55" stopColor="#0a84ff" />
-                <stop offset="1" stopColor="#0a5bc4" />
-              </linearGradient>
-            </defs>
-            {/* 지도 조각: 시세 구간처럼 그라파이트 색이 물결친다 */}
-            <polygon className="hm-ld-land hm-ld-l1" points="308,632 388,577 432,568 545,592 570,628 472,676" />
-            <polygon className="hm-ld-land hm-ld-l2" points="208,722 288,652 468,694 482,736 386,820 228,752" />
-            <polygon className="hm-ld-land hm-ld-l3" points="682,632 712,592 812,568 868,582 946,634 858,704 830,708 780,672" />
-            <polygon className="hm-ld-land hm-ld-l4" points="878,710 966,654 1038,696 1046,726 1030,752 976,776" />
-            <polygon className="hm-ld-land hm-ld-l5" points="405,822 492,758 660,798 716,888 708,899 566,899 405,832" />
-            <polygon className="hm-ld-land hm-ld-l6" points="698,796 830,728 952,786 800,868 742,894" />
-            <polygon className="hm-ld-hot" points="488,692 580,650 610,682 668,648 780,682 806,714 682,782 506,744" />
-            <ellipse className="hm-ld-shadow" cx="628" cy="728" rx="70" ry="16" />
-            <ellipse className="hm-ld-ripple" cx="628" cy="728" rx="150" ry="44" />
-            <ellipse className="hm-ld-ripple hm-ld-ripple-2" cx="628" cy="728" rx="150" ry="44" />
-            <g className="hm-ld-pin-wrap">
-              <g className="hm-ld-pin">
-                <path
-                  d="M628,386 C566,386 516,434 516,492 C516,526 534,554 560,590 L608,656 Q628,688 648,656 L698,590 C722,556 740,526 740,492 C740,434 690,386 628,386 Z"
-                  fill="url(#hm-ld-pin)"
-                  stroke="#fff"
-                  strokeWidth="12"
-                  strokeLinejoin="round"
-                />
-                <circle cx="628" cy="490" r="43" fill="#fff" />
-              </g>
-            </g>
-          </svg>
+        {/* 마크: 픽셀 집(로고와 같은 픽셀·블록 그림자 테마, 2026-11-26). 떨어져 통통 튄 뒤 칸 단위로 살짝 떠 있다 */}
+        <div className="hm-loader-house">
+          <PixelHouse className="h-auto w-full" />
         </div>
+        <div className="hm-loader-house-shadow" aria-hidden="true" />
 
         {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
         <div className="hm-loader-brand">
