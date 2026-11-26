@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import PixelHouse from "@/components/PixelHouse";
+import PixelMapMark from "@/components/PixelMapMark";
 import { hasSeenSplash, markSplashSeen } from "@/lib/viewSession";
 
 export type LoadStage = "map" | "data" | "draw" | "done";
@@ -85,11 +85,10 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
       <div className="hm-loader-vignette" aria-hidden="true" />
 
       <div className="relative flex flex-col items-center gap-5 p-6">
-        {/* 마크: 픽셀 집(로고와 같은 픽셀·블록 그림자 테마, 2026-11-26). 떨어져 통통 튄 뒤 칸 단위로 살짝 떠 있다 */}
-        <div className="hm-loader-house">
-          <PixelHouse className="h-auto w-full" />
+        {/* 마크: 픽셀 지도 위로 커서가 와서 지역을 누르면 파란 테두리가 그려진다(실제 기능을 축소, 2026-11-26) */}
+        <div className="hm-loader-mark">
+          <PixelMapMark className="h-auto w-full overflow-visible" />
         </div>
-        <div className="hm-loader-house-shadow" aria-hidden="true" />
 
         {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
         <div className="hm-loader-brand">
