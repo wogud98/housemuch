@@ -1266,8 +1266,8 @@ export default function KoreaMap() {
         <div className="flex w-full items-center gap-3 sm:w-auto">
           {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo)를 배경 없이 지도 위에 크게(2026-11-26).
               어느 지도 색 위에서도 읽히게 흰 테두리 그림자(hm-logo). 소문자 s만 강조색.
-              대문자 높이를 오른쪽 검색칸 높이(48px)에 맞춤: Micro 5 대문자는 글자 크기의 750/1650 → 106px, 줄 높이 48px로
-              글자 위아래가 칸과 같아진다(휴대폰은 64px·29px로 줄여 검색칸 자리를 남김)
+              크기: Micro 5 대문자는 글자 크기의 750/1650. 검색칸(48px)과 꼭 같은 106px는 너무 커서(사용자 의견 2026-11-26)
+              72px(대문자 약 33px, 검색칸의 약 2/3)로. 줄 높이를 대문자 높이와 같게 두어 검색칸과 가운데 맞춤(휴대폰 52px)
               누르면 처음 화면으로(선택 해제 + 한반도 전체, "처음 화면" 단추와 같음) */}
           <h1 className="shrink-0">
             <button
@@ -1275,7 +1275,7 @@ export default function KoreaMap() {
               onClick={resetView}
               aria-label="HOWs MUCH (하우스머치) 처음 화면으로"
               title="처음 화면으로"
-              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[64px] font-normal leading-[29px] tracking-[0.02em] text-[#1d1d1f] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[106px] sm:leading-[48px]"
+              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#1d1d1f] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[72px] sm:leading-[33px]"
             >
               HOW<span className="text-[#0071e3]">s</span>
               <span className="ml-[0.3em]">MUCH</span>
