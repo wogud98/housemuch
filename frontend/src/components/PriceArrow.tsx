@@ -7,16 +7,17 @@ import { type PriceChange, priceChange } from "@/lib/priceChange";
  * 앞 거래가 없으면(같은 조건 거래가 하나뿐) 아무것도 그리지 않는다.
  */
 const ARROW = [
-  // 7×7 칸 위쪽 화살표(# 테두리, o 채움)
-  "..###..",
-  ".#ooo#.",
-  "#ooooo#",
-  "##ooo##",
-  ".#ooo#.",
-  ".#ooo#.",
-  ".#####.",
+  // 9×8 칸 위쪽 화살표(# 테두리, o 채움): 머리를 크게(5줄), 기둥은 짧게(2줄) — 화살표로 바로 읽히게(2026-11-26)
+  "....#....",
+  "...#o#...",
+  "..#ooo#..",
+  ".#ooooo#.",
+  "#ooooooo#",
+  "###ooo###",
+  "..#ooo#..",
+  "..#####..",
 ];
-const SIZE = { flat: 10, small: 10, mid: 14, big: 16 } as const;
+const SIZE = { flat: 10, small: 11, mid: 14, big: 17 } as const;
 
 function PixelArrow({ c, px }: { c: PriceChange; px: number }) {
   const fill = c.dir === "up" ? "#ff3b30" : "#0a84ff";
@@ -24,10 +25,10 @@ function PixelArrow({ c, px }: { c: PriceChange; px: number }) {
     <svg
       width={px}
       height={px}
-      viewBox="0 0 7 7"
+      viewBox="0 0 9 8"
       shapeRendering="crispEdges"
       aria-hidden="true"
-      className={`hm-lock-3d flex-none ${c.dir === "down" ? "rotate-180" : ""}`}
+      className={`hm-arrow-3d flex-none ${c.dir === "down" ? "rotate-180" : ""}`}
     >
       {ARROW.flatMap((row, y) =>
         [...row].map((ch, x) =>
@@ -48,14 +49,15 @@ export default function PriceArrow({ price, prev, prevDate }: { price: number; p
       : `같은 면적·층 앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}`;
   if (c.dir === "flat")
     return (
-      <span title={label} aria-label={label} className="text-[11px] font-semibold text-[#8e8e93]">
-        =
+      <span title={label} aria-label={label} className="flex items-center gap-1 text-[11px] font-semibold text-[#8e8e93]">
+        <span className="w-[18px] text-center">=</span>0%
       </span>
     );
   const color = c.dir === "up" ? "text-[#d70015]" : "text-[#0058b0]";
   return (
     <span title={label} aria-label={label} className={`flex items-center gap-1 ${color}`}>
-      <span className={`flex flex-col items-center leading-none ${c.tier === "big" ? "hm-arrow-hop" : ""}`}>
+      {/* 화살표는 늘 같은 폭(18px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
+      <span className={`flex w-[18px] flex-none flex-col items-center leading-none ${c.tier === "big" ? "hm-arrow-hop" : ""}`}>
         <PixelArrow c={c} px={SIZE[c.tier]} />
         {c.tier === "big" && (
           <span className="-mt-1.5">

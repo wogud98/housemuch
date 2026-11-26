@@ -980,6 +980,10 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   }
 }
 
+/* 오르내림 화살표 그림자: 자물쇠보다 얇게(1px 두 겹) */
+.hm-arrow-3d {
+  filter: drop-shadow(1px 1px 0 #2c2c2e) drop-shadow(0.5px 0.5px 0 #2c2c2e);
+}
 /* 큰 오르내림(10% 이상) 화살표: 칸 단위로 살짝 튄다(픽셀 테마). 움직임 줄이기면 멈춤 */
 .hm-arrow-hop {
   animation: hm-arrow-hop 1.2s steps(2, jump-none) infinite alternate;

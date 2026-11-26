@@ -10,7 +10,7 @@ import InfoNote from "@/components/InfoNote";
 import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
-import { formatKrw, perPyeong } from "@/lib/colors";
+import { formatKrw, formatKrwExact, perPyeong } from "@/lib/colors";
 import { filterByArea, sortTrades } from "@/lib/tradeSort";
 import { useTradeSort } from "@/lib/useTradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
@@ -180,9 +180,12 @@ export default function RegionPanel({
                           {t.complex_name && ` · ${t.dong_name}`}
                         </span>
                       </span>
+                      {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
-                        <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
-                        <span className="font-semibold tabular-nums">{formatKrw(t.price_krw)}</span>
+                        <span className="flex w-[4.25rem] justify-start">
+                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
+                        </span>
+                        <span className="w-[6.5rem] text-right font-semibold tabular-nums">{formatKrwExact(t.price_krw)}</span>
                       </span>
                     </li>
                   ))}
