@@ -19,6 +19,7 @@ from app.clients.datago import DatagoClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
+from app.services import chat as chat_svc
 from app.services import feedback as feedback_svc
 from app.services.price_stats import recompute_price_stats
 from app.services.refresh import refresh_recent
@@ -62,10 +63,13 @@ async def daily_refresh(ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def purge_feedback(ctx: dict[str, Any]) -> int:
-    """매일: 보관 기간이 지난 의견 지우기(처리방침 약속, services/feedback.purge_old)."""
+async def purge_old_records(ctx: dict[str, Any]) -> dict[str, int]:
+    """매일: 처리방침의 보관 기간이 지난 기록 지우기 — 의견 1년(services/feedback), 👍/👎·상담 이용 기록 180일(services/chat)."""
+    now = datetime.now(KST)
     async with make_sessionmaker(get_engine())() as session:
-        return await feedback_svc.purge_old(session, datetime.now(KST))
+        feedback = await feedback_svc.purge_old(session, now)
+        ratings, events = await chat_svc.purge_old(session, now)
+    return {"feedback": feedback, "chat_ratings": ratings, "chat_events": events}
 
 
 async def feedback_digest(ctx: dict[str, Any]) -> int:
@@ -94,7 +98,7 @@ class WorkerSettings:
         heartbeat,
         recompute_stats,
         daily_refresh,
-        purge_feedback,
+        purge_old_records,
         feedback_digest,
     ]
     cron_jobs: ClassVar[list[Any]] = [
@@ -102,8 +106,8 @@ class WorkerSettings:
         # 매일 새벽 4시(KST). 약 3,100회 호출이라 기본 제한 시간(5분)으로는 부족해 1시간을 준다.
         # unique=True: 이전 실행이 아직 돌고 있으면 겹쳐서 시작하지 않는다.
         cron(daily_refresh, hour=4, minute=0, timeout=3600, unique=True, max_tries=1),
-        # 매일 새벽 3시 반: 보관 기간(1년)이 지난 의견 지우기
-        cron(purge_feedback, hour=3, minute=30, unique=True, max_tries=1),
+        # 매일 새벽 3시 반: 보관 기간이 지난 기록 지우기(의견 1년, 👍/👎·이용 기록 180일)
+        cron(purge_old_records, hour=3, minute=30, unique=True, max_tries=1),
         # 매일 아침 7시: 쌓인 의견을 원문 그대로 메일 한 통으로(사용자 결정 2026-11-26)
         cron(feedback_digest, hour=7, minute=0, unique=True, max_tries=1),
     ]

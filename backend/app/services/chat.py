@@ -8,6 +8,7 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -24,14 +25,23 @@ from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
 from app.domain.quota import Counter, Limits, counters, window_reset
 from app.domain.slot_display import describe
+from app.repositories import chat_log as chat_log_repo
 from app.repositories import knowledge as knowledge_repo
-from app.schemas.chat import ChatRequest, ChatResponse, ChatSource, LoanCalcArgs, UnderstoodValue
+from app.schemas.chat import (
+    ChatRatingRequest,
+    ChatRequest,
+    ChatResponse,
+    ChatSource,
+    LoanCalcArgs,
+    UnderstoodValue,
+)
 from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9), name="KST")
 STATE_TTL_S = 60 * 60
 HISTORY_KEEP = 6
+RATABLE_KEEP = 5  # 👍/👎를 받을 수 있는 최근 답 수(대화 상태와 같이 1시간)
 ANSWER_TIMEOUT_S = 90  # 이보다 오래 걸리면 멈추고 질문 수를 되돌린다
 
 
@@ -155,8 +165,26 @@ async def ask(
     req: ChatRequest,
     on_stage: Stage | None = None,
 ) -> ChatResponse:
+    started = time.monotonic()
+
+    async def log(category: str | None, kind: str, calc: bool) -> None:
+        """이용 기록(글·계정 없이 종류·분류·시간·성공만). 기록이 실패해도 답에는 영향 없게."""
+        try:
+            await chat_log_repo.add_event(
+                session,
+                category=category,
+                kind=kind,
+                ms=int((time.monotonic() - started) * 1000),
+                calc=calc,
+            )
+            await session.commit()
+        except Exception as e:  # 통계 기록 실패로 답을 버리지 않는다
+            logger.warning("상담 이용 기록 실패: %s", type(e).__name__)
+            await session.rollback()
+
     # 인사·감사 같은 잡담은 정해진 안내로 답하고 질문 수를 쓰지 않는다(LLM 호출 없음)
     if req.values is None and (reply := smalltalk_reply(req.question)) is not None:
+        await log("smalltalk", "answer", False)
         return ChatResponse(
             conversation_id=req.conversation_id or uuid.uuid4().hex,
             kind="answer",
@@ -167,12 +195,13 @@ async def ask(
     remaining = await consume_quota(kv, client)
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
-            res, smalltalk = await _ask(session, kv, req, remaining, on_stage)
+            res, smalltalk, category = await _ask(session, kv, req, remaining, on_stage)
             # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다. 다만 잡담을 반복해 LLM을 공짜로
             # 부르지 못하게 3시간 구간에 SMALLTALK_REFUND_LIMIT번까지만 되돌린다(2026-11-26 검토)
             if smalltalk and await _smalltalk_refund_allowed(kv, client):
                 await refund_quota(kv, client)
                 res = res.model_copy(update={"remaining": remaining + 1})
+            await log(category, res.kind, bool(res.calcs))
             return res
     except ProviderNotConfiguredError:
         await refund_quota(kv, client)
@@ -187,7 +216,44 @@ async def ask(
     except Exception as e:  # LLM 제공자 오류(503·429 등)·시간 초과: 사용자 탓이 아니니 질문 수를 되돌리고 잠시 뒤 다시
         await refund_quota(kv, client)
         logger.warning("상담 LLM 호출 실패: %s", type(e).__name__)
+        await log(None, "failed", False)
         raise ProviderUnavailableError from e
+
+
+class RatingTargetGoneError(Exception):
+    """평가하려는 답이 대화 상태에 없음(1시간이 지났거나 오래된 답)."""
+
+
+async def rate(session: AsyncSession, kv: KV, user_id: int, req: ChatRatingRequest) -> None:
+    """👍/👎 저장. 질문·답은 서버의 대화 상태(개인정보를 지운 글)에서 꺼낸다(화면이 보낸 글을 믿지 않음)."""
+    raw = await kv.get(f"chat:conv:{req.conversation_id}")
+    state: dict[str, Any] = json.loads(raw) if raw else {}
+    found = next((a for a in state.get("answers", []) if a.get("turn") == req.turn), None)
+    if found is None:
+        raise RatingTargetGoneError
+    reason = scrub(req.reason).strip()[:300] if req.reason and req.rating < 0 else None
+    await chat_log_repo.upsert_rating(
+        session,
+        user_id=user_id,
+        conversation_id=req.conversation_id,
+        turn=req.turn,
+        rating=req.rating,
+        category=found.get("category"),
+        kind=str(found.get("kind", "answer")),
+        question=str(found.get("question", "")),
+        answer=str(found.get("answer", "")),
+        reason=reason or None,
+    )
+    await session.commit()
+
+
+RETENTION_DAYS = 180  # 처리방침: 👍/👎·이용 기록은 180일 뒤 지운다
+
+
+async def purge_old(session: AsyncSession, now: datetime) -> tuple[int, int]:
+    n = await chat_log_repo.delete_older_than(session, now - timedelta(days=RETENTION_DAYS))
+    await session.commit()
+    return n
 
 
 def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
@@ -202,8 +268,8 @@ def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
 
 async def _ask(
     session: AsyncSession, kv: KV, req: ChatRequest, remaining: int, on_stage: Stage | None
-) -> tuple[ChatResponse, bool]:
-    """(응답, 잡담이었나)."""
+) -> tuple[ChatResponse, bool, str | None]:
+    """(응답, 잡담이었나, 질문 분류)."""
     conv_id = req.conversation_id or uuid.uuid4().hex
     key = f"chat:conv:{conv_id}"
     raw = await kv.get(key)
@@ -241,9 +307,24 @@ async def _ask(
         {"role": "user", "content": question},
         {"role": "assistant", "content": answer},
     ]
+    # 👍/👎용: 답마다 번호를 붙이고 최근 몇 개의 (개인정보를 지운) 질문·답을 대화 상태에 같이 둔다(같은 1시간)
+    turn = int(state.get("turn", 0)) + 1
+    answers = [
+        *state.get("answers", []),
+        {
+            "turn": turn,
+            "question": question,
+            "answer": answer,
+            "category": out.category,
+            "kind": kind,
+        },
+    ][-RATABLE_KEEP:]
     await kv.set(
         key,
-        json.dumps({"history": history[-HISTORY_KEEP:], "slots": slots}, ensure_ascii=False),
+        json.dumps(
+            {"history": history[-HISTORY_KEEP:], "slots": slots, "turn": turn, "answers": answers},
+            ensure_ascii=False,
+        ),
         ex=STATE_TTL_S,
     )
 
@@ -258,6 +339,7 @@ async def _ask(
             sources.append(ChatSource(title=ev.title, doc_path=ev.doc_path))
     response = ChatResponse(
         conversation_id=conv_id,
+        turn=turn,
         kind=kind if kind in ("answer", "ask", "refuse", "error") else "answer",
         answer=answer,
         calc=calcs[0] if calcs else None,
@@ -270,4 +352,4 @@ async def _ask(
         daily_limit=get_settings().chat_daily_limit,
         reset_at=quota_reset_at().isoformat(),
     )
-    return response, out.kind == "smalltalk"
+    return response, out.kind == "smalltalk", out.category

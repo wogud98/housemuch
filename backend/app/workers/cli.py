@@ -22,7 +22,7 @@ backend 폴더에서:
 import argparse
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -36,6 +36,7 @@ from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.facilities import FacilitySource
 from app.domain.housing import HousingType
+from app.repositories import chat_log as chat_log_repo
 from app.services import feedback as feedback_svc
 from app.services.backfill import backfill, recent_months
 from app.services.boundaries import (
@@ -146,6 +147,20 @@ async def _run(args: argparse.Namespace) -> None:
                 f"{fr.source.value}: 받음 {fr.fetched}, 저장 {fr.saved}, 좌표 없음 {fr.without_location}, "
                 f"삭제 {fr.removed}, 법정동 판정 {fr.region_assigned}"
             )
+        elif args.command == "chat-stats":
+            since = datetime.now(UTC) - timedelta(days=args.days)
+            print(f"[상담 이용 최근 {args.days}일] 분류 · 종류 · 건수 · 평균 시간")
+            for cat, kind, n, ms in await chat_log_repo.event_stats(session, since):
+                print(f"  {cat or '-'} · {kind} · {n}건 · {ms / 1000:.1f}초")
+            print("[👍/👎] 분류 · 👍 · 👎")
+            for cat, up, down in await chat_log_repo.rating_stats(session, since):
+                print(f"  {cat or '-'} · {up} · {down}")
+            print("[최근 👎] (개인정보를 지운 글)")
+            for down_row in await chat_log_repo.recent_downvotes(session, since):
+                print(
+                    f"  {down_row.created_at:%m/%d %H:%M} [{down_row.category}] "
+                    f"Q: {down_row.question[:60]} / 이유: {down_row.reason or '-'}"
+                )
         elif args.command == "send-feedback-digest":
             mailer = feedback_svc.mailer_from_settings()
             if mailer is None:
@@ -234,6 +249,8 @@ def main() -> None:
         choices=[s.value for s in FACILITY_SOURCES] + [FacilitySource.KINDERGARTEN.value],
     )
     sub.add_parser("geocode-facilities", help="좌표가 없는 생활 시설(마트 등) 주소 → 좌표")
+    cs = sub.add_parser("chat-stats", help="상담 이용 통계·👍/👎·최근 👎 보기")
+    cs.add_argument("--days", type=int, default=7)
     sub.add_parser(
         "send-feedback-digest",
         help="아직 안 보낸 의견을 정리 메일 한 통으로 지금 보내기(평소엔 매일 7시 자동)",

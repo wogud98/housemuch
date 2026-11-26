@@ -365,3 +365,89 @@ async def test_llm_smalltalk_refund_is_capped(
     ]
     assert seen[:2] == [LIMIT, LIMIT]  # 2번은 되돌림
     assert seen[2:] == [LIMIT - 1, LIMIT - 2]  # 그 뒤로는 센다
+
+
+async def test_rating_stores_scrubbed_turn_and_can_change(
+    client: AsyncClient, session: AsyncSession, kv: FakeKV
+) -> None:
+    """👍/👎(상담 개선 5단계): 답마다 번호가 붙고, 평가는 서버의 개인정보 지운 글로 저장, 다시 누르면 바뀐다."""
+    from sqlalchemy import func, select
+
+    from app.models import ChatEvent, ChatRating
+
+    b1 = (
+        await client.post(
+            "/chat", json={"question": "용산에 집 살 수 있을까요? 연락처 010-1234-5678"}
+        )
+    ).json()
+    b2 = (
+        await client.post(
+            "/chat",
+            json={
+                "conversation_id": b1["conversation_id"],
+                "question": "모은 돈 1억 5천, 연봉 7천",
+            },
+        )
+    ).json()
+    assert (b1["turn"], b2["turn"]) == (1, 2)
+    csrf = {"X-Requested-With": "housemuch"}
+    rate = {
+        "conversation_id": b1["conversation_id"],
+        "turn": 1,
+        "rating": -1,
+        "reason": "연락처 010-1234-5678로 답 주세요",
+    }
+    assert (await client.post("/chat/rating", json=rate)).status_code == 403  # CSRF 헤더 없음
+    assert (await client.post("/chat/rating", json=rate, headers=csrf)).status_code == 204
+    row = await session.scalar(select(ChatRating))
+    assert row is not None and row.rating == -1 and row.category == "loan_calc"
+    assert (
+        "5678" not in row.question and "[전화번호]" in row.question
+    )  # 화면 글이 아닌 서버의 지운 글
+    assert row.reason is not None and "5678" not in row.reason
+    # 다시 누르면 바뀐다(한 답에 한 줄), 👍에는 이유를 남기지 않는다
+    await client.post("/chat/rating", json={**rate, "rating": 1}, headers=csrf)
+    rows = (await session.scalars(select(ChatRating))).all()
+    assert len(rows) == 1 and rows[0].rating == 1 and rows[0].reason is None
+    # 없는 답(번호)·만료된 대화는 404
+    gone = await client.post("/chat/rating", json={**rate, "turn": 99}, headers=csrf)
+    assert gone.status_code == 404
+    # 이용 기록: 답마다 한 줄(글·계정 없이 종류·분류·시간)
+    assert await session.scalar(select(func.count()).select_from(ChatEvent)) == 2
+
+
+async def test_failed_answer_is_logged_as_failed(
+    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import select
+
+    from app.models import ChatEvent
+
+    async def broken(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("제공자 오류")
+
+    monkeypatch.setattr(llm_steps, "classify", broken)
+    r = await client.post("/chat", json={"question": "용산에 집 살 수 있을까요?"})
+    assert r.status_code == 503
+    assert (await session.scalars(select(ChatEvent.kind))).all() == ["failed"]
+
+
+async def test_old_chat_records_are_purged(session: AsyncSession) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import func, select, update
+
+    from app.models import ChatEvent
+
+    session.add_all(
+        [ChatEvent(kind="answer", ms=10, calc=False), ChatEvent(kind="answer", ms=20, calc=False)]
+    )
+    await session.flush()
+    first = await session.scalar(select(ChatEvent.id).order_by(ChatEvent.id))
+    await session.execute(
+        update(ChatEvent)
+        .where(ChatEvent.id == first)
+        .values(created_at=datetime.now(UTC) - timedelta(days=200))
+    )
+    assert await chat_svc.purge_old(session, datetime.now(UTC)) == (0, 1)
+    assert await session.scalar(select(func.count()).select_from(ChatEvent)) == 1

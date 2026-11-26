@@ -10,7 +10,10 @@ def _schedule() -> dict[str, tuple[object, object]]:
 def test_feedback_jobs_are_scheduled() -> None:
     s = _schedule()
     assert s["cron:feedback_digest"] == (7, 0)  # 매일 아침 7시 의견 메일
-    assert s["cron:purge_feedback"] == (3, 30)  # 매일 새벽 1년 지난 의견 지우기
+    assert s["cron:purge_old_records"] == (
+        3,
+        30,
+    )  # 매일 새벽 보관 기간 지난 기록(의견·👍/👎·이용 기록) 지우기
     assert s["cron:daily_refresh"] == (4, 0)
 
 
