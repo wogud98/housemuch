@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import Presence from "@/components/Presence";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
@@ -117,6 +118,13 @@ export default function JaeriAssistant({
   }, [menu]);
   // 로그인 전에 재리를 누르면 큰 말풍선 대신 잠깐 뜨는 작은 말풍선(첫 인사만 큰 말풍선)
   const [nudge, setNudge] = useState(0);
+  // 휴대폰 너비(640px 미만)에서는 재리를 CSS로 숨기므로, 그때 열려 있던 말풍선·메뉴는 닫는다
+  // (닫지 않으면 창을 넓혔을 때 옛 말풍선이 되살아남, 2026-11-26 검토)
+  const phone = useMediaQuery("(max-width: 639px)");
+  if (phone && (open || menu)) {
+    setOpen(false);
+    setMenu(false);
+  }
   // 상담 창이 열리면 말풍선·메뉴·안내를 닫는다(숨기기만 하면 창을 닫은 뒤 옛 말풍선이 되살아남, 2026-11-26 검토)
   const [wasChatOpen, setWasChatOpen] = useState(chatOpen);
   if (wasChatOpen !== chatOpen) {

@@ -745,7 +745,20 @@ html[data-hm-seen] .hm-loader {
   display: flex;
   align-items: center;
   padding: 0 28px 0 0;
-  transition: padding 0.45s var(--hm-ease-in-out);
+  transition:
+    padding 0.45s var(--hm-ease-in-out),
+    background-color 0.3s var(--hm-ease-in-out),
+    box-shadow 0.3s var(--hm-ease-in-out);
+}
+/* 접혀 있을 때는 배경·그림자 없이 ⓘ 아이콘만(사용자 요청 2026-11-26). 펼치면 유리 배경이 나타난다 */
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) {
+  background-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
 }
 .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner {
   display: block;
@@ -809,18 +822,19 @@ html[data-hm-seen] .hm-loader {
 :root {
   interpolate-size: allow-keywords;
 }
-details::details-content {
+/* 지도 출처(ⓘ, MapLibre도 details)는 제외: 출처는 아래 폭 움직임을 따로 쓴다(포함하면 펼칠 때 세로로 길어지던 문제, 2026-11-26) */
+details:not(.maplibregl-ctrl-attrib)::details-content {
   block-size: 0;
   overflow-y: clip;
   transition:
     block-size 0.45s var(--hm-ease-in-out),
     content-visibility 0.45s allow-discrete;
 }
-details[open]::details-content {
+details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   block-size: auto;
 }
 @media (prefers-reduced-motion: reduce) {
-  details::details-content {
+  details:not(.maplibregl-ctrl-attrib)::details-content {
     transition: none;
   }
 }

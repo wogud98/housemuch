@@ -6,7 +6,8 @@ import TradeSort from "@/components/TradeSort";
 
 import { type ComplexDetail, fetchComplexDetail } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
-import { type SortDir, type TradeSortKey, sortTrades } from "@/lib/tradeSort";
+import { sortTrades } from "@/lib/tradeSort";
+import { useTradeSort } from "@/lib/useTradeSort";
 
 const TYPE_LABEL = { apartment: "아파트", officetel: "오피스텔", row_house: "연립·다세대", detached: "단독·다가구" };
 
@@ -18,12 +19,11 @@ export default function ComplexPanel({
 }: {
   complexId: number;
   onClose: () => void;
-  onOpenRegion: (code: string) => void;
+  onOpenRegion: (code: string, name: string | null) => void;
 }) {
   const [result, setResult] = useState<{ id: number; detail?: ComplexDetail; error?: string } | null>(null);
-  // 거래 목록 정렬(기본: 날짜 내림차순 = 최신순)
-  const [sortKey, setSortKey] = useState<TradeSortKey>("date");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
+  const { sortKey, sortDir, setSort } = useTradeSort();
   const detail = result?.id === complexId ? (result.detail ?? null) : null;
   const error = result?.id === complexId ? (result.error ?? null) : null;
 
@@ -82,7 +82,7 @@ export default function ComplexPanel({
               <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
                 <h3 className="text-[13px] font-semibold text-[#1d1d1f]">거래 내역</h3>
                 {detail.trades.length > 1 && (
-                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => { setSortKey(k); setSortDir(d); }} />
+                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => setSort({ key: k, dir: d })} />
                 )}
               </div>
               {detail.trades.length === 0 ? (
@@ -104,10 +104,12 @@ export default function ComplexPanel({
             </div>
             <button
               type="button"
-              onClick={() => onOpenRegion(detail.region_code)}
-              className="self-start text-xs text-[#8a4b00] underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
+              // 이 단지가 있는 동의 시세 패널(대표 시세·월별 추이·최근 거래)로 넘어간다. 무엇인지 알기 쉽게 동 이름을 붙임(2026-11-26)
+              onClick={() => onOpenRegion(detail.region_code, detail.trades[0]?.dong_name ?? null)}
+              className="flex min-h-11 items-center justify-between gap-2 rounded-[12px] bg-white px-4 text-[14px] font-semibold text-[#0066cc] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08)] hover:bg-[#f5f5f7] focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
             >
-              이 동네 시세 보기
+              <span>{detail.trades[0]?.dong_name ?? "이 동네"} 전체 시세 보기</span>
+              <span aria-hidden="true">›</span>
             </button>
             <p className="text-[11px] text-[#6e6e73]">계약이 취소된 거래는 시세에서 뺐습니다 · 출처: {detail.source}</p>
           </>

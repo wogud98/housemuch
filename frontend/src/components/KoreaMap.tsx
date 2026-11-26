@@ -12,6 +12,7 @@ import JaeriAssistant from "@/components/JaeriAssistant";
 import LockMark from "@/components/LockMark";
 import LoginPrompt from "@/components/LoginPrompt";
 import SplashLoader, { type LoadStage } from "@/components/SplashLoader";
+import BudgetHint from "@/components/BudgetHint";
 import BudgetLegend from "@/components/BudgetLegend";
 import BudgetPanel from "@/components/BudgetPanel";
 import ChatPanel from "@/components/ChatPanel";
@@ -232,6 +233,17 @@ export default function KoreaMap() {
   const legendCompact =
     (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
     (chatOpen && chatSide === "left");
+  // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
+  const legendBoxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = legendBoxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      el.parentElement?.style.setProperty("--hm-legend-h", `${el.offsetHeight}px`);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
   const [legendFold, setLegendFold] = useState<CollapseState>(INITIAL_COLLAPSE);
   const [foldCompact, setFoldCompact] = useState(false);
@@ -532,6 +544,30 @@ export default function KoreaMap() {
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
           "circle-pitch-scale": "viewport",
+        },
+      });
+      // 동 이름(사용자 요청 2026-11-26): 동네 단위로 볼 만큼 확대했을 때(12~16단계). 단지 이름표보다 아래에 깔고,
+      // 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
+      map.addLayer({
+        id: "hm-dong-labels",
+        type: "symbol",
+        source: "regions",
+        "source-layer": "regions",
+        filter: ["==", ["get", "level"], "dong"] as unknown as never,
+        minzoom: 12,
+        maxzoom: 16,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 15, 14] as unknown as number,
+          "text-padding": 6,
+        },
+        paint: {
+          "text-color": "#3a3a3c",
+          "text-halo-color": "rgba(255,255,255,0.92)",
+          "text-halo-width": 1.6,
+          // 단계 경계에서 갑자기 생기고 사라지지 않게 흐려지며
+          "text-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 12.4, 1, 15.6, 1, 16, 0] as unknown as number,
         },
       });
       map.addLayer({
@@ -1421,9 +1457,10 @@ export default function KoreaMap() {
       {/* 범례 자리: 살 수 있는 곳 모드는 왼쪽 예산 패널(22.5rem)이 아래까지 내려오니 그 오른쪽에.
           휴대폰은 예산 패널이 아래에서 올라와 가리므로 패널 안의 색 설명만 쓴다 */}
       <div
-        className={`pointer-events-none absolute bottom-8 [&>*]:pointer-events-auto ${
-          mode === "budget" ? "left-[24.25rem] hidden sm:block" : "left-4"
-        }`}
+        ref={legendBoxRef}
+        // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
+        // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
+        className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         <MorphBox stateKey={`${mode}:${legendFold.collapsed}`} auto>
@@ -1495,6 +1532,7 @@ export default function KoreaMap() {
       </div>
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
+        <BudgetHint active={mode === "budget"} />
       </div>
       {chatMounted && (
         <div
@@ -1532,10 +1570,10 @@ export default function KoreaMap() {
             <ComplexPanel
               complexId={id}
               onClose={() => setSelectedComplexId(null)}
-              onOpenRegion={(code) => {
+              onOpenRegion={(code, name) => {
                 setSelectedComplexId(null);
                 setSelectedCode(code);
-                setSelectedName(null);
+                setSelectedName(name); // 예산 패널 등에 "선택한 지역" 대신 동 이름이 나오게
               }}
             />
           )}

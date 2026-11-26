@@ -8,7 +8,8 @@ import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, perPyeong } from "@/lib/colors";
-import { type SortDir, type TradeSortKey, sortTrades } from "@/lib/tradeSort";
+import { sortTrades } from "@/lib/tradeSort";
+import { useTradeSort } from "@/lib/useTradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
 
 /**
@@ -32,9 +33,8 @@ export default function RegionPanel({
   // 이렇게 하면 effect 안에서 state를 미리 비울 필요가 없다(응답이 왔을 때만 바꾼다).
   const key = `${code}:${housingType}`;
   const [result, setResult] = useState<{ key: string; detail?: RegionDetail; error?: string } | null>(null);
-  // 거래 목록 정렬(기본: 날짜 내림차순 = 최신순)
-  const [sortKey, setSortKey] = useState<TradeSortKey>("date");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  // 거래 목록 정렬: 한 번 고르면 지역·단지를 옮겨도, 다음 방문에도 유지(기본 최신순, lib/tradeSort)
+  const { sortKey, sortDir, setSort } = useTradeSort();
   const detail = result?.key === key ? (result.detail ?? null) : null;
   const error = result?.key === key ? (result.error ?? null) : null;
 
@@ -143,7 +143,7 @@ export default function RegionPanel({
               <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
                 <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
                 {detail.recent_trades.length > 1 && (
-                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => { setSortKey(k); setSortDir(d); }} />
+                  <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => setSort({ key: k, dir: d })} />
                 )}
               </div>
               {detail.recent_trades.length === 0 ? (

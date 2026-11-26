@@ -27,3 +27,13 @@ describe("거래 정렬", () => {
     expect(rows[0].price_krw).toBe(45);
   });
 });
+
+describe("정렬 선택 기억", () => {
+  it("저장값을 읽고, 깨졌으면 최신순", async () => {
+    const { parseSortPref } = await import("./tradeSort");
+    expect(parseSortPref('{"key":"price","dir":"asc"}')).toEqual({ key: "price", dir: "asc" });
+    expect(parseSortPref("깨짐")).toEqual({ key: "date", dir: "desc" });
+    expect(parseSortPref('{"key":"area","dir":"asc"}')).toEqual({ key: "date", dir: "desc" });
+    expect(parseSortPref(null)).toEqual({ key: "date", dir: "desc" });
+  });
+});

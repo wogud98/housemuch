@@ -12,3 +12,53 @@ export function sortTrades<T extends { deal_date: string; price_krw: number }>(r
     })
     .map(({ r }) => r);
 }
+
+/*
+ * 정렬 선택 기억(사용자 결정 2026-11-26: 현업 방식 — 부동산 앱처럼 한 번 고른 정렬을 지역·단지를 옮기거나
+ * 패널을 닫았다 열어도 유지하고, 이 브라우저에 저장해 다음 방문에도 쓴다). 지역·단지 패널이 같은 값을 쓴다.
+ */
+const SORT_KEY = "hm.tradeSort";
+type SortPref = { key: TradeSortKey; dir: SortDir };
+const DEFAULT_PREF: SortPref = { key: "date", dir: "desc" };
+let pref: SortPref | null = null;
+const listeners = new Set<() => void>();
+
+export function parseSortPref(raw: string | null): SortPref {
+  try {
+    const v = JSON.parse(raw ?? "") as Partial<SortPref>;
+    if ((v.key === "date" || v.key === "price") && (v.dir === "asc" || v.dir === "desc")) return { key: v.key, dir: v.dir };
+  } catch {
+    // 저장값이 없거나 깨졌으면 기본값
+  }
+  return DEFAULT_PREF;
+}
+
+export function getSortPref(): SortPref {
+  if (pref === null) {
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(SORT_KEY);
+    } catch {
+      // 저장소를 못 쓰면 기본값
+    }
+    pref = parseSortPref(raw);
+  }
+  return pref;
+}
+
+export function setSortPref(next: SortPref): void {
+  pref = next;
+  try {
+    window.localStorage.setItem(SORT_KEY, JSON.stringify(next));
+  } catch {
+    // 저장 실패는 무시(이번 방문 동안만 유지)
+  }
+  listeners.forEach((l) => l());
+}
+
+export function subscribeSortPref(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export const SERVER_SORT_PREF = DEFAULT_PREF;

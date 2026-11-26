@@ -154,7 +154,7 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
+        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col sm:max-h-[calc(100dvh-5.25rem-2rem-var(--hm-legend-h,0px)-0.75rem)] sm:transition-[transform,opacity,max-height] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
