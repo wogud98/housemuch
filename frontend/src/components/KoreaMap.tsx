@@ -23,6 +23,7 @@ import Compass from "@/components/Compass";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MorphBox from "@/components/MorphBox";
+import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
 import SearchBox from "@/components/SearchBox";
@@ -1389,12 +1390,15 @@ export default function KoreaMap() {
           상담
         </button>
         <AuthMenu />
-        {loginFor && <LoginPrompt feature={loginFor} onClose={() => setLoginFor(null)} />}
-        {error && (
-          <p role="alert" className="rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow">
-            {error}. 잠시 뒤 다시 시도해 주세요.
-          </p>
-        )}
+        <Presence value={loginFor} render={(f, cls) => <LoginPrompt feature={f} cls={cls} onClose={() => setLoginFor(null)} />} />
+        <Presence
+          value={error}
+          render={(err, cls) => (
+            <p role="alert" className={`${cls} rounded-md bg-white/95 px-3 py-1.5 text-sm text-red-700 shadow`}>
+              {err}. 잠시 뒤 다시 시도해 주세요.
+            </p>
+          )}
+        />
       </div>
       <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
         <SlidePresence
@@ -1422,7 +1426,7 @@ export default function KoreaMap() {
         }`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
-        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`}>
+        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`} auto>
         {mode === "budget" ? (
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend

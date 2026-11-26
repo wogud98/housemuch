@@ -803,3 +803,24 @@ html[data-hm-seen] .hm-loader {
   height: 28px;
   border-radius: 14px;
 }
+
+/* 펼침 상자(<details>: 근거 보기 등) 높이가 자연스럽게 열리고 닫히게(지원하는 브라우저에서, 2026-11-26).
+   크기 바뀜이라 가속 후 감속 0.45초. 지원하지 않는 브라우저는 예전처럼 바로 열린다 */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  transition:
+    block-size 0.45s var(--hm-ease-in-out),
+    content-visibility 0.45s allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  details::details-content {
+    transition: none;
+  }
+}

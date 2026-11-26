@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
+import MorphBox from "@/components/MorphBox";
 import SegIndicator from "@/components/SegIndicator";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
@@ -139,7 +140,7 @@ export default function BudgetPanel({
         aria-label="내 예산 패널 꺼내기"
         aria-hidden={!collapsed}
         tabIndex={collapsed ? 0 : -1}
-        className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,transform] duration-300 ease-[var(--hm-ease-in-out)] ${
+        className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,translate] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-4 opacity-0"
         }`}
       >
@@ -250,6 +251,8 @@ export default function BudgetPanel({
           </p>
         )}
 
+        {/* 결과(금액·설명·오류)가 생기고 바뀔 때 높이가 자연스럽게(MorphBox, 2026-11-26) */}
+        <MorphBox stateKey="result" auto fill>
         <div className="hm-group flex flex-col gap-2 px-4 py-3.5" aria-live="polite">
           <p className="text-[13px] text-[#6e6e73]">
             {regionLabel} 기준 ·{" "}
@@ -317,6 +320,7 @@ export default function BudgetPanel({
             </>
           )}
         </div>
+        </MorphBox>
         <div className="flex flex-col gap-1.5 px-1 text-[12px] text-[#3a3a3c]">
           <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -431,7 +435,7 @@ function WhyThisAmount({ result, savings }: { result: LoanEstimate; savings: num
             <span className="flex items-center gap-1.5">
               <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-black/[0.06]">
                 <span
-                  className={`block h-full rounded-full ${b.binding ? "bg-[#0a84ff]" : "bg-[#aeaeb2]"}`}
+                  className={`block h-full rounded-full transition-[width] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${b.binding ? "bg-[#0a84ff]" : "bg-[#aeaeb2]"}`}
                   style={{ width: `${Math.max(2, (b.amount / top) * 100)}%` }}
                 />
               </span>

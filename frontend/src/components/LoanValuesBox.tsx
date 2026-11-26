@@ -8,6 +8,9 @@
  */
 import { useId, useState } from "react";
 
+import MorphBox from "@/components/MorphBox";
+import SegIndicator from "@/components/SegIndicator";
+
 import type { LoanKey, LoanValues, UnderstoodValue } from "@/lib/api";
 import { FIELD_LABEL, buildValues, formatWon, initialForm, manwonToWon, type FormState } from "@/lib/loanForm";
 
@@ -29,6 +32,8 @@ function UnderstoodRow({
   const [editing, setEditing] = useState(false);
   if (understood.length === 0) return null;
   return (
+    // 고치기 칸이 열리고 닫힐 때 높이가 자연스럽게 바뀌도록(MorphBox, 2026-11-26)
+    <MorphBox stateKey={String(editing && editable)} auto fill radius={12}>
     <div className="flex flex-col gap-2 rounded-[12px] bg-[rgba(118,118,128,0.08)] px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold text-[#6e6e73]">이렇게 이해했어요</span>
@@ -66,6 +71,7 @@ function UnderstoodRow({
         </ul>
       )}
     </div>
+    </MorphBox>
   );
 }
 
@@ -138,14 +144,17 @@ function ValuesForm({
         k === "first_home" ? (
           <fieldset key={k} className="flex items-center justify-between gap-2">
             <legend className="float-left text-[13px] font-semibold">생애최초 주택 구입</legend>
-            <div className="flex rounded-[10px] bg-[rgba(118,118,128,0.12)] p-[2px]">
+            {/* 네/아니요: 흰 하이라이트가 미끄러져 옮겨 감(사이트 선택 단추 hm-seg + SegIndicator) */}
+            <div role="radiogroup" aria-label="생애최초 주택 구입" className="hm-seg hm-seg-slide flex p-[2px]">
+              <SegIndicator watch={form.first_home} />
               {[true, false].map((yes) => (
                 <button
                   key={String(yes)}
                   type="button"
-                  aria-pressed={form.first_home === yes}
+                  role="radio"
+                  aria-checked={form.first_home === yes}
                   onClick={() => set("first_home", yes)}
-                  className="min-h-9 rounded-[8px] px-3.5 text-[13px] font-semibold text-[#3a3a3c] aria-pressed:bg-white aria-pressed:text-[#1d1d1f] aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                  className="hm-seg-item min-h-9 px-3.5 text-[13px] font-semibold"
                 >
                   {yes ? "네" : "아니요"}
                 </button>

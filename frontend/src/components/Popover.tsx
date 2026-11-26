@@ -1,5 +1,6 @@
 "use client";
 
+import Presence from "@/components/Presence";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -89,7 +90,10 @@ export default function Popover({
       >
         {trigger}
       </button>
-      {open &&
+      {/* 열고 닫을 때 모두 움직임(닫힐 때 0.22초 가속으로 빠짐, Presence) */}
+      <Presence
+        value={open || null}
+        render={(_, cls) =>
         createPortal(
           <span
             ref={boxRef}
@@ -97,12 +101,14 @@ export default function Popover({
             role="dialog"
             aria-label={label}
             style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: WIDTH }}
-            className="hm-sheet-enter fixed z-50 block rounded-xl bg-white p-3 text-left text-[13px] font-normal leading-relaxed text-[#1d1d1f] shadow-[0_0_0_0.5px_rgba(0,0,0,0.1),0_12px_32px_rgba(0,0,0,0.18)]"
+            className={`${cls} fixed z-50 block rounded-xl bg-white p-3 text-left text-[13px] font-normal leading-relaxed text-[#1d1d1f] shadow-[0_0_0_0.5px_rgba(0,0,0,0.1),0_12px_32px_rgba(0,0,0,0.18)]`}
           >
             {children}
           </span>,
           document.body,
-        )}
+        )
+        }
+      />
     </>
   );
 }

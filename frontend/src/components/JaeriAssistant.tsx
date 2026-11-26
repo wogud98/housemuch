@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import Presence from "@/components/Presence";
+
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
@@ -209,7 +211,7 @@ export default function JaeriAssistant({
         }}
         aria-label="재리 부르기"
         title="재리 부르기"
-        className="hm-glass absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
+        className="hm-glass hm-sheet-enter absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
         <img src={poseSrc("sit")} alt="" className="mt-3 h-[44px] w-auto" />
@@ -245,14 +247,18 @@ export default function JaeriAssistant({
     // 상담 창이 열려 있으면 지도 위 재리는 숨긴다(사용자 요청 2026-11-26). 자리는 남겨 옆 단추가 움직이지 않게
     <div
       ref={slotRef}
-      className={`${SLOT} ${chatOpen ? "invisible" : ""}`}
+      // 상담 창과 같은 0.45초로 흐려지며 숨고 나타난다(예전엔 뚝 사라짐, 2026-11-26)
+      className={`${SLOT} transition-opacity duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${chatOpen ? "pointer-events-none opacity-0" : "opacity-100"}`}
       aria-hidden={chatOpen || undefined}
       style={{ width: 104 * scale, height: 110 * scale }}
     >
-      {open && (
+      {/* 말풍선·메뉴·한마디: 들어오고 나가는 움직임(Presence, 2026-11-26) */}
+      <Presence
+        value={open || null}
+        render={(_, cls) => (
         <section
           aria-label="재리"
-          className={`hm-sheet-enter hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0`}
+          className={`${cls} hm-retro-bubble absolute w-[19rem] text-[14px] text-[#1d1d1f] hm-retro-bubble-left left-0`}
           // 잠든 재리는 눕혀 그려 키가 62px라 깨어 있을 때(110px) 기준으로 두면 붕 떠 보인다. 둘 다 크기 배율을 따른다
           style={{ bottom: pose === "sleep" ? 72 * scale : `calc(100% + 10px)` }}
         >
@@ -327,13 +333,16 @@ export default function JaeriAssistant({
             재리 숨기기(작은 버튼으로 다시 부를 수 있어요)
           </button>
         </section>
-      )}
-      {menu && (
+        )}
+      />
+      <Presence
+        value={menu || null}
+        render={(_, cls) => (
         <div
           role="menu"
           aria-label="재리와 놀기"
           onPointerDown={(e) => e.stopPropagation()}
-          className="hm-sheet-enter hm-retro-bubble absolute -left-4 flex flex-col gap-1"
+          className={`${cls} hm-retro-bubble absolute -left-4 flex flex-col gap-1`}
           style={{ bottom: pose === "sleep" ? 72 * scale : "calc(100% + 10px)" }}
         >
           {(Object.keys(TREATS) as Treat[]).map((k) => (
@@ -342,26 +351,33 @@ export default function JaeriAssistant({
             </button>
           ))}
         </div>
-      )}
-      {treat && !open && !menu && (
-        <p
-          key={treat.at}
-          role="status"
-          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
-        >
-          {TREATS[treat.kind].say}
-        </p>
-      )}
-      {nudge > 0 && !open && !treat && (
-        <p
-          key={nudge}
-          role="status"
-          className="hm-sheet-enter hm-retro-bubble hm-retro-bubble-left absolute -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]"
-          style={{ bottom: 72 * scale }}
-        >
-          로그인이 필요하다냥
-        </p>
-      )}
+        )}
+      />
+      <Presence
+        value={treat && !open && !menu ? treat : null}
+        render={(t, cls) => (
+          <p
+            key={t.at}
+            role="status"
+            className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute bottom-[calc(100%+10px)] -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+          >
+            {TREATS[t.kind].say}
+          </p>
+        )}
+      />
+      <Presence
+        value={nudge > 0 && !open && !treat ? nudge : null}
+        render={(n, cls) => (
+          <p
+            key={n}
+            role="status"
+            className={`${cls} hm-retro-bubble hm-retro-bubble-left absolute -left-6 whitespace-nowrap text-[13px] font-semibold text-[#1d1d1f]`}
+            style={{ bottom: 72 * scale }}
+          >
+            로그인이 필요하다냥
+          </p>
+        )}
+      />
       <button
         type="button"
         onClick={() => {
@@ -397,31 +413,44 @@ export default function JaeriAssistant({
         />
         {treat?.kind === "churu" && <ChuruStick />}
         {treat?.kind === "play" && <FeatherToy />}
-        {working && loggedIn && !alert && (
-          <span
-            role="status"
-            aria-label="재리가 답을 만드는 중"
-            title="답을 만드는 중"
-            className="hm-retro-bubble hm-retro-bubble-mini absolute -top-8 left-1/2 flex -translate-x-1/2 items-center gap-1 !px-2 !py-1.5"
-          >
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="hm-typing size-1.5 rounded-full bg-[#1d1d1f]" style={{ animationDelay: `${i * 0.18}s` }} />
-            ))}
-          </span>
-        )}
-        {alert && (
-          <span
-            aria-hidden="true"
-            className={`hm-alert absolute left-1/2 grid h-7 w-5 -translate-x-1/2 place-items-center rounded-[5px] border-2 border-[#1d1d1f] bg-[#ff3b30] text-[17px] font-black leading-none text-white shadow-[2px_2px_0_rgba(0,0,0,0.25)] ${pose === "sleep" ? "-top-12" : "-top-8"}`}
-          >
-            !
-          </span>
-        )}
-        {pose === "sleep" && (
-          <span aria-hidden="true" className="hm-zzz absolute -top-3 right-3 text-[13px] font-extrabold text-[#8e8e93]">
-            Z<span className="text-[10px]">z</span>
-          </span>
-        )}
+        {/* 답 만드는 중·답 왔음·잠: 바깥 상자가 들어오고 나가는 움직임, 안쪽은 원래의 반복 움직임 */}
+        <Presence
+          value={working && loggedIn && !alert ? "working" : null}
+          render={(_, cls) => (
+            <span className={`${cls} absolute -top-8 left-1/2 -translate-x-1/2`}>
+              <span
+                role="status"
+                aria-label="재리가 답을 만드는 중"
+                title="답을 만드는 중"
+                className="hm-retro-bubble hm-retro-bubble-mini flex items-center gap-1 !px-2 !py-1.5"
+              >
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="hm-typing size-1.5 rounded-full bg-[#1d1d1f]" style={{ animationDelay: `${i * 0.18}s` }} />
+                ))}
+              </span>
+            </span>
+          )}
+        />
+        <Presence
+          value={alert ? "alert" : null}
+          render={(_, cls) => (
+            <span aria-hidden="true" className={`${cls} absolute left-1/2 -translate-x-1/2 ${pose === "sleep" ? "-top-12" : "-top-8"}`}>
+              <span className="hm-alert grid h-7 w-5 place-items-center rounded-[5px] border-2 border-[#1d1d1f] bg-[#ff3b30] text-[17px] font-black leading-none text-white shadow-[2px_2px_0_rgba(0,0,0,0.25)]">
+                !
+              </span>
+            </span>
+          )}
+        />
+        <Presence
+          value={pose === "sleep" ? "sleep" : null}
+          render={(_, cls) => (
+            <span aria-hidden="true" className={`${cls} absolute -top-3 right-3`}>
+              <span className="hm-zzz block text-[13px] font-extrabold text-[#8e8e93]">
+                Z<span className="text-[10px]">z</span>
+              </span>
+            </span>
+          )}
+        />
       </button>
     </div>
   );

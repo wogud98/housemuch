@@ -1,5 +1,6 @@
 "use client";
 
+import Presence from "@/components/Presence";
 import { useCallback, useEffect, useState } from "react";
 
 import Link from "next/link";
@@ -138,11 +139,14 @@ export default function AuthMenu() {
       <div className="fixed inset-x-4 bottom-8 z-50 flex justify-center sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
         <SlidePresence value={me?.logged_in && me.needs_consent ? me : null} side="bottom" render={(m) => <ConsentCard me={m} onDone={() => { setNotice("동의를 마쳤습니다."); refresh(); }} />} />
       </div>
-      {notice && (
-        <p role="status" className="hm-glass hm-sheet-enter fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-[#1d1d1f]">
-          {notice}
-        </p>
-      )}
+      <Presence
+        value={notice}
+        render={(n, cls) => (
+          <p role="status" className={`hm-glass ${cls} fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-[#1d1d1f]`}>
+            {n}
+          </p>
+        )}
+      />
     </>
   );
 }

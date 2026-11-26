@@ -1,5 +1,6 @@
 "use client";
 
+import Presence from "@/components/Presence";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { fetchSearch, type SearchItem } from "@/lib/api";
@@ -93,12 +94,15 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
         onKeyDown={onKeyDown}
         className="h-[34px] w-full rounded-[10px] bg-[rgba(118,118,128,0.12)] px-3 text-[15px] text-[#1d1d1f] placeholder:text-[#8e8e93] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
       />
-      {showList && (
+      {/* 검색 결과 목록: 들어오고 나가는 움직임(Presence, 2026-11-26) */}
+      <Presence
+        value={showList || null}
+        render={(_, cls) => (
         <ul
           id={listId}
           role="listbox"
           aria-label="검색 결과"
-          className="hm-sheet absolute inset-x-0 top-full z-10 mt-2 max-h-80 overflow-y-auto py-1 text-sm text-[#1d1d1f]"
+          className={`hm-sheet ${cls} absolute inset-x-0 top-full z-10 mt-2 max-h-80 overflow-y-auto py-1 text-sm text-[#1d1d1f]`}
         >
           {searching && <li className="px-3 py-2 text-[#6e6e73]">찾는 중…</li>}
           {!searching && items.length === 0 && <li className="px-3 py-2 text-[#6e6e73]">결과가 없습니다</li>}
@@ -121,7 +125,8 @@ export default function SearchBox({ onSelect }: { onSelect: (item: SearchItem) =
             </li>
           ))}
         </ul>
-      )}
+        )}
+      />
     </div>
   );
 }

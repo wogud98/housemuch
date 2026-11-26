@@ -66,7 +66,9 @@ export default function ChatPanel({
   const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    // 움직임 줄이기 설정이면 부드러운 스크롤 없이 바로
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, busy]);
 
   // values: 입력 칸·고치기로 보낸 값(서버가 AI로 읽지 않고 그대로 계산). text는 대화창에 남길 글
@@ -215,11 +217,11 @@ export default function ChatPanel({
         )}
         {messages.map((m, i) =>
           m.role === "user" ? (
-            <p key={i} className="max-w-[85%] self-end whitespace-pre-wrap rounded-[18px_18px_6px_18px] bg-[#0071e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-white">
+            <p key={i} className="hm-sheet-enter max-w-[85%] self-end whitespace-pre-wrap rounded-[18px_18px_6px_18px] bg-[#0071e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-white">
               {m.text}
             </p>
           ) : m.role === "system" ? (
-            <p key={i} role="alert" className="self-center rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-[12px] text-[#3a3a3c]">
+            <p key={i} role="alert" className="hm-sheet-enter self-center rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-[12px] text-[#3a3a3c]">
               {m.text}
             </p>
           ) : (
@@ -233,14 +235,14 @@ export default function ChatPanel({
           ),
         )}
         {busy && (
-          <div className="flex items-end gap-1.5 self-start">
+          <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
           {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
           <img key={poseForStage(stage)} src={poseSrc(poseForStage(stage))} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
           <p className="flex items-center gap-2 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
             <span className="inline-flex gap-1" aria-hidden="true">
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-[#8e8e93]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.1s]" />
+              <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93]" />
             </span>
             <span>
               {stage ? STAGE_LABEL[stage] : "질문을 보내는 중"}… <span className="tabular-nums text-[#8e8e93]">{elapsed}초</span>
@@ -305,7 +307,7 @@ function Answer({
   const calcs = reply.calcs?.length ? reply.calcs : reply.calc ? [reply.calc] : [];
   const pose = poseForReply(reply.kind);
   return (
-    <div className="flex items-end gap-1.5 self-start">
+    <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
     {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
     <img src={poseSrc(pose)} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
     <div className="flex max-w-[86%] flex-col gap-2.5 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
