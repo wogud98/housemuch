@@ -86,6 +86,7 @@ async def get_region_detail(
                 floor=t.floor,
                 complex_name=cname,
                 dong_name=dname,
+                complex_id=t.complex_id,
                 prev_price_krw=prev[t.id][0] if t.id in prev else None,
                 prev_deal_date=prev[t.id][1] if t.id in prev else None,
             )

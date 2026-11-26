@@ -67,3 +67,11 @@ export const SERVER_SORT_PREF = DEFAULT_PREF;
 export function filterByArea<T extends { area_m2: number | null }>(rows: readonly T[], area: number | null): T[] {
   return area == null ? [...rows] : rows.filter((r) => r.area_m2 != null && Math.round(r.area_m2) === area);
 }
+
+/** 면적·층 거르기를 함께(둘 다 걸면 둘 다 맞는 거래만, 사용자 요청 2026-11-26) */
+export function filterTrades<T extends { area_m2: number | null; floor: number | null }>(
+  rows: readonly T[],
+  f: { area: number | null; floor: number | null },
+): T[] {
+  return filterByArea(rows, f.area).filter((r) => f.floor == null || r.floor === f.floor);
+}

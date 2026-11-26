@@ -28,6 +28,9 @@ class TradeRow(BaseModel):
         description="같은 단지·같은 면적·같은 층의 바로 앞 거래 가격(없으면 null, 화면의 오르내림 표시)",
     )
     prev_deal_date: date | None = Field(None, description="그 앞 거래의 계약일")
+    complex_id: int | None = Field(
+        None, description="단지 번호(지역 거래 목록에서 단지로 이동할 때)"
+    )
 
 
 class RegionDetailResponse(BaseModel):

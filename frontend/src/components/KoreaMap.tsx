@@ -39,6 +39,7 @@ import {
   fetchRegionOutline,
   fetchMapStats,
   affordableUrl,
+  fetchComplexDetail,
   type AffordableStats,
   fetchAffordable,
   type FacilityKind,
@@ -180,6 +181,11 @@ export default function KoreaMap() {
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
   const historyRef = useRef(new ViewHistory());
+  // 되돌아가기 단추를 보일지(기록이 있을 때만). 기록은 ref라 바뀔 때 이 값을 함께 맞춘다
+  const [canGoBack, setCanGoBack] = useState(false);
+  const syncBack = () => setCanGoBack(historyRef.current.size > 0);
+  // 지도 이벤트(오른쪽 두 번 클릭)에서 최신 되돌아가기 함수를 부르려고(아래 goBack이 렌더마다 넣는다)
+  const goBackRef = useRef<(duration?: number) => void>(() => {});
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -375,6 +381,7 @@ export default function KoreaMap() {
             const b = boundsOf(lod?.geometry ?? null);
             if (!b) return;
             historyRef.current.push(cameraOf(map));
+            syncBack();
             // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
             const wide = window.innerWidth >= 640;
             map.fitBounds(b, {
@@ -857,10 +864,10 @@ export default function KoreaMap() {
           setSelectedCode(null);
           setSelectedComplexId(null);
         } else if (action === "back") {
-          const prev = historyRef.current.pop();
-          if (prev) map.easeTo({ ...prev, duration, easing: easeInOutCubic });
+          goBackRef.current(duration);
         } else {
           historyRef.current.clear();
+          syncBack();
           setSelectedCode(null);
           setSelectedComplexId(null);
           resetCamera(map);
@@ -1319,14 +1326,50 @@ export default function KoreaMap() {
     const map = mapRef.current;
     if (!map) return;
     historyRef.current.clear();
+    syncBack();
     setSelectedCode(null);
     setSelectedComplexId(null);
     resetCamera(map);
   };
 
+  /** 이전 화면으로: 카메라를 되돌리고, 그때 선택(지역·단지)을 담아 뒀으면 함께 되살린다 */
+  const goBack = (duration: number = MOTION.moveMs) => {
+    const map = mapRef.current;
+    const entry = historyRef.current.popEntry();
+    syncBack();
+    if (!map || !entry) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.easeTo({ ...entry.camera, duration: reduce ? 0 : duration, easing: easeInOutCubic });
+    if (entry.sel) {
+      setSelectedComplexId(entry.sel.complexId);
+      setSelectedCode(entry.sel.code);
+    }
+  };
+  useEffect(() => {
+    goBackRef.current = goBack;
+  });
+
+  /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
+  const openComplexFromTrade = (complexId: number) => {
+    const map = mapRef.current;
+    if (map) historyRef.current.push(cameraOf(map), { code: selectedCode, complexId: selectedComplexId });
+    syncBack();
+    setSelectedComplexId(complexId);
+    fetchComplexDetail(complexId)
+      .then((d) => {
+        if (!map || d.lng == null || d.lat == null) return;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.flyTo({ center: [d.lng, d.lat], zoom: Math.max(map.getZoom(), 16), duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+      })
+      .catch(() => {
+        // 위치를 못 받으면 패널만 연다
+      });
+  };
+
   const onSearchSelect = (item: SearchItem) => {
     const map = mapRef.current;
     if (map) historyRef.current.push(cameraOf(map)); // 오른쪽 두 번 클릭으로 검색 전 화면으로 돌아갈 수 있게
+    syncBack();
     if (map && item.bbox) {
       const camera = map.cameraForBounds(item.bbox, { padding: 60 });
       if (camera) {
@@ -1517,6 +1560,24 @@ export default function KoreaMap() {
             setAskRequest({ id: Date.now(), text });
           }}
         />
+        {/* 이전 화면으로(오른쪽 두 번 클릭과 같음, 사용자 요청 2026-11-26). 돌아갈 화면이 있을 때만 */}
+        <Presence
+          value={canGoBack || null}
+          render={(_, cls) => (
+            <button
+              type="button"
+              onClick={() => goBack()}
+              aria-label="이전 화면으로"
+              title="이전 화면으로 · 오른쪽 클릭 두 번과 같음"
+              className={`${cls} hm-glass grid size-11 place-items-center rounded-full text-[#3a3a3c] hover:text-[#1d1d1f]`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+            </button>
+          )}
+        />
         <button
           type="button"
           onClick={resetView}
@@ -1604,6 +1665,7 @@ export default function KoreaMap() {
               onClose={() => setSelectedCode(null)}
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
+              onOpenComplex={openComplexFromTrade}
             />
           )}
         />

@@ -47,3 +47,17 @@ describe("면적 거르기", () => {
     expect(filterByArea(rows, null)).toHaveLength(4);
   });
 });
+
+describe("면적·층 함께 거르기", () => {
+  it("둘 다 걸면 둘 다 맞는 거래만", async () => {
+    const { filterTrades } = await import("./tradeSort");
+    const rows = [
+      { area_m2: 84.8, floor: 13 },
+      { area_m2: 84.8, floor: 16 },
+      { area_m2: 59.9, floor: 13 },
+    ];
+    expect(filterTrades(rows, { area: 85, floor: null })).toHaveLength(2);
+    expect(filterTrades(rows, { area: null, floor: 13 })).toHaveLength(2);
+    expect(filterTrades(rows, { area: 85, floor: 13 })).toEqual([{ area_m2: 84.8, floor: 13 }]);
+  });
+});

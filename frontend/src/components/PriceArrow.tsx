@@ -17,7 +17,8 @@ const ARROW = [
   "..#ooo#..",
   "..#####..",
 ];
-const SIZE = { flat: 10, small: 11, mid: 14, big: 17 } as const;
+// 가장 작은 변화(3% 미만)도 눈에 띄게 14px부터(사용자 의견 2026-11-26: 1.5% 화살표가 너무 작음)
+const SIZE = { flat: 12, small: 14, mid: 16, big: 18 } as const;
 
 function PixelArrow({ c, px }: { c: PriceChange; px: number }) {
   const fill = c.dir === "up" ? "#ff3b30" : "#0a84ff";
@@ -53,19 +54,20 @@ export default function PriceArrow({ price, prev, prevDate }: { price: number; p
         <span className="w-[18px] text-center">=</span>0%
       </span>
     );
-  const color = c.dir === "up" ? "text-[#d70015]" : "text-[#0058b0]";
+  // 색 배경 칩으로 감싸 한눈에(오름 빨강·내림 파랑)
+  const color = c.dir === "up" ? "bg-[rgba(255,59,48,0.12)] text-[#c4001a]" : "bg-[rgba(10,132,255,0.12)] text-[#0050a8]";
   return (
-    <span title={label} aria-label={label} className={`flex items-center gap-1 ${color}`}>
+    <span title={label} aria-label={label} className={`flex items-center gap-1 rounded-md py-0.5 pl-0.5 pr-1.5 ${color}`}>
       {/* 화살표는 늘 같은 폭(18px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
       <span className={`flex w-[18px] flex-none flex-col items-center leading-none ${c.tier === "big" ? "hm-arrow-hop" : ""}`}>
         <PixelArrow c={c} px={SIZE[c.tier]} />
         {c.tier === "big" && (
-          <span className="-mt-1.5">
+          <span className="-mt-2">
             <PixelArrow c={c} px={SIZE[c.tier]} />
           </span>
         )}
       </span>
-      <span className={`tabular-nums font-bold ${c.tier === "small" ? "text-[11px]" : c.tier === "mid" ? "text-[12px]" : "text-[13px]"}`}>
+      <span className={`tabular-nums font-bold ${c.tier === "big" ? "text-[13px]" : "text-[12px]"}`}>
         {c.pct}%
       </span>
     </span>

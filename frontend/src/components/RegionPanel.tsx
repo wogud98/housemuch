@@ -11,7 +11,7 @@ import Term from "@/components/Term";
 import TrendChart from "@/components/TrendChart";
 import { fetchRegionDetail, type HousingType, type RegionDetail, type RegulatedArea } from "@/lib/api";
 import { formatKrw, formatKrwExact, perPyeong } from "@/lib/colors";
-import { filterByArea, sortTrades } from "@/lib/tradeSort";
+import { filterTrades, sortTrades } from "@/lib/tradeSort";
 import { useTradeSort } from "@/lib/useTradeSort";
 import { fullMonth, monthLabel } from "@/lib/trend";
 
@@ -25,12 +25,14 @@ export default function RegionPanel({
   onClose,
   regulated = null,
   regulatedNote = "",
+  onOpenComplex,
 }: {
   code: string;
   housingType: HousingType;
   onClose: () => void;
   regulated?: RegulatedArea | null; // 이 지역이 속한 대출 규제지역(없으면 null)
   regulatedNote?: string; // 규제지역 대출 규제 요약
+  onOpenComplex?: (complexId: number) => void; // 거래 줄을 두 번 누르면 그 단지로
 }) {
   // 결과를 요청 키와 함께 둔다. 키가 지금 요청과 다르면(다른 지역을 눌렀거나 유형을 바꿈) "불러오는 중"으로 본다.
   // 이렇게 하면 effect 안에서 state를 미리 비울 필요가 없다(응답이 왔을 때만 바꾼다).
@@ -41,10 +43,14 @@ export default function RegionPanel({
   // 면적 거르기: 거래 줄의 ㎡를 누르면 그 면적만, 다시 누르면 풀림. 다른 지역·단지로 바뀌면 풀린다
   const [areaFilter, setAreaFilter] = useState<number | null>(null);
   const toggleArea = (a: number) => setAreaFilter((f) => (f === a ? null : a));
+  // 층 거르기: 면적 거르기와 함께 쓸 수 있다(둘 다 걸면 같은 면적·같은 층만)
+  const [floorFilter, setFloorFilter] = useState<number | null>(null);
+  const toggleFloor = (fl: number) => setFloorFilter((f) => (f === fl ? null : fl));
   const [filterFor, setFilterFor] = useState(code);
   if (filterFor !== code) {
     setFilterFor(code);
     setAreaFilter(null);
+    setFloorFilter(null);
   }
   const detail = result?.key === key ? (result.detail ?? null) : null;
   const error = result?.key === key ? (result.error ?? null) : null;
@@ -155,6 +161,10 @@ export default function RegionPanel({
                 <span className="flex min-w-0 items-center gap-2">
                   <h3 className="text-[13px] font-semibold text-[#1d1d1f]">최근 거래</h3>
                   <Presence value={areaFilter} render={(a, cls) => <AreaFilterBadge area={a} cls={cls} onClear={() => setAreaFilter(null)} />} />
+                  <Presence
+                    value={floorFilter}
+                    render={(fl, cls) => <AreaFilterBadge area={fl} unit="층" cls={cls} onClear={() => setFloorFilter(null)} />}
+                  />
                 </span>
                 {detail.recent_trades.length > 1 && (
                   <TradeSort sortKey={sortKey} dir={sortDir} onChange={(k, d) => setSort({ key: k, dir: d })} />
@@ -164,8 +174,23 @@ export default function RegionPanel({
                 <p className="px-4 pb-3 text-[13px] text-[#6e6e73]">최근 거래가 없습니다.</p>
               ) : (
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
-                  {sortTrades(filterByArea(detail.recent_trades, areaFilter), sortKey, sortDir).map((t, i) => (
-                    <li key={`${t.deal_date}-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
+                  {sortTrades(filterTrades(detail.recent_trades, { area: areaFilter, floor: floorFilter }), sortKey, sortDir).map((t, i) => (
+                    <li
+                      key={`${t.deal_date}-${i}`}
+                      // 단지 거래는 두 번 누르면 그 단지로 이동(사용자 요청 2026-11-26). 키보드는 Enter
+                      onDoubleClick={t.complex_id != null && onOpenComplex ? () => onOpenComplex(t.complex_id as number) : undefined}
+                      onKeyDown={
+                        t.complex_id != null && onOpenComplex
+                          ? (e) => e.key === "Enter" && e.target === e.currentTarget && onOpenComplex(t.complex_id as number)
+                          : undefined
+                      }
+                      tabIndex={t.complex_id != null && onOpenComplex ? 0 : undefined}
+                      title={t.complex_id != null && onOpenComplex ? "두 번 누르면 이 단지로 이동" : undefined}
+                      // 마우스를 올린 줄은 바탕색이 바뀐다(모든 줄, 사용자 요청 2026-11-26)
+                      className={`flex items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)] ${
+                        t.complex_id != null && onOpenComplex ? "cursor-pointer select-none focus-visible:bg-[rgba(0,113,227,0.1)] focus-visible:outline-none" : ""
+                      }`}
+                    >
                       <span className="min-w-0">
                         <span className="block truncate">{t.complex_name ?? t.dong_name}</span>
                         <span className="text-[12px] text-[#6e6e73] tabular-nums">
@@ -176,13 +201,18 @@ export default function RegionPanel({
                               <AreaChip area={Math.round(t.area_m2)} active={areaFilter === Math.round(t.area_m2)} onToggle={toggleArea} />
                             </>
                           )}
-                          {t.floor != null && ` · ${t.floor}층`}
+                          {t.floor != null && (
+                            <>
+                              {" · "}
+                              <AreaChip area={t.floor} unit="층" active={floorFilter === t.floor} onToggle={toggleFloor} />
+                            </>
+                          )}
                           {t.complex_name && ` · ${t.dong_name}`}
                         </span>
                       </span>
                       {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
-                        <span className="flex w-[4.25rem] justify-start">
+                        <span className="flex w-[4.75rem] justify-start">
                           <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} />
                         </span>
                         <span className="w-[6.5rem] text-right font-semibold tabular-nums">{formatKrwExact(t.price_krw)}</span>
