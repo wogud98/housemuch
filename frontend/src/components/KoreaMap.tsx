@@ -124,6 +124,7 @@ import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
+const DONG_LABELS_TILES_PATH = "/tiles/dong-labels.pmtiles"; // 동마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
 const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
 
@@ -546,18 +547,18 @@ export default function KoreaMap() {
           "circle-pitch-scale": "viewport",
         },
       });
-      // 동 이름(사용자 요청 2026-11-26): 동네 단위로 볼 만큼 확대했을 때(12~16단계). 단지 이름표보다 아래에 깔고,
-      // 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
+      // 동 이름(사용자 요청 2026-11-26): 동마다 한 곳(가장 넓은 자리)에 "○○구 ○○동" 하나만. 동네 단위로 볼 만큼 확대했을 때(12~16단계).
+      // 단지 이름표보다 아래에 깔고, 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
+      map.addSource("dong-labels", { type: "vector", url: `pmtiles://${window.location.origin}${DONG_LABELS_TILES_PATH}` });
       map.addLayer({
         id: "hm-dong-labels",
         type: "symbol",
-        source: "regions",
-        "source-layer": "regions",
-        filter: ["==", ["get", "level"], "dong"] as unknown as never,
+        source: "dong-labels",
+        "source-layer": "labels",
         minzoom: 12,
         maxzoom: 16,
         layout: {
-          "text-field": ["get", "name"],
+          "text-field": ["get", "label"],
           "text-font": ["Noto Sans Bold"],
           "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 15, 14] as unknown as number,
           "text-padding": 6,
