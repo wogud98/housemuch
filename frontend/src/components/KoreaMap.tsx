@@ -1525,7 +1525,8 @@ export default function KoreaMap() {
         className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
-        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`} auto>
+        {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
+        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`}>
         {mode === "budget" ? (
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend

@@ -161,7 +161,8 @@ export default function BudgetPanel({
       <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
         <div>
           <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
-          <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
+          {/* 안내는 창 크기와 상관없이 문장마다 한 줄(줄바꿈 없이, 사용자 요청 2026-11-26) */}
+          <p className="mt-0.5 flex flex-col whitespace-nowrap text-[11px] tracking-[-0.01em] text-[#6e6e73]">
             <span>입력값은 서버에 저장하지 않습니다.</span>
             <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
           </p>
@@ -246,8 +247,9 @@ export default function BudgetPanel({
           </div>
         </div>
         {result?.rate_note && rateInput.trim() === "" && (
-          <p id="rate-note" className="-mt-2 px-1 text-[12px] text-[#6e6e73]">
-            기본 금리 {pct(result.rate, 2)}: {result.rate_note}
+          <p id="rate-note" className="-mt-2 flex flex-col whitespace-nowrap px-1 text-[11px] text-[#6e6e73]">
+            <span>기본 금리 {pct(result.rate, 2)}</span>
+            <span>{result.rate_note}</span>
           </p>
         )}
 
@@ -367,7 +369,7 @@ function MoneyRow({
     <label className="flex min-h-[46px] items-center justify-between gap-2 px-4 py-1.5 text-[15px]">
       <span className="flex flex-col">
         {label}
-        {hint && <span className="text-[11px] text-[#6e6e73]">{hint}</span>}
+        {hint && <span className="whitespace-nowrap text-[11px] text-[#6e6e73]">{hint}</span>}
       </span>
       <span className="flex items-center gap-1">
         <input

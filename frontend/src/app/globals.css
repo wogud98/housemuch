@@ -994,3 +994,26 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 @media (prefers-reduced-motion: reduce) {
   .hm-arrow-hop { animation: none; }
 }
+
+/* 패널 안 스크롤 막대: 바탕은 패널과 같게(투명), 막대만 얇고 옅게(사용자 요청 2026-11-26) */
+.hm-sheet,
+.hm-sheet * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(60, 60, 67, 0.28) transparent;
+}
+.hm-sheet ::-webkit-scrollbar,
+.hm-sheet::-webkit-scrollbar {
+  width: 8px;
+  background: transparent;
+}
+.hm-sheet ::-webkit-scrollbar-thumb,
+.hm-sheet::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: rgba(60, 60, 67, 0.28);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.hm-sheet ::-webkit-scrollbar-track,
+.hm-sheet::-webkit-scrollbar-track {
+  background: transparent;
+}

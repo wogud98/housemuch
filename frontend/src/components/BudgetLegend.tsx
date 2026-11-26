@@ -78,11 +78,16 @@ export default function BudgetLegend({
         />
         빗금: 거래가 5건 미만이라 칠하지 않음
       </p>
-      {count && (
-        <p className="mt-1.5 text-[12px]">
-          예산 안 거래가 있는 {count.level} <b className="tabular-nums">{count.inside.toLocaleString("ko-KR")}</b>곳 / {count.total.toLocaleString("ko-KR")}곳
-        </p>
-      )}
+      {/* 곳 수 줄은 늘 자리를 둔다: 확대 단계를 바꿔 새로 셀 때 줄이 생겼다 없어지며 범례·예산 패널이 들썩이지 않게(2026-11-26) */}
+      <p className="mt-1.5 text-[12px] tabular-nums">
+        {count ? (
+          <>
+            예산 안 거래가 있는 {count.level} <b className="tabular-nums">{count.inside.toLocaleString("ko-KR")}</b>곳 / {count.total.toLocaleString("ko-KR")}곳
+          </>
+        ) : (
+          <span className="text-[#8e8e93]">세는 중…</span>
+        )}
+      </p>
     </section>
   );
 }
