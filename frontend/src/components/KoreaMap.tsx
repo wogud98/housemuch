@@ -53,10 +53,6 @@ import {
 } from "@/lib/api";
 import {
   buildFillColorExpression,
-  DEFAULT_RAMP,
-  loadRampKey,
-  RAMPS,
-  saveRampKey,
   type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
@@ -67,6 +63,10 @@ import {
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { legendLift } from "@/lib/dockLayout";
+import { type ExprCache, fillFor } from "@/lib/fillPaint";
+import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
+import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
 import {
@@ -94,7 +94,6 @@ import {
   WATER_LINE_LAYERS,
   WATER_LABEL_LAYERS,
   BOUNDARY_WIDTH,
-  selectionColorFor,
   selectionOffset,
   subwayCasingWidth as subwayCasingWidthExpr,
   subwayWidth as subwayWidthExpr,
@@ -120,15 +119,26 @@ import { markChatActivity } from "@/lib/assistant";
 import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
 import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
-import { boundsOf, type CameraState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
+import { boundsOf, type CameraState, paddingAvoiding, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
 
 /** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
 const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
-const DONG_LABELS_TILES_PATH = "/tiles/dong-labels.pmtiles"; // 동마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
+const LABELS_TILES_PATH = "/tiles/region-labels.pmtiles"; // 지역마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
-const LEVELS: RegionLevel[] = ["sido", "sigungu", "dong"];
+const LEVELS = ALL_LEVELS;
+type Scale = { breaks: number[]; scope: ColorScope };
+/** 보이는 지역 기준 색을 다시 재기 전에 지도가 가만히 있어야 하는 시간(사용자 결정 2026-11-26: 1초) */
+const VIEW_SCALE_QUIET_MS = 1000;
+/** 범례 아래 끝과 지도 틀 아래 사이 거리(범례 className의 bottom-[calc(32px+…)]와 같아야 한다) */
+const LEGEND_BOTTOM_PX = 32;
+/** 지역 이름 표시 범위(확대 단계)와 글자 크기(처음→끝). 지도 색칠 단계(lib/levels LEVEL_ZOOM)와 맞춘다 */
+const REGION_LABELS: { level: RegionLevel; from: number; to: number; size: [number, number] }[] = [
+  { level: "sido", from: 4, to: 7, size: [11, 14] },
+  { level: "sigungu", from: 7, to: 10, size: [11, 13] },
+  { level: "dong", from: 12, to: 16, size: [11, 14] },
+];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
 const MARKER_MIN_ZOOM = 14;
@@ -169,34 +179,51 @@ function initMapLibre() {
 
 /** 매물 알약 위 커서: globals.css의 집 배지 화살표(터치 기기는 영향 없음). 지역 면·정비구역 위는 지도 기본 커서 */
 const MAP_POINTER_CURSOR = "var(--hm-cursor-pointer)";
-const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, ramp: DEFAULT_RAMP, regulated: true, subway: true, redevelopment: false };
+const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, theme: DEFAULT_THEME, regulated: true, subway: true, redevelopment: false };
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  // 받은 시세를 (단계, 유형)별로 기억해 같은 요청을 반복하지 않는다.
-  const cacheRef = useRef(new globalThis.Map<string, MapStats>());
 
   const [mapReady, setMapReady] = useState(false);
   const [level, setLevel] = useState<RegionLevel>(levelForZoom(KOREA_INITIAL_VIEW.zoom));
   // 이전 화면 기록(더블클릭 확대·검색 이동 전에 남긴다). 오른쪽 두 번 클릭으로 꺼낸다
   useSavedPanelWidth(); // 사용자가 끌어 바꾼 오른쪽 패널 폭(이 브라우저에 기억)
+  // 지역 색칠은 이 한 곳(paintFills)에서만 한다(2026-11-26 정리).
+  // 예전엔 시세 도착·지도 멈춤·예산 도착 세 곳이 각자 칠해서, 모드와 다른 색이 잠깐 또는 계속 남았다
+  // (살 수 있는 곳에서 시세 색, 시세에서 초록). 이제 단계마다 시세 색·예산 색을 기억해 두고,
+  // 지금 모드에 맞는 색을 모든 단계 레이어에 칠한다. 아직 그 단계 색이 없으면 빈 색(다른 모드 색을 남기지 않음).
+  const priceExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const budgetExprRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const paintModeRef = useRef<"price" | "budget">("price");
+  const paintedRef = useRef<Partial<Record<RegionLevel, unknown>>>({});
+  const paintFills = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const lv of LEVELS) {
+      const layer = `hm-fill-${lv}`;
+      if (!map.getLayer(layer)) continue;
+      const expr = fillFor(paintModeRef.current, lv, priceExprRef.current, budgetExprRef.current);
+      if (paintedRef.current[lv] === expr) continue; // 같은 색이면 다시 칠하지 않음(idle 반복 방지)
+      paintedRef.current[lv] = expr;
+      map.setPaintProperty(layer, "fill-color", expr as never);
+    }
+  }, []);
   const historyRef = useRef(new ViewHistory());
   // 되돌아가기 단추를 보일지(기록이 있을 때만). 기록은 ref라 바뀔 때 이 값을 함께 맞춘다
   const [canGoBack, setCanGoBack] = useState(false);
   const syncBack = () => setCanGoBack(historyRef.current.size > 0);
   // 지도 이벤트(오른쪽 두 번 클릭)에서 최신 되돌아가기 함수를 부르려고(아래 goBack이 렌더마다 넣는다)
   const goBackRef = useRef<(duration?: number) => void>(() => {});
+  const fitRegionRef = useRef<(code: string) => void>(() => {});
   const regionScrollRef = useRef(0); // 지역 패널 본문 스크롤(단지로 갔다 돌아올 때 되살림)
   const [restoreScroll, setRestoreScroll] = useState<number | null>(null);
   // 되살릴 스크롤은 되돌아간 그 지역에만: 다른 지역을 고르면 버린다
   const [restoreFor, setRestoreFor] = useState<string | null>(null);
   const [housingType, setHousingType] = useState<HousingType>("apartment");
-  const [stats, setStats] = useState<MapStats | null>(null);
-  // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
-  const [scale, setScale] = useState<{ breaks: number[]; scope: ColorScope } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 색 기준(보이는 지역끼리): 단계마다 마지막으로 잰 경계값. 그 단계 시세(stats)와 짝으로 둬서 유형이 바뀌면 저절로 무효
+  const [viewScales, setViewScales] = useState<ByLevel<{ stats: MapStats; scale: Scale }>>({});
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   // 고른 지역 이름(대출 계산 패널에 "OO 기준"으로 보여 줌). 이름을 모르는 경로로 고르면 null
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -220,41 +247,46 @@ export default function KoreaMap() {
   const [loaderTimedOut, setLoaderTimedOut] = useState(false);
   // 재리 말풍선에서 보낸 질문(상담 패널이 열리며 이어받음)
   const [askRequest, setAskRequest] = useState<{ id: number; text: string } | null>(null);
-  // 살 수 있는 곳 히트맵: 지금 보는 단계·유형의 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계)
-  const [affordable, setAffordable] = useState<AffordableStats | null>(null);
-  // 살 수 있는 곳을 벗어나면 집계도 비운다(돌아올 때 옛 색이 잠깐 보이지 않게)
-  if (mode !== "budget" && affordable) setAffordable(null);
-  useEffect(() => {
-    if (mode !== "budget" || !affordability || !stats) return;
-    const controller = new AbortController();
-    const url = affordableUrl({ level: stats.level, type: housingType, ...affordability });
-    fetchAffordable(url, { signal: controller.signal })
-      .then(setAffordable)
-      .catch(() => {
-        if (!controller.signal.aborted) setAffordable(null);
-      });
-    return () => controller.abort();
-  }, [mode, affordability, stats, housingType]);
-  const budgetColoring = useMemo(
-    () =>
-      mode === "budget" && affordable && stats && affordable.level === stats.level && affordable.housing_type === housingType
-        ? buildShareExpression(affordable)
-        : null,
-    [mode, affordable, stats, housingType],
-  );
   const [selectedComplexId, setSelectedComplexId] = useState<number | null>(null);
   const legendCompact =
     (narrow && (selectedCode != null || selectedComplexId != null || (chatOpen && chatSide === "right"))) ||
     (chatOpen && chatSide === "left");
   // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
   const legendBoxRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  // 범례 자리 정하기(한 곳): 높이는 예산 패널이 쓰고(--hm-legend-h), 좁은 창에서 아래 단추 줄과 가로로 겹치면
+  // 단추 줄 위로 올린다(--hm-legend-lift, lib/dockLayout). 범례·단추 줄·창 크기가 바뀔 때마다 다시 잰다
   useEffect(() => {
     const el = legendBoxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      el.parentElement?.style.setProperty("--hm-legend-h", `${el.offsetHeight}px`);
-    });
+    const dock = dockRef.current;
+    const host = el?.parentElement;
+    if (!el || !dock || !host) return;
+    let lift = 0;
+    const measure = () => {
+      const l = el.getBoundingClientRect();
+      const d = dock.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
+      const visible = d.width > 0 && l.width > 0; // 숨겨진 쪽이 있으면 겹칠 일 없음
+      // 범례의 세로 자리는 움직이는 중일 수 있어(올라가는 중·펼쳐지는 중) 재지 않는다. 움직이지 않는 지도 틀 아래에서
+      // 정해진 거리(LEGEND_BOTTOM_PX)로 "올리기 전" 아래 끝을 계산한다 — 움직이는 중에 재서 계속 더 올라가던 문제(2026-11-26)
+      const bottom = h.bottom - LEGEND_BOTTOM_PX;
+      // 단추 하나하나의 자리(겹치는 것만 본다). 칸 안에 실제 그림 표시(data-dock-body)가 있으면 그 크기로
+      // (재리 칸은 깨어 있을 때 키라, 누워 자는 재리 위의 빈 자리까지 피하던 문제). 숨겨진 단추(폭 0)는 뺀다
+      const items = [...dock.children]
+        .map((c) => (c.querySelector("[data-dock-body]") ?? c).getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      const next = visible ? legendLift({ left: l.left, right: l.right, top: bottom - l.height, bottom }, items) : 0;
+      if (next !== lift) {
+        lift = next;
+        host.style.setProperty("--hm-legend-lift", `${lift}px`);
+      }
+      host.style.setProperty("--hm-legend-h", `${el.offsetHeight + lift}px`);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(dock);
+    ro.observe(host);
+    measure();
     return () => ro.disconnect();
   }, []);
   // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
@@ -293,9 +325,11 @@ export default function KoreaMap() {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {
       if (loggedIn) {
-        const savedRamp = loadRampKey(); // 저장해 둔 지도 색·커서 크기(이 브라우저에만 기억)
+        const savedTheme = loadTheme(); // 저장해 둔 지도 테마·커서 크기(이 브라우저에만 기억)
         const savedCursor = loadCursorScale();
-        setView((v) => (v.ramp === savedRamp && v.cursorScale === savedCursor ? v : { ...v, ramp: savedRamp, cursorScale: savedCursor }));
+        setView((v) =>
+          sameTheme(v.theme, savedTheme) && v.cursorScale === savedCursor ? v : { ...v, theme: savedTheme, cursorScale: savedCursor },
+        );
       } else {
         setView(INITIAL_VIEW);
         setMode("price");
@@ -303,13 +337,62 @@ export default function KoreaMap() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [me, loggedIn]);
-  const ramp = RAMPS[view.ramp];
+  // 칠할 7단계 색은 테마에서 한 곳(lib/mapTheme themeRamp)으로 만든다
+  const ramp = useMemo(() => themeRamp(view.theme), [view.theme]);
   const rampRef = useRef<readonly string[]>(ramp);
-  const selColor = selectionColorFor(view.ramp);
+  const selColor = themeSelectionColor(ramp);
   const selColorRef = useRef(selColor);
   useEffect(() => {
     rampRef.current = ramp;
   }, [ramp]);
+
+  // ── 지역 색칠 데이터(2026-11-26 번쩍임 정리) ─────────────────────────────
+  // 조건(유형, 예산 입력)이 정해지면 세 단계를 한꺼번에 받아 둔다(lib/useLevelData). 확대 단계 경계를 넘는 순간
+  // 새 단계 색이 이미 있어서, 받는 동안 지도 원본이 비쳤다가 번쩍 칠해지는 일이 없다.
+  const priceData = useLevelData<MapStats>(
+    mapReady ? housingType : null,
+    (lv, signal) => fetchMapStats({ level: lv, type: housingType }, { signal }),
+    "시세를 불러오지 못했습니다",
+  );
+  const stats = priceData.data[level] ?? null;
+  const error = priceData.error;
+  // 범례·색이 쓰는 경계값: 이 단계에서 잰 "보이는 지역" 경계, 아직 못 쟀으면 전국 경계
+  const scaleFor = useCallback(
+    (lv: RegionLevel): Scale | null => {
+      const s = priceData.data[lv];
+      if (!s) return null;
+      const v = viewScales[lv];
+      return v && v.stats === s ? v.scale : { breaks: s.breaks, scope: "nation" };
+    },
+    [priceData.data, viewScales],
+  );
+  const scale = scaleFor(level);
+  const priceExprs = useMemo(() => {
+    const out: ExprCache = {};
+    for (const lv of LEVELS) {
+      const s = priceData.data[lv];
+      const sc = scaleFor(lv);
+      if (s && sc) out[lv] = buildFillColorExpression(s.items, sc.breaks, ramp);
+    }
+    return out;
+  }, [priceData.data, scaleFor, ramp]);
+  // 살 수 있는 곳: 지역마다 최근 거래 중 내 최대 집값 이하 비율(서버 집계). 시세와 같은 방식으로 세 단계를 미리 받는다
+  const budgetKey = mapReady && mode === "budget" && affordability ? JSON.stringify([housingType, affordability]) : null;
+  const budgetData = useLevelData<AffordableStats>(
+    budgetKey,
+    (lv, signal) =>
+      fetchAffordable(affordableUrl({ level: lv, type: housingType, ...(affordability as Affordability) }), { signal }),
+    "살 수 있는 곳을 계산하지 못했습니다",
+  );
+  const budgetByLevel = useMemo(() => {
+    const out: ByLevel<ReturnType<typeof buildShareExpression>> = {};
+    for (const lv of LEVELS) {
+      const a = budgetData.data[lv];
+      if (a) out[lv] = buildShareExpression(a);
+    }
+    return out;
+  }, [budgetData.data]);
+  const budgetColoring = budgetByLevel[level] ?? null;
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
 
@@ -382,22 +465,7 @@ export default function KoreaMap() {
       const fills = LEVELS.map((lv) => `hm-fill-${lv}`).filter((id) => map.getLayer(id));
       const code = e.originalEvent.shiftKey ? undefined : map.queryRenderedFeatures(e.point, { layers: fills })[0]?.properties.code;
       if (code) {
-        fetchRegionOutline(String(code), "z0")
-          .then(([lod]) => {
-            const b = boundsOf(lod?.geometry ?? null);
-            if (!b) return;
-            historyRef.current.push(cameraOf(map));
-            syncBack();
-            // 오른쪽 상세 패널(약 24rem)에 가리지 않게 오른쪽 여백을 크게
-            const wide = window.innerWidth >= 640;
-            map.fitBounds(b, {
-              padding: { top: 90, bottom: 60, left: 60, right: wide ? 440 : 60 },
-              maxZoom: 16,
-              duration: reduce ? 0 : MOTION.moveMs,
-              easing: easeInOutCubic,
-            });
-          })
-          .catch(() => undefined);
+        fitRegionRef.current(String(code));
         return;
       }
       const zoom = map.getZoom() + (e.originalEvent.shiftKey ? -1 : 1);
@@ -560,30 +628,33 @@ export default function KoreaMap() {
           "circle-pitch-scale": "viewport",
         },
       });
-      // 동 이름(사용자 요청 2026-11-26): 동마다 한 곳(가장 넓은 자리)에 "○○구 ○○동" 하나만. 동네 단위로 볼 만큼 확대했을 때(12~16단계).
-      // 단지 이름표보다 아래에 깔고, 지도 색 위에서도 읽히게 흰 테두리. 겹치면 지도가 알아서 덜 중요한 이름을 뺀다
-      map.addSource("dong-labels", { type: "vector", url: `pmtiles://${window.location.origin}${DONG_LABELS_TILES_PATH}` });
-      map.addLayer({
-        id: "hm-dong-labels",
-        type: "symbol",
-        source: "dong-labels",
-        "source-layer": "labels",
-        minzoom: 12,
-        maxzoom: 16,
-        layout: {
-          "text-field": ["get", "label"],
-          "text-font": ["Noto Sans Bold"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 15, 14] as unknown as number,
-          "text-padding": 6,
-        },
-        paint: {
-          "text-color": "#3a3a3c",
-          "text-halo-color": "rgba(255,255,255,0.92)",
-          "text-halo-width": 1.6,
-          // 단계 경계에서 갑자기 생기고 사라지지 않게 흐려지며
-          "text-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 12.4, 1, 15.6, 1, 16, 0] as unknown as number,
-        },
-      });
+      // 지역 이름(사용자 요청 2026-11-26): 지역마다 가장 넓은 자리 한 곳에 이름 하나. 단계마다 보이는 확대 범위를
+      // 지도 색칠 단계와 맞춘다(시·도 4~7: "전북특별자치도", 시·군·구 7~10: "구리시", 동 12~16: "서초구 잠원동").
+      // 단계 경계에서는 흐려지며 바뀌고, 겹치면 지도가 덜 중요한 이름을 뺀다. 지도 색 위에서도 읽히게 흰 테두리
+      map.addSource("region-labels", { type: "vector", url: `pmtiles://${window.location.origin}${LABELS_TILES_PATH}` });
+      for (const lab of REGION_LABELS) {
+        map.addLayer({
+          id: `hm-label-${lab.level}`,
+          type: "symbol",
+          source: "region-labels",
+          "source-layer": "labels",
+          filter: ["==", ["get", "level"], lab.level] as unknown as never,
+          minzoom: lab.from,
+          maxzoom: lab.to,
+          layout: {
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], lab.from, lab.size[0], lab.to, lab.size[1]] as unknown as number,
+            "text-padding": 6,
+          },
+          paint: {
+            "text-color": "#3a3a3c",
+            "text-halo-color": "rgba(255,255,255,0.92)",
+            "text-halo-width": 1.6,
+            "text-opacity": ["interpolate", ["linear"], ["zoom"], lab.from, 0, lab.from + 0.4, 1, lab.to - 0.4, 1, lab.to, 0] as unknown as number,
+          },
+        });
+      }
       map.addLayer({
         id: "hm-complex-labels",
         type: "symbol",
@@ -807,6 +878,12 @@ export default function KoreaMap() {
         map.setPaintProperty(id, "text-color", SEA_LABEL_COLOR);
         map.setPaintProperty(id, "text-halo-color", SEA_LABEL_HALO);
       }
+      // 강·호수·바다를 지역 색 위로 올린다(사용자 의견 2026-11-26: 강·호수를 기준으로 위치를 찾는데 색칠에 가려 안 보임).
+      // 순서: 지역 색·빗금 → 물(면·강 선) → 지역 경계선 → (그 위 기존 층들). 경계선이 강을 따라가도 끊기지 않게 경계선은 물 위로
+      const order = map.getStyle().layers.map((l) => l.id);
+      const afterRegions = order[Math.max(...LEVELS.map((lv) => order.indexOf(`hm-line-${lv}`))) + 1];
+      for (const id of [...WATER_FILL_LAYERS, ...WATER_LINE_LAYERS]) if (map.getLayer(id)) map.moveLayer(id, afterRegions);
+      for (const lv of LEVELS) map.moveLayer(`hm-line-${lv}`, afterRegions);
       // 선택 테두리를 "노선 흰 테두리"와 "노선 색 선" 사이로 옮긴다: 겹치는 곳에서 노선 바깥으로 파란 선이 보인다
       // 선택 테두리는 지하철 노선 위에(노선에 가려진다는 지적, 2026-11-23). 역 점·이름만 그 위에 둔다
       for (const lv of LEVELS) {
@@ -894,40 +971,20 @@ export default function KoreaMap() {
     };
   }, []);
 
-  // 2) 단계·유형이 바뀌면 시세를 받아(캐시 우선) 그 단계 레이어에 색을 입힌다.
+  // 2) 빗금: 단계마다 대표값이 "없는" 지역(목록에 없거나 값이 null). 시세가 도착한 단계마다 한 번
   useEffect(() => {
-    if (!mapReady) return;
-    const key = `${level}:${housingType}`;
-    const controller = new AbortController();
-    const apply = (s: MapStats) => {
-      const map = mapRef.current;
-      if (!map) return;
-      map.setPaintProperty(`hm-fill-${level}`, "fill-color", buildFillColorExpression(s.items, s.breaks, rampRef.current) as never);
-      // 빗금: 이 단계의 지역 중 대표값이 "없는" 곳(목록에 없거나 값이 null)
-      map.setFilter(`hm-nodata-${level}`, [
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const lv of LEVELS) {
+      const s = priceData.data[lv];
+      if (!s) continue;
+      map.setFilter(`hm-nodata-${lv}`, [
         "all",
-        ["==", ["get", "level"], level],
+        ["==", ["get", "level"], lv],
         ["!", ["in", ["get", "code"], ["literal", valuedCodes(s.items)]]],
       ] as never);
-      setStats(s);
-      setError(null);
-    };
-    const cached = cacheRef.current.get(key);
-    if (cached) {
-      apply(cached);
-      return;
     }
-    fetchMapStats({ level, type: housingType }, { signal: controller.signal })
-      .then((s) => {
-        cacheRef.current.set(key, s);
-        apply(s);
-      })
-      .catch((e: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(e instanceof Error ? e.message : "시세를 불러오지 못했습니다");
-      });
-    return () => controller.abort();
-  }, [mapReady, level, housingType]);
+  }, [mapReady, priceData.data]);
 
   // 3) 단지 마커: 지도를 움직이거나 유형을 바꾸면, 충분히 확대돼 있을 때만 화면 범위의 단지를 받는다
   useEffect(() => {
@@ -959,47 +1016,54 @@ export default function KoreaMap() {
     };
   }, [mapReady, housingType]);
 
-  // 8) 색 기준: 지도가 멈출 때마다(idle) 보이는 지역의 값으로 경계를 다시 나눠 칠한다(사용자 요청, 2026-11-19).
-  //    경계값이 그대로면 다시 칠하지 않는다(다시 칠하면 또 idle이 와서 무한 반복되는 것도 막는다).
+  // 8) 색 기준(보이는 지역끼리)을 다시 잰다 — 지도가 1초 동안 가만히 있고 타일이 다 그려졌을 때만(사용자 결정 2026-11-26).
+  //    멈출 때마다 바로 다시 나누면 확대·축소를 이어 할 때 색이 자꾸 바뀌며 반짝였다.
+  //    처음 로딩(로딩 화면이 가리는 동안)만 기다리지 않는다. 칠하기는 아래 한 곳(9)이 한다.
+  const scaleMeasured = !!stats && viewScales[level]?.stats === stats;
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map || !stats) return;
-    if (budgetColoring) return; // 살 수 있는 곳 모드에서는 예산 색(effect 14)이 칠한다
-    let last = "";
-    const recolor = () => {
-      const layer = `hm-fill-${stats.level}`;
-      if (!map.getLayer(layer)) return;
-      // 색 기준은 늘 보이는 지역(너무 적으면 viewBreaks가 전국 기준으로 대신한다)
+    const lv = stats.level;
+    let timer = 0;
+    const measure = () => {
+      const layer = `hm-fill-${lv}`;
+      if (!map.getLayer(layer) || !map.loaded() || map.isMoving()) return; // 덜 그려졌으면 다음 idle에서
       const visible = new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.code)));
-      const next: { breaks: number[]; scope: ColorScope } = viewBreaks(stats.items, visible, stats.breaks);
-      const key = `${stats.level}|${next.scope}|${next.breaks.join(",")}|${ramp.join(",")}`;
-      if (key === last) return;
-      last = key;
-      map.setPaintProperty(layer, "fill-color", buildFillColorExpression(stats.items, next.breaks, ramp) as never);
-      setScale(next);
+      const next = viewBreaks(stats.items, visible, stats.breaks);
+      setViewScales((prev) => {
+        const old = prev[lv];
+        if (old && old.stats === stats && old.scale.scope === next.scope && old.scale.breaks.join() === next.breaks.join())
+          return prev; // 그대로면 다시 칠하지 않는다(다시 칠하면 또 idle → 무한 반복도 막음)
+        return { ...prev, [lv]: { stats, scale: next } };
+      });
     };
-    // 시세가 도착한 순간 타일이 덜 그려져 있으면 보이는 지역이 적게 잡혀 전국 기준으로 떨어진다(실제로 겪음).
-    // 행정구역 타일이 다 들어올 때와, 한 번 더 그린 뒤의 idle에서 다시 계산해 바로잡는다.
-    const onSource = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
-      if (e.sourceId === "regions" && e.isSourceLoaded) recolor();
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(measure, firstPaint ? VIEW_SCALE_QUIET_MS : 0);
     };
-    recolor();
-    map.on("idle", recolor);
-    map.on("sourcedata", onSource);
-    map.triggerRepaint();
+    const cancel = () => window.clearTimeout(timer);
+    map.on("idle", schedule);
+    map.on("movestart", cancel);
+    schedule();
     return () => {
-      map.off("idle", recolor);
-      map.off("sourcedata", onSource);
+      cancel();
+      map.off("idle", schedule);
+      map.off("movestart", cancel);
     };
-  }, [mapReady, stats, ramp, budgetColoring]);
+  }, [mapReady, stats, firstPaint]);
 
-  // 14) 살 수 있는 곳: 예산 안(초록)·넘음(회색)으로 칠한다
+  // 9) 칠하기: 지금 모드·단계별 색이 바뀔 때만(시세·예산·모드). 모든 단계 레이어를 한 번에(paintFills)
   useEffect(() => {
-    const map = mapRef.current;
-    if (!mapReady || !map || !stats || !budgetColoring) return;
-    const layer = `hm-fill-${stats.level}`;
-    if (map.getLayer(layer)) map.setPaintProperty(layer, "fill-color", budgetColoring.expression as never);
-  }, [mapReady, stats, budgetColoring]);
+    paintModeRef.current = mode;
+    priceExprRef.current = priceExprs;
+    const budget: ExprCache = {};
+    for (const lv of LEVELS) {
+      const b = budgetByLevel[lv];
+      if (b) budget[lv] = b.expression;
+    }
+    budgetExprRef.current = budget;
+    if (mapReady) paintFills();
+  }, [mode, mapReady, priceExprs, budgetByLevel, paintFills]);
 
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
@@ -1114,13 +1178,15 @@ export default function KoreaMap() {
   // 19) 처음 로딩 화면: 시세를 받은 뒤 지도가 처음 한가해지면(첫 색칠 완료) 걷는다. 너무 오래 걸리면 20초에 걷는다
   useEffect(() => {
     const map = mapRef.current;
-    if (firstPaint || !mapReady || !map || !stats) return;
+    // 보이는 지역 기준 색까지 칠한 뒤에 걷는다(걷힌 뒤 색이 한 번 더 바뀌지 않게)
+    if (firstPaint || !mapReady || !map || !scaleMeasured) return;
     const done = () => setFirstPaint(true);
     map.once("idle", done);
+    map.triggerRepaint();
     return () => {
       map.off("idle", done);
     };
-  }, [mapReady, stats, firstPaint]);
+  }, [mapReady, scaleMeasured, firstPaint]);
   useEffect(() => {
     const t = window.setTimeout(() => setLoaderTimedOut(true), 20_000);
     return () => window.clearTimeout(t);
@@ -1360,6 +1426,37 @@ export default function KoreaMap() {
     goBackRef.current = goBack;
   });
 
+  /**
+   * 지역을 화면에 꽉 차게(이전 화면은 기록): 지도 더블클릭과 지역 패널의 "이 지역으로" 단추가 함께 쓴다.
+   * 지도를 가리는 패널(오른쪽 패널·휴대폰 아래 시트)의 실제 자리를 재서 그 쪽을 비운다(lib/mapGestures paddingAvoiding)
+   */
+  const fitRegion = (code: string) => {
+    fetchRegionOutline(code, "z0")
+      .then(([lod]) => {
+        const map = mapRef.current;
+        const b = boundsOf(lod?.geometry ?? null);
+        if (!map || !b) return;
+        historyRef.current.push(cameraOf(map));
+        syncBack();
+        const box = map.getContainer().getBoundingClientRect();
+        const cover = map.getContainer().parentElement?.querySelector("[data-map-cover]")?.getBoundingClientRect();
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.fitBounds(b, {
+          padding: paddingAvoiding(
+            { width: box.width, height: box.height },
+            cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
+          ),
+          maxZoom: 16,
+          duration: reduce ? 0 : MOTION.moveMs,
+          easing: easeInOutCubic,
+        });
+      })
+      .catch(() => undefined);
+  };
+  useEffect(() => {
+    fitRegionRef.current = fitRegion;
+  });
+
   /** 지역 거래 목록에서 단지로: 지금 화면·선택을 기록하고 단지 위치로 날아가 단지 패널을 연다 */
   const openComplexFromTrade = (complexId: number) => {
     const map = mapRef.current;
@@ -1527,7 +1624,7 @@ export default function KoreaMap() {
         ref={legendBoxRef}
         // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
         // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
-        className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
@@ -1556,6 +1653,7 @@ export default function KoreaMap() {
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
+        ref={dockRef}
         className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "max-sm:hidden" : ""}`}
       >
         {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}
@@ -1592,7 +1690,7 @@ export default function KoreaMap() {
           value={view}
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
-            if (next.ramp !== view.ramp) saveRampKey(next.ramp);
+            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme);
             if (next.cursorScale !== view.cursorScale) saveCursorScale(next.cursorScale);
             setView(next);
           }}
@@ -1656,6 +1754,7 @@ export default function KoreaMap() {
               regulated={regulated ? regulatedAreaFor(regulated.items, code) : null}
               regulatedNote={regulated?.ltv_note}
               onOpenComplex={openComplexFromTrade}
+              onFitRegion={() => fitRegion(code)}
               onBack={canGoBack ? () => goBack() : undefined}
               onScrollPos={(y) => {
                 regionScrollRef.current = y;

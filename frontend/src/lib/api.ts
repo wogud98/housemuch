@@ -181,7 +181,7 @@ export function markersToGeoJSON(markers: readonly ComplexMarker[], price: (m: C
 }
 
 /** 생활 시설(T-010). 지도 칩 3개가 그대로 종류다. */
-export type FacilityKind = "school" | "hospital" | "store";
+export type FacilityKind = "school" | "kindergarten" | "hospital" | "pharmacy" | "store" | "park";
 
 export interface FacilityMarker {
   id: number;

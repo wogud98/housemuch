@@ -82,3 +82,19 @@ export function boundsOf(geometry: { coordinates: unknown } | null): [number, nu
   walk(geometry.coordinates as Coords);
   return Number.isFinite(w) ? [w, s, e, n] : null;
 }
+
+/**
+ * 지역을 화면에 꽉 채울 때의 여백: 지도를 가리는 패널(오른쪽 패널 또는 휴대폰의 아래 시트)을 피한다.
+ * 예전엔 창 폭으로 짐작했다(640px 이상이면 오른쪽 440px). 이제 패널의 실제 자리를 재서 그 쪽만 비운다(2026-11-26).
+ * 패널이 창 폭의 60%를 넘으면 아래 시트로 보고 아래를, 아니면 오른쪽을 비운다.
+ */
+export function paddingAvoiding(
+  view: { width: number; height: number },
+  cover: { left: number; top: number; width: number } | null,
+  gap = 24,
+): { top: number; bottom: number; left: number; right: number } {
+  const pad = { top: 90, bottom: 60, left: 60, right: 60 };
+  if (!cover) return pad;
+  if (cover.width > view.width * 0.6) return { ...pad, bottom: Math.max(pad.bottom, view.height - cover.top + gap) };
+  return { ...pad, right: Math.max(pad.right, view.width - cover.left + gap) };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundsOf, HISTORY_LIMIT, rightClickAction, ViewHistory } from "./mapGestures";
+import { boundsOf, HISTORY_LIMIT, paddingAvoiding, rightClickAction, ViewHistory } from "./mapGestures";
 
 describe("마우스 동작", () => {
   it("오른쪽 클릭 횟수 → 동작", () => {
@@ -48,5 +48,20 @@ describe("되돌아가기 기록에 선택 담기", () => {
     expect(h.popEntry()?.sel).toBeUndefined();
     expect(h.popEntry()).toEqual({ camera: cam, sel: { code: "1165010600", complexId: null } });
     expect(h.size).toBe(0);
+  });
+});
+
+describe("지역에 맞출 때 패널 피하기", () => {
+  const view = { width: 1280, height: 800 };
+  it("패널이 없으면 기본 여백", () => {
+    expect(paddingAvoiding(view, null)).toEqual({ top: 90, bottom: 60, left: 60, right: 60 });
+  });
+  it("오른쪽 패널이면 그 폭만큼 오른쪽을 비운다", () => {
+    expect(paddingAvoiding(view, { left: 864, top: 80, width: 400 }).right).toBe(1280 - 864 + 24);
+  });
+  it("휴대폰 아래 시트면 아래를 비운다", () => {
+    const r = paddingAvoiding({ width: 380, height: 760 }, { left: 0, top: 456, width: 380 });
+    expect(r.bottom).toBe(760 - 456 + 24);
+    expect(r.right).toBe(60);
   });
 });

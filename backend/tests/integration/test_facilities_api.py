@@ -1,6 +1,7 @@
 """GET /facilities 통합 테스트 + 시설 저장(upsert·삭제·법정동 판정)."""
 
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -8,6 +9,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.datago import JsonPage
+from app.clients.kindergarten import KindergartenError
 from app.core.config import Settings
 from app.db.session import get_session
 from app.domain.facilities import FacilityKind, FacilityRecord, FacilitySource
@@ -89,8 +91,8 @@ async def test_bad_requests(client: AsyncClient) -> None:
         await client.get("/facilities", params={"bbox": "126,36,128,38", "kinds": "school"})
     ).status_code == 422  # 너무 넓음
     assert (
-        await client.get("/facilities", params={"bbox": BBOX, "kinds": "pharmacy"})
-    ).status_code == 422  # 없는 종류
+        await client.get("/facilities", params={"bbox": BBOX, "kinds": "cafe"})
+    ).status_code == 422  # 없는 종류(약국은 2026-11-26부터 있는 종류라 예시를 바꿈)
 
 
 async def test_upsert_updates_and_delete_missing(session: AsyncSession) -> None:
@@ -286,3 +288,58 @@ async def test_truncation_mixes_kinds(
     )
     assert result.truncated
     assert sorted(i.kind.value for i in result.items) == ["school", "school", "store", "store"]
+
+
+class FakeKindergartens:
+    """유치원알리미 가짜: 시·군·구마다 정해 둔 목록, 실패할 곳은 KindergartenError."""
+
+    def __init__(
+        self, by_code: dict[str, list[dict[str, str]]], failing: frozenset[str] = frozenset()
+    ) -> None:
+        self.by_code, self.failing = by_code, failing
+
+    async def fetch(self, sigungu_code: str, *, retries: int = 2) -> list[dict[str, Any]]:
+        if sigungu_code in self.failing:
+            raise KindergartenError(f"유치원알리미 {sigungu_code} 요청 실패: ConnectError")
+        return self.by_code.get(sigungu_code, [])
+
+
+def _kg(code: str, name: str) -> dict[str, str]:
+    return {
+        "kindercode": code,
+        "kindername": name,
+        "establish": "공립(병설)",
+        "addr": "대전",
+        "lttdcdnt": "36.35",
+        "lngtcdnt": "127.38",
+    }
+
+
+async def test_kindergarten_import_and_no_delete_when_a_district_fails(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """유치원 수집: 시·군·구마다 받아 저장. 한 곳이라도 실패하면 '이번에 없던 유치원 지우기'를 하지 않는다."""
+    from app.repositories import regions as region_repo
+    from app.services.facilities_import import import_kindergartens
+
+    async def codes(_: AsyncSession) -> list[str]:
+        return ["30200", "30230"]
+
+    monkeypatch.setattr(region_repo, "list_trade_sigungu_codes", codes)
+    first = await import_kindergartens(
+        session,
+        FakeKindergartens(
+            {"30200": [_kg("a", "가유치원"), _kg("b", "나유치원")], "30230": [_kg("c", "다유치원")]}
+        ),
+    )
+    assert (first.saved, first.removed) == (3, 0)
+    # 두 번째: 30230을 못 받음 → c는 이번에 없지만 지우지 않는다
+    second = await import_kindergartens(
+        session, FakeKindergartens({"30200": [_kg("a", "가유치원")]}, failing=frozenset({"30230"}))
+    )
+    assert second.removed == 0
+    # 세 번째: 모두 받았고 b·c가 없음 → 지운다
+    third = await import_kindergartens(
+        session, FakeKindergartens({"30200": [_kg("a", "가유치원")], "30230": []})
+    )
+    assert third.removed == 2

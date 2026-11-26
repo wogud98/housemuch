@@ -3,15 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
+import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
-import PanelResizer from "@/components/PanelResizer";
-import PriceArrow from "@/components/PriceArrow";
+import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
+import RoadviewLink from "@/components/RoadviewLink";
+import TradePrice from "@/components/TradePrice";
 import TradeSort from "@/components/TradeSort";
 
 import { type ComplexDetail, fetchComplexDetail } from "@/lib/api";
-import { formatKrw, formatKrwExact, perPyeong } from "@/lib/colors";
+import { formatKrw, perPyeong } from "@/lib/colors";
 import { filterTrades, sortTrades } from "@/lib/tradeSort";
 import { useTradeSort } from "@/lib/useTradeSort";
 
@@ -60,7 +62,8 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
-      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[var(--hm-panel-w,23.75rem)] sm:max-w-[calc(100vw-2rem)] relative"
+      data-map-cover // 지역에 맞춰 이동할 때 이 패널을 피한다(KoreaMap fitRegion)
+      className={`hm-sheet relative flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] ${PANEL_WIDTH_CLASS}`}
     >
       <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
@@ -74,6 +77,9 @@ export default function ComplexPanel({
             </p>
           )}
         </div>
+        {/* 면적 단위 [㎡ | 평] + 닫기 */}
+        <div className="flex shrink-0 items-center gap-2">
+          <AreaUnitSwitch />
         <button
           type="button"
           onClick={onClose}
@@ -84,6 +90,7 @@ export default function ComplexPanel({
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
+        </div>
       </header>
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         {error && (
@@ -94,6 +101,7 @@ export default function ComplexPanel({
         {!detail && !error && <p className="text-sm text-[#6e6e73]">불러오는 중입니다…</p>}
         {detail && (
           <>
+            <RoadviewLink lat={detail.lat} lng={detail.lng} />
             {detail.median_per_m2 != null && (
               <div className="hm-group px-4 py-3.5">
                 <p className="text-[13px] text-[#6e6e73]">최근 12개월 거래 {detail.n}건 평당 중위가</p>
@@ -121,7 +129,8 @@ export default function ComplexPanel({
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
                   {sortTrades(filterTrades(detail.trades, { area: areaFilter, floor: floorFilter }), sortKey, sortDir).map((t, i) => (
                     <li key={`${t.deal_date}-${t.price_krw}-${t.area_m2}-${t.floor}-${t.complex_name ?? ""}-${i}`} className="flex items-center justify-between gap-3 px-4 py-2.5 tabular-nums transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)]">
-                      <span className="text-[#3a3a3c]">
+                      {/* 날짜·면적·층은 한 줄(말줄임 없이: 오른쪽 칸을 좁히고 패널 기본 폭을 넓혀 자리 확보, 2026-11-26) */}
+                      <span className="min-w-0 whitespace-nowrap text-[13px] text-[#3a3a3c]">
                         {t.deal_date.replaceAll("-", ".")}
                         {t.area_m2 != null && (
                             <>
@@ -136,13 +145,7 @@ export default function ComplexPanel({
                             </>
                           )}
                       </span>
-                      {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="flex w-[4.75rem] justify-start">
-                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} muted={!latestSet.has(t)} />
-                        </span>
-                        <span className="w-[6.5rem] text-right font-semibold">{formatKrwExact(t.price_krw)}</span>
-                      </span>
+                      <TradePrice trade={t} muted={!latestSet.has(t)} />
                     </li>
                   ))}
                 </ul>

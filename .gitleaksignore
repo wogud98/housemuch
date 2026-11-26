@@ -1,0 +1,3 @@
+# gitleaks 오탐 예외(지문 = 커밋:파일:규칙:줄). 진짜 비밀값은 절대 여기 넣지 않는다 — 키를 교체하고 이력에서 지운다.
+# 2026-11-26: 설정 테스트의 가짜 값(childcare/kindergarten "cc-key"·"kg-key")이 일반 API 키 규칙에 걸림
+499cb3ae0c937dbe69f54625b0e3563a2a7e7297:backend/tests/unit/test_config.py:generic-api-key:33

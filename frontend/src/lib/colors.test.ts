@@ -89,3 +89,12 @@ describe("금액 표시", () => {
     expect(Math.round(perPyeong(10_000_000))).toBe(33_058_000);
   });
 });
+
+
+describe("금액 0", () => {
+  it("0만이 아니라 0", async () => {
+    const { formatKrw, formatKrwExact } = await import("./colors");
+    expect(formatKrw(0)).toBe("0");
+    expect(formatKrwExact(0)).toBe("0");
+  });
+});

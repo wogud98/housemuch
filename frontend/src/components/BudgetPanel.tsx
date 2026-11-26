@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import InfoNote from "@/components/InfoNote";
 import MorphBox from "@/components/MorphBox";
 import SegIndicator from "@/components/SegIndicator";
+import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
@@ -61,6 +62,7 @@ export default function BudgetPanel({
   const [income, setIncome] = useState(initial.income);
   const [other, setOther] = useState(initial.other);
   const [buyer, setBuyer] = useState<LoanBuyer>(initial.buyer);
+  const areaUnit = useAreaUnit(); // 최소 면적 선택의 표기(㎡/평)
   const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>(initial.product);
   const [years, setYears] = useState<30 | 40>(initial.years);
@@ -237,8 +239,8 @@ export default function BudgetPanel({
             <Segment
               options={[
                 { key: 0, label: "전체" },
-                { key: 59, label: "59㎡+" },
-                { key: 84, label: "84㎡+" },
+                { key: 59, label: `${formatArea(59, areaUnit)}+` },
+                { key: 84, label: `${formatArea(84, areaUnit)}+` },
               ]}
               value={minArea}
               onChange={setMinArea}
@@ -323,7 +325,9 @@ export default function BudgetPanel({
           )}
         </div>
         </MorphBox>
-        <div className="flex flex-col gap-1.5 px-1 text-[12px] text-[#3a3a3c]">
+        {/* 지도 색 설명: 컴퓨터 화면은 아래 범례에 같은 내용이 있어 숨기고(중복, 사용자 요청 2026-11-26),
+            범례가 없는 휴대폰에서만 보인다 */}
+        <div className="flex flex-col gap-1.5 px-1 text-[12px] text-[#3a3a3c] sm:hidden">
           <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="flex items-center gap-1">

@@ -89,11 +89,8 @@ export const ISLAND_LABELS = {
 
 /** 선택한 지역 테두리: 애플 시스템 블루. 선 + 바깥쪽 은은한 빛 두 겹. */
 export const SELECTION_COLOR = "#0a84ff";
-/** 지도 색이 파랑 계열(코발트)이면 파란 테두리가 묻혀서 애플 오렌지로 바꾼다. */
+/** 지도 색이 파랑 계열이면 파란 테두리가 묻혀서 애플 오렌지로 바꾼다(판단은 mapTheme.themeSelectionColor). */
 export const SELECTION_COLOR_ON_BLUE = "#ff9500";
-export function selectionColorFor(rampKey: string): string {
-  return rampKey === "cobalt" ? SELECTION_COLOR_ON_BLUE : SELECTION_COLOR;
-}
 export const SELECTION_WIDTH = 3;
 /** 글래스 효과: 선택한 지역 안쪽을 반투명 흰 막으로 살짝 밝힌다(서리 낀 유리처럼). 빛 세기에 비례해 나타난다. */
 export const SELECTION_FROST = "rgba(255,255,255,0.1)"; // 얇게: 진하면 선택한 동의 시세 색을 덮었다

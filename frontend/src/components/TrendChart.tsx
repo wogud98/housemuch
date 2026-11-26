@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { labelEvery, linePath, niceTicks, type Point, xPositions } from "@/lib/trend";
+import { labelIndices, linePath, niceTicks, periodChange, type Point, xPositions } from "@/lib/trend";
 
 /**
  * 시세 추이 꺾은선 그래프(계열 1개). 라이브러리 없이 SVG로 그린다.
@@ -27,12 +27,14 @@ export default function TrendChart({
   const values = points.map((p) => p.value).filter((v): v is number => v !== null);
   if (values.length === 0) return <p className="text-xs text-neutral-500">추이를 그릴 만큼 거래가 없습니다.</p>;
 
-  const ticks = niceTicks(Math.min(...values), Math.max(...values), 3);
+  // 세로축은 늘 0부터(지역마다 기준이 달라 보이지 않게, 사용자 의견 2026-11-26). 변화 폭은 아래 "기간 변화"로 보여 준다
+  const ticks = niceTicks(0, Math.max(...values), 4);
+  const change = periodChange(points.map((p) => p.value));
   const domain: [number, number] = [ticks[0], ticks[ticks.length - 1]];
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const xs = xPositions(points.length, innerW);
-  const every = labelEvery(points.length);
+  const labeled = labelIndices(points.length);
   const yOf = (v: number) => innerH - ((v - domain[0]) / (domain[1] - domain[0] || 1)) * innerH;
   const path = linePath(points, innerW, innerH, domain);
   const lastIdx = points.findLastIndex((p) => p.value !== null);
@@ -64,9 +66,9 @@ export default function TrendChart({
               <path d={`${path}L${xs[lastIdx]},${innerH}L${xs[points.findIndex((p) => p.value !== null)]},${innerH}Z`} fill={LINE_COLOR} opacity={0.1} />
             )}
             <path d={path} fill="none" stroke={LINE_COLOR} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {/* 달이 많으면(예: 18개월) 몇 칸마다 하나씩만, 마지막 달은 항상. 같은 이름("9월")이 해마다 반복되므로 키는 순번 */}
+            {/* 달이 많으면 마지막 달에서 거꾸로 몇 칸마다(lib/trend labelIndices). 같은 이름이 해마다 반복되므로 키는 순번 */}
             {points.map((p, i) =>
-              i % every === 0 || i === points.length - 1 ? (
+              labeled.has(i) ? (
                 <text key={i} x={xs[i]} y={innerH + 15} textAnchor="middle" fontSize={10} fill="#6b7280">
                   {p.label}
                 </text>
@@ -96,9 +98,17 @@ export default function TrendChart({
           </g>
         </svg>
         {activePoint && (
-          <p className="mt-0.5 text-xs tabular-nums text-neutral-700" aria-live="polite">
-            <span className="text-neutral-500">{activePoint.full ?? activePoint.label}</span>{" "}
-            <b className="font-semibold">{activePoint.value === null ? "데이터 부족" : format(activePoint.value)}</b>
+          <p className="mt-0.5 flex justify-between gap-2 text-xs tabular-nums text-neutral-700" aria-live="polite">
+            <span>
+              <span className="text-neutral-500">{activePoint.full ?? activePoint.label}</span>{" "}
+              <b className="font-semibold">{activePoint.value === null ? "데이터 부족" : format(activePoint.value)}</b>
+            </span>
+            {change !== null && (
+              <span className={change > 0 ? "text-[#c4001a]" : change < 0 ? "text-[#0050a8]" : "text-neutral-500"}>
+                기간 변화 {change > 0 ? "+" : ""}
+                {change}%
+              </span>
+            )}
           </p>
         )}
       </div>

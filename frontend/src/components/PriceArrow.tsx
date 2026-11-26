@@ -25,7 +25,8 @@ function cellsPath(ch: string): string {
 }
 const OUTLINE_PATH = cellsPath("#");
 const FILL_PATH = cellsPath("o");
-const SIZE = { flat: 12, small: 14, mid: 16, big: 18 } as const;
+// 칸에 꼭 맞게(거래 줄 오른쪽 3.6rem): 모두 14px, 큰 변화(10%+)는 두 겹으로 강조(2026-11-26)
+const SIZE = { flat: 14, small: 14, mid: 14, big: 14 } as const;
 
 function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; muted?: boolean }) {
   const fill = muted ? "#aeaeb2" : c.dir === "up" ? "#ff3b30" : "#0a84ff";
@@ -52,6 +53,7 @@ export default function PriceArrow({
   area,
   floor,
   muted = false,
+  compact = false,
 }: {
   price: number;
   prev?: number | null;
@@ -60,6 +62,7 @@ export default function PriceArrow({
   area?: number | null;
   floor?: number | null;
   muted?: boolean; // 같은 단지·면적·층에서 가장 최근 거래가 아니면 회색(사용자 결정 2026-11-26)
+  compact?: boolean; // 금액 오른쪽 위에 붙는 작은 표시(거래 줄, 2026-11-26)
 }) {
   const c = priceChange(price, prev);
   // 0%는 아예 표시하지 않는다(사용자 결정 2026-11-26)
@@ -74,17 +77,17 @@ export default function PriceArrow({
       ? "bg-[rgba(255,59,48,0.12)] text-[#c4001a]"
       : "bg-[rgba(10,132,255,0.12)] text-[#0050a8]";
   const chip = (
-    <span className={`flex items-center gap-1 rounded-md py-0.5 pl-0.5 pr-1.5 ${color}`}>
-      {/* 화살표는 늘 같은 폭(18px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
-      <span className={`flex w-[18px] flex-none flex-col items-center leading-none ${c.tier === "big" && !muted ? "hm-arrow-hop" : ""}`}>
-        <PixelArrow c={c} px={SIZE[c.tier]} muted={muted} />
+    <span className={`flex items-center rounded ${compact ? "gap-px px-0.5 py-px" : "gap-0.5 rounded-md py-0.5 pl-0.5 pr-1"} ${color}`}>
+      {/* 화살표는 늘 같은 폭(14px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
+      <span className={`flex ${compact ? "w-[10px]" : "w-[14px]"} flex-none flex-col items-center leading-none ${c.tier === "big" && !muted ? "hm-arrow-hop" : ""}`}>
+        <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
         {c.tier === "big" && (
-          <span className="-mt-2">
-            <PixelArrow c={c} px={SIZE[c.tier]} muted={muted} />
+          <span className={compact ? "-mt-1" : "-mt-1.5"}>
+            <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
           </span>
         )}
       </span>
-      <span className={`tabular-nums font-bold ${c.tier === "big" ? "text-[13px]" : "text-[12px]"}`}>{c.pct}%</span>
+      <span className={`font-bold tabular-nums ${compact ? "text-[10px] leading-none" : "text-[12px]"}`}>{c.pct}%</span>
     </span>
   );
   // 누르면 근거(같은 조건의 바로 앞 거래와 계산)를 보여 준다(사용자 요청 2026-11-26)

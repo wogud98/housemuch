@@ -92,19 +92,23 @@ async def export_subway(http: httpx.AsyncClient, out: Path) -> int:
     return len(lines)
 
 
-async def export_dong_labels(session: AsyncSession, out: Path) -> int:
-    """동 이름 지점(동마다 1개, "○○구 ○○동")을 GeoJSON 줄 파일로 쓴다. tippecanoe가 dong-labels.pmtiles로 만든다.
+async def export_region_labels(session: AsyncSession, out: Path) -> int:
+    """지역 이름 지점(지역마다 1개)을 GeoJSON 줄 파일로 쓴다. tippecanoe가 region-labels.pmtiles로 만든다.
 
     행정구역 타일의 도형에 이름을 붙이면 타일 조각마다 이름이 반복돼서(사용자 의견 2026-11-26) 점 하나로 따로 만든다.
+    표기: 시·도는 이름 그대로(전북특별자치도), 시·군·구도 이름, 동은 "○○구 ○○동"(domain.regions.dong_label).
     """
-    rows = await region_repo.dong_label_points(session)
     out.parent.mkdir(parents=True, exist_ok=True)
+    n = 0
     with out.open("w", encoding="utf-8") as f:
-        for code, full_name, point in rows:
-            feature = {
-                "type": "Feature",
-                "geometry": json.loads(point),
-                "properties": {"code": code, "label": dong_label(full_name)},
-            }
-            f.write(json.dumps(feature, ensure_ascii=False) + "\n")
-    return len(rows)
+        for level in (RegionLevel.SIDO, RegionLevel.SIGUNGU, RegionLevel.DONG):
+            for code, name, full_name, point in await region_repo.label_points(session, level):
+                label = dong_label(full_name) if level is RegionLevel.DONG else name
+                feature = {
+                    "type": "Feature",
+                    "geometry": json.loads(point),
+                    "properties": {"code": code, "level": level.value, "label": label},
+                }
+                f.write(json.dumps(feature, ensure_ascii=False) + "\n")
+                n += 1
+    return n

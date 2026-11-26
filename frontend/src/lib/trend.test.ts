@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { linePath, fullMonth, labelEvery, monthLabel, niceTicks, xPositions } from "./trend";
+import { linePath, fullMonth, labelEvery, labelIndices, monthLabel, niceTicks, periodChange, xPositions } from "./trend";
 
 describe("niceTicks", () => {
   it("최소~최대를 덮는 깔끔한 눈금", () => {
@@ -67,5 +67,21 @@ describe("긴 추이(18개월)의 x축 글자 줄이기", () => {
 
   it("마우스를 올렸을 때는 연도까지", () => {
     expect(fullMonth("202509")).toBe("2025년 9월");
+  });
+});
+
+describe("월 이름 칸", () => {
+  it("마지막 달에서 거꾸로 같은 간격이라 마지막 두 칸이 붙지 않는다", () => {
+    const idx = [...labelIndices(18)].sort((a, b) => a - b); // 18개월, 3칸마다
+    expect(idx).toEqual([2, 5, 8, 11, 14, 17]);
+    expect([...labelIndices(6)].length).toBe(6);
+  });
+});
+
+describe("기간 변화율", () => {
+  it("첫 값 대비 마지막 값", () => {
+    expect(periodChange([100, null, 110])).toBe(10);
+    expect(periodChange([200, 190])).toBe(-5);
+    expect(periodChange([null, 100])).toBeNull();
   });
 });
