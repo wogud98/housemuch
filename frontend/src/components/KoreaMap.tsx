@@ -67,6 +67,7 @@ import {
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
@@ -253,13 +254,32 @@ export default function KoreaMap() {
     (chatOpen && chatSide === "left");
   // 범례 높이를 재서 예산 패널이 그만큼 짧아지게(같은 왼쪽 자리라 겹치지 않게): 지도 바깥 상자의 CSS 변수로
   const legendBoxRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  // 범례 자리 정하기(한 곳): 높이는 예산 패널이 쓰고(--hm-legend-h), 좁은 창에서 아래 단추 줄과 가로로 겹치면
+  // 단추 줄 위로 올린다(--hm-legend-lift, lib/dockLayout). 범례·단추 줄·창 크기가 바뀔 때마다 다시 잰다
   useEffect(() => {
     const el = legendBoxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      el.parentElement?.style.setProperty("--hm-legend-h", `${el.offsetHeight}px`);
-    });
+    const dock = dockRef.current;
+    const host = el?.parentElement;
+    if (!el || !dock || !host) return;
+    let lift = 0;
+    const measure = () => {
+      const l = el.getBoundingClientRect();
+      const d = dock.getBoundingClientRect();
+      const visible = d.width > 0 && l.width > 0; // 숨겨진 쪽이 있으면 겹칠 일 없음
+      // 지금 올라가 있는 만큼을 빼서 "올리기 전" 자리로 계산한다(재고 → 올리고 → 다시 재도 같은 값)
+      const next = visible ? legendLift({ left: l.left, right: l.right, top: l.top + lift, bottom: l.bottom + lift }, d) : 0;
+      if (next !== lift) {
+        lift = next;
+        host.style.setProperty("--hm-legend-lift", `${lift}px`);
+      }
+      host.style.setProperty("--hm-legend-h", `${el.offsetHeight + lift}px`);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(dock);
+    ro.observe(host);
+    measure();
     return () => ro.disconnect();
   }, []);
   // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
@@ -1578,7 +1598,7 @@ export default function KoreaMap() {
         ref={legendBoxRef}
         // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
         // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
-        className={`pointer-events-none absolute bottom-8 left-4 [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+        className={`pointer-events-none absolute bottom-[calc(2rem+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
@@ -1607,6 +1627,7 @@ export default function KoreaMap() {
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
+        ref={dockRef}
         className={`pointer-events-none absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2 [&>*]:pointer-events-auto ${selectedCode || selectedComplexId != null ? "max-sm:hidden" : ""}`}
       >
         {/* 재리: 홈 버튼 왼쪽에 고정(사용자 결정 2026-11-24) */}

@@ -94,13 +94,14 @@ export default function DockPanel({
           }
         }}
         title={locked ? "로그인 후 이용할 수 있습니다" : undefined}
-        className={`hm-glass relative flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full pl-3 pr-3.5 text-[14px] font-medium ${locked ? "text-[#8e8e93]" : "text-[#1d1d1f]"}`}
+        className={`hm-glass relative flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full pl-3 pr-3.5 text-[14px] max-[479px]:gap-1.5 max-[479px]:px-3 font-medium ${locked ? "text-[#8e8e93]" : "text-[#1d1d1f]"}`}
       >
         {/* 자물쇠는 모든 잠긴 버튼에서 오른쪽 위 모서리(사용자 결정 2026-11-24) */}
         {locked && <LockMark className="absolute -right-1 -top-1.5" />}
         {icon}
-        {label}
-        {summary}
+        {/* 아주 좁은 창(480px 미만)은 아이콘만: 단추 줄이 화면 밖으로 넘치지 않게(사용자 보고 2026-11-26). 글자는 화면 읽기용으로 남김 */}
+        <span className="max-[479px]:sr-only">{label}</span>
+        {summary && <span className="contents max-[479px]:hidden">{summary}</span>}
         <svg
           width="12"
           height="12"
