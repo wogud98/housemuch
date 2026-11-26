@@ -1265,9 +1265,18 @@ export default function KoreaMap() {
       <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:p-5 [&>*]:pointer-events-auto">
         <div className="hm-glass flex h-12 w-full items-center gap-2.5 rounded-[14px] pl-4 pr-2 sm:w-[23.75rem]">
           {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo). 세로로 긴 글꼴이라 폭이 좁아 검색칸을 거의 줄이지 않는다. 소문자 s만 강조색 */}
-          <h1 className="shrink-0 select-none whitespace-nowrap font-[family-name:var(--font-logo)] text-[30px] font-normal leading-none tracking-[0.02em] text-[#1d1d1f]" aria-label="HOWs MUCH (하우스머치)">
-            HOW<span className="text-[#0071e3]">s</span>
-            <span className="ml-[0.3em]">MUCH</span>
+          {/* 로고를 누르면 처음 화면으로(선택 해제 + 한반도 전체, "처음 화면" 단추와 같음) */}
+          <h1 className="shrink-0">
+            <button
+              type="button"
+              onClick={resetView}
+              aria-label="HOWs MUCH (하우스머치) 처음 화면으로"
+              title="처음 화면으로"
+              className="select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[30px] font-normal leading-none tracking-[0.02em] text-[#1d1d1f] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3]"
+            >
+              HOW<span className="text-[#0071e3]">s</span>
+              <span className="ml-[0.3em]">MUCH</span>
+            </button>
           </h1>
           <SearchBox onSelect={onSearchSelect} />
         </div>
