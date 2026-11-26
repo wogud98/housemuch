@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     data_go_kr_service_key: SecretStr | None = None
     # 브이월드 오픈API 인증키. 행정구역 경계(지도 색칠용)를 받는 데 쓴다(T-005).
     vworld_api_key: SecretStr | None = None
+    # 어린이집정보공개포털(info.childcare.go.kr) Open API 인증키: 생활 시설 "어린이집"(2026-11-26 준비, 수집 기능은 다음 작업)
+    childcare_api_key: SecretStr | None = None
+    # 유치원알리미(e-childschoolinfo.moe.go.kr) Open API 인증키: 생활 시설 "유치원"(같은 날 준비)
+    kindergarten_api_key: SecretStr | None = None
     # 한국은행 경제통계(ECOS) 오픈API 인증키. 대출 계산기 기본 금리(예금은행 주담대 평균 금리)를 받는 데 쓴다.
     ecos_api_key: SecretStr | None = None
     # 상담 챗봇: 채팅 모델(무료 등급에서 새 사용자에게 열린 Flash 계열), 하루 질문 수(로그인 계정 기준, 5회 — 사용자 결정 2026-11-25)
