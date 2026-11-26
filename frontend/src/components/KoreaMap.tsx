@@ -22,6 +22,7 @@ import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
+import MorphBox from "@/components/MorphBox";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
 import SearchBox from "@/components/SearchBox";
@@ -1420,6 +1421,8 @@ export default function KoreaMap() {
           mode === "budget" ? "left-[24.25rem] hidden sm:block" : "left-4"
         }`}
       >
+        {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
+        <MorphBox stateKey={`${mode}:${legendFold.collapsed}`}>
         {mode === "budget" ? (
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend
@@ -1440,6 +1443,7 @@ export default function KoreaMap() {
             {...legendProps}
           />
         )}
+        </MorphBox>
       </div>
       {/* 홈·나침반·지도 설정: 화면 아래 가운데에 고정(사용자 결정 2026-11-24). 오른쪽 상세 패널이 열려도 밀리지 않는다 */}
       <div
