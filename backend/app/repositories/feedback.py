@@ -23,14 +23,15 @@ async def insert(
     return row
 
 
-async def mark_emailed(session: AsyncSession, feedback_id: int) -> None:
+async def mark_emailed(session: AsyncSession, ids: list[int]) -> None:
+    """메일로 보낸 것으로 표시(아침 정리 메일 한 통에 담긴 의견들)."""
     await session.execute(
-        update(Feedback).where(Feedback.id == feedback_id).values(emailed_at=datetime.now(UTC))
+        update(Feedback).where(Feedback.id.in_(ids)).values(emailed_at=datetime.now(UTC))
     )
 
 
-async def not_emailed(session: AsyncSession, limit: int = 50) -> list[Feedback]:
-    """메일을 아직 못 보낸 의견(오래된 것부터). 메일 설정 뒤 다시 보내기용."""
+async def not_emailed(session: AsyncSession, limit: int = 500) -> list[Feedback]:
+    """메일로 아직 안 보낸 의견(받은 순서). 아침 정리 메일용."""
     stmt = select(Feedback).where(Feedback.emailed_at.is_(None)).order_by(Feedback.id).limit(limit)
     return list((await session.scalars(stmt)).all())
 

@@ -1,14 +1,17 @@
-"""의견 보내기 규칙(순수 함수, 사용자 요청 2026-11-26): 받은 글 다듬기·검사와 운영자에게 보낼 메일 만들기."""
+"""의견 보내기 규칙(순수 함수, 사용자 요청 2026-11-26): 받은 글 다듬기·검사와 매일 아침 운영자에게 보낼 정리 메일."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from email.message import EmailMessage
 
 MIN_CHARS = 5
 MAX_CHARS = 2000
 MAX_CONTACT = 200
 MAX_PAGE = 200
+# 스팸 방지(사용자 결정 2026-11-26): 한 사람(접속 IP)당 하루 5번. 분당 1번은 미들웨어(domain/rate_limit)
+DAILY_PER_IP = 5
 
 
 class FeedbackInvalidError(ValueError):
@@ -40,33 +43,51 @@ def clean(message: str, contact: str | None, page: str | None) -> FeedbackDraft:
     return FeedbackDraft(text, _one_line(contact, MAX_CONTACT), _one_line(page, MAX_PAGE))
 
 
-def build_email(
-    draft: FeedbackDraft,
-    *,
-    feedback_id: int,
-    nickname: str | None,
-    received_at: datetime,
-    to_addr: str,
-    from_addr: str,
+@dataclass(frozen=True)
+class DigestItem:
+    feedback_id: int
+    received_at: datetime  # UTC
+    nickname: str | None  # None = 비회원
+    draft: FeedbackDraft
+
+
+def _area(page: str | None) -> str:
+    """보던 화면의 첫 칸(시세·살 수 있는 곳 등)으로 묶는다."""
+    return (page or "").split(" · ")[0] or "알 수 없음"
+
+
+def build_digest(
+    items: list[DigestItem], *, day: datetime, to_addr: str, from_addr: str, tz: timezone
 ) -> EmailMessage:
-    """운영자에게 보낼 메일. 제목에 번호·앞부분, 본문에 보낸 사람(닉네임 또는 비회원)·연락처·화면·내용."""
-    head = draft.message.replace("\n", " ")[:30]
+    """하루치 의견을 한 통으로 정리(사용자 결정 2026-11-26: 매일 아침 7시). AI 요약 없이 코드로:
+    화면별·회원별 건수 → 건별 내용(받은 순서). 이메일을 남긴 건은 맨 아래에 모아 답장하기 쉽게."""
+    by_area = Counter(_area(i.draft.page) for i in items)
+    members = sum(1 for i in items if i.nickname)
     msg = EmailMessage()
-    msg["Subject"] = f"[하우스머치 의견 #{feedback_id}] {head}"
+    msg["Subject"] = f"[하우스머치 의견] {day.astimezone(tz):%m월 %d일} 아침 정리 · {len(items)}건"
     msg["From"] = from_addr
     msg["To"] = to_addr
-    if draft.contact and "@" in draft.contact and "\n" not in draft.contact:
-        msg["Reply-To"] = draft.contact  # 이메일을 남겼으면 바로 답장할 수 있게
-    msg.set_content(
-        "\n".join(
-            [
-                f"받은 시각: {received_at:%Y-%m-%d %H:%M} (UTC)",
-                f"보낸 사람: {nickname or '비회원'}",
-                f"연락처: {draft.contact or '(남기지 않음)'}",
-                f"보던 화면: {draft.page or '(알 수 없음)'}",
-                "",
-                draft.message,
-            ]
-        )
-    )
+    lines = [
+        f"새 의견 {len(items)}건 (회원 {members} · 비회원 {len(items) - members})",
+        "화면별: " + ", ".join(f"{a} {n}건" for a, n in by_area.most_common()),
+        "",
+    ]
+    for i in items:
+        d = i.draft
+        lines += [
+            "─" * 30,
+            f"#{i.feedback_id} · {i.received_at.astimezone(tz):%m/%d %H:%M} · {i.nickname or '비회원'}"
+            + (f" · 연락처 {d.contact}" if d.contact else ""),
+            f"화면: {d.page or '(알 수 없음)'}",
+            d.message,
+            "",
+        ]
+    replies = [
+        f"#{i.feedback_id} {i.draft.contact}"
+        for i in items
+        if i.draft.contact and "@" in i.draft.contact
+    ]
+    if replies:
+        lines += ["─" * 30, "답장할 이메일:", *replies]
+    msg.set_content("\n".join(lines))
     return msg

@@ -12,11 +12,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError
-from app.api.v1.deps import require_member
+from app.api.v1.deps import request_ip, require_member
 from app.core.config import Environment, get_settings
 from app.db.redis import redis_dep
 from app.db.session import get_session
-from app.domain.rate_limit import client_ip
 from app.models.auth import User
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat import KV, Quota, QuotaExceededError, ServiceBusyError, ask, quota_reset_at
@@ -55,11 +54,7 @@ DEVICE_COOKIE_DAYS = 365
 def _quota(user: User, request: Request, device: str | None) -> Quota:
     """상담은 로그인하고 첫 동의(만 14세·처리방침)를 마친 사용자만(사용자 결정 2026-11-24, 확인은 deps.require_member).
     질문 수는 계정·기기(브라우저 쿠키)·IP를 함께 센다(한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게, 2026-11-25)."""
-    peer = request.client.host if request.client else None
-    ip = client_ip(
-        request.headers.get("x-forwarded-for"), peer, get_settings().forwarded_client_hops
-    )
-    return Quota(account=f"user:{user.id}", device=device, ip=ip)
+    return Quota(account=f"user:{user.id}", device=device, ip=request_ip(request))
 
 
 def _device_id(hm_device: str | None) -> tuple[str, bool]:

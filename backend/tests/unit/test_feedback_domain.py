@@ -1,10 +1,12 @@
 """의견 보내기 규칙(app/domain/feedback.py)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from app.domain.feedback import MAX_CHARS, FeedbackInvalidError, build_email, clean
+from app.domain.feedback import MAX_CHARS, DigestItem, FeedbackInvalidError, build_digest, clean
+
+KST = timezone(timedelta(hours=9))
 
 
 def test_clean_trims_and_checks_length() -> None:
@@ -21,30 +23,39 @@ def test_control_characters_are_removed() -> None:
     assert clean("안녕\x00하세요\x07!!", None, None).message == "안녕하세요!!"
 
 
-def test_email_has_sender_page_and_reply_to() -> None:
-    d = clean("거래 내역이 더 보였으면 좋겠어요", "user@example.com", "지역: 서초구 잠원동")
-    msg = build_email(
-        d,
-        feedback_id=7,
-        nickname="재리",
-        received_at=datetime(2026, 11, 26, 13, 0, tzinfo=UTC),
-        to_addr="owner@example.com",
-        from_addr="bot@example.com",
+def _item(fid: int, msg: str, nickname: str | None, contact: str | None, page: str) -> DigestItem:
+    return DigestItem(
+        fid, datetime(2026, 11, 26, 13, fid, tzinfo=UTC), nickname, clean(msg, contact, page)
     )
-    assert msg["Subject"].startswith("[하우스머치 의견 #7] 거래 내역이")
-    assert msg["Reply-To"] == "user@example.com"
-    body = msg.get_content()
-    assert "보낸 사람: 재리" in body and "보던 화면: 지역: 서초구 잠원동" in body
 
 
-def test_reply_to_only_for_email_like_contact() -> None:
-    d = clean("전화로 연락 주세요 부탁해요", "010-0000-0000", None)
-    msg = build_email(
-        d,
-        feedback_id=1,
-        nickname=None,
-        received_at=datetime.now(UTC),
+def test_digest_summarizes_and_lists_each_feedback() -> None:
+    items = [
+        _item(
+            1, "거래 내역이 더 보였으면 좋겠어요", "재리팬", None, "시세 · apartment · 지역: 잠원동"
+        ),
+        _item(
+            2,
+            "예산 입력이 어려워요 설명 부탁",
+            None,
+            "user@example.com",
+            "살 수 있는 곳 · apartment · 지도",
+        ),
+        _item(3, "지도 색을 더 고르고 싶어요", None, "010-0000-0000", "시세 · officetel · 지도"),
+    ]
+    msg = build_digest(
+        items,
+        day=datetime(2026, 11, 26, 22, 0, tzinfo=UTC),
         to_addr="o@x.kr",
         from_addr="b@x.kr",
+        tz=KST,
     )
-    assert msg["Reply-To"] is None and "보낸 사람: 비회원" in msg.get_content()
+    assert msg["Subject"] == "[하우스머치 의견] 11월 27일 아침 정리 · 3건"  # 한국 시간 날짜
+    body = msg.get_content()
+    assert "회원 1 · 비회원 2" in body and "시세 2건, 살 수 있는 곳 1건" in body
+    assert (
+        "#1 · 11/26 22:01 · 재리팬" in body
+        and "#2 · 11/26 22:02 · 비회원 · 연락처 user@example.com" in body
+    )
+    # 답장할 이메일은 이메일 모양인 것만 맨 아래에 모은다
+    assert body.rstrip().endswith("답장할 이메일:\n#2 user@example.com")

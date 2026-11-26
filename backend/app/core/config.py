@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     # 환경변수 이름은 필드 이름의 대문자다. 예: env → ENV, database_url → DATABASE_URL
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    def ip_secret(self) -> str:
+        """IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET, 없으면 개발용 고정값)."""
+        return self.quota_hash_secret.get_secret_value() if self.quota_hash_secret else "dev"
+
     env: Environment = Environment.DEVELOPMENT
     llm_tier: LlmTier = LlmTier.FREE
 
@@ -78,6 +82,7 @@ class Settings(BaseSettings):
     chat_total_daily_limit: int = 260
     # IP를 해시할 때 섞는 비밀값(운영은 SSM QUOTA_HASH_SECRET). 없으면 고정 개발용 값
     quota_hash_secret: SecretStr | None = None
+    # (값을 꺼내는 곳은 ip_secret() 한 곳 — 상담 질문 수·의견 하루 횟수가 함께 쓴다)
     # 질문 이해(분류)는 가볍고 빠른 모델 먼저(0.9초, 2026-11-25 운영 실측: flash 3.1초와 같은 결과)
     gemini_classify_models: list[str] = ["gemini-flash-lite-latest", "gemini-flash-latest"]
     # 모델의 "생각" 단계. 기본값(켜짐)은 출력 토큰의 80~95%가 생각이라 답변 7~28초 → low로 2~3초(같은 실측)

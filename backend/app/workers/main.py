@@ -68,6 +68,16 @@ async def purge_feedback(ctx: dict[str, Any]) -> int:
         return await feedback_svc.purge_old(session, datetime.now(KST))
 
 
+async def feedback_digest(ctx: dict[str, Any]) -> int:
+    """매일 아침 7시: 어제부터 쌓인 의견을 정리 메일 한 통으로(사용자 결정 2026-11-26). 메일 설정이 없으면 건너뜀."""
+    mailer = feedback_svc.mailer_from_settings()
+    if mailer is None:
+        logger.info("의견 메일 설정이 없어 정리 메일을 건너뜀(의견은 DB에 쌓임)")
+        return 0
+    async with make_sessionmaker(get_engine())() as session:
+        return await feedback_svc.send_digest(session, mailer, datetime.now(KST))
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
     logger.info("worker started")
@@ -80,7 +90,13 @@ class WorkerSettings:
     on_startup = startup
     # cron 시각을 한국 시간으로 해석한다(컨테이너는 UTC로 돈다).
     timezone = KST
-    functions: ClassVar[list[Any]] = [heartbeat, recompute_stats, daily_refresh, purge_feedback]
+    functions: ClassVar[list[Any]] = [
+        heartbeat,
+        recompute_stats,
+        daily_refresh,
+        purge_feedback,
+        feedback_digest,
+    ]
     cron_jobs: ClassVar[list[Any]] = [
         cron(heartbeat, minute=0),  # 매시 정각
         # 매일 새벽 4시(KST). 약 3,100회 호출이라 기본 제한 시간(5분)으로는 부족해 1시간을 준다.

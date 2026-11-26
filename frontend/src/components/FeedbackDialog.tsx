@@ -9,7 +9,7 @@ const MIN = 5;
 const MAX = 2000;
 
 /**
- * 의견 보내기 창(사용자 요청 2026-11-26). 보낸 의견은 개발자(김재리)에게 메일로 바로 전달된다.
+ * 의견 보내기 창(사용자 요청 2026-11-26). 보낸 의견은 매일 아침 7시 정리 메일로 개발자(김재리)에게 전달된다.
  * 로그인하지 않아도 보낼 수 있고, 답장을 원하면 연락처를 남긴다(선택). page는 보내던 화면(서버가 함께 저장).
  */
 export default function FeedbackDialog({ page, onClose, cls }: { page: string; onClose: () => void; cls?: string }) {
@@ -60,7 +60,7 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
             {/* 안내 문구는 문장마다 한 줄(문장 중간 줄바꿈 금지) */}
             <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
               <span>불편한 점, 있었으면 하는 기능을 알려 주세요.</span>
-              <span>개발자 김재리에게 바로 전달돼요.</span>
+              <span>매일 아침 개발자 김재리에게 모아서 전달돼요.</span>
             </p>
           </div>
           <label htmlFor={`${id}-msg`} className="sr-only">

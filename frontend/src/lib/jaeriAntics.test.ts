@@ -20,8 +20,8 @@ describe("재리 혼자 놀기", () => {
   });
 
   it("꼬리·그루밍은 제자리에서 그림만 바뀐다(통통하면 통통 그림)", () => {
-    const frames = new Set([0, 400, 800].map((t) => anticFrame("tail", t, false).sprite));
-    expect(frames).toEqual(new Set(["tail_1", "tail_2"]));
+    const frames = new Set([0, 400, 800, 1200].map((t) => anticFrame("tail", t, false).sprite));
+    expect(frames).toEqual(new Set(["tail_1", "tail_2", "tail_3"]));
     expect(anticFrame("groom", 0, true).sprite).toBe("chubby_1");
     expect(anticFrame("tail", 0, false).x).toBe(0);
   });

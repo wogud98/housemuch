@@ -15,6 +15,7 @@ export type AnticSprite =
   | "groom_3"
   | "tail_1"
   | "tail_2"
+  | "tail_3"
   | "chubby_1"
   | "chubby_tail_1"
   | "chubby_tail_2"
@@ -31,6 +32,7 @@ export const SPRITE_PX: Record<AnticSprite, readonly [number, number]> = {
   groom_3: [252, 279],
   tail_1: [346, 288],
   tail_2: [346, 288],
+  tail_3: [346, 288], // 꼬리 잔상이 그려진 그림(사용자 결정 2026-11-26: 그대로 씀)
   chubby_1: [276, 284],
   chubby_tail_1: [276, 284],
   chubby_tail_2: [276, 284],
@@ -75,7 +77,9 @@ const cycle = <T,>(frames: readonly T[], t: number, ms: number): T => frames[Mat
 export function anticFrame(a: Antic, t: number, fat: boolean, r = 0): AnticFrame {
   const still = { x: 0, flip: false, say: null };
   if (a === "tail") {
-    const frames: AnticSprite[] = fat ? ["chubby_tail_1", "chubby_tail_2", "chubby_tail_3", "chubby_tail_2"] : ["tail_1", "tail_2"];
+    const frames: AnticSprite[] = fat
+      ? ["chubby_tail_1", "chubby_tail_2", "chubby_tail_3", "chubby_tail_2"]
+      : ["tail_1", "tail_3", "tail_2", "tail_3"];
     return { ...still, sprite: cycle(frames, t, 350) };
   }
   if (a === "groom") {
