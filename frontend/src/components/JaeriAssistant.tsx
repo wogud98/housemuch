@@ -228,7 +228,13 @@ export default function JaeriAssistant({
   };
 
   return (
-    <div ref={slotRef} className={SLOT} style={{ width: 104 * scale, height: 110 * scale }}>
+    // 상담 창이 열려 있으면 지도 위 재리는 숨긴다(사용자 요청 2026-11-26). 자리는 남겨 옆 단추가 움직이지 않게
+    <div
+      ref={slotRef}
+      className={`${SLOT} ${chatOpen ? "invisible" : ""}`}
+      aria-hidden={chatOpen || undefined}
+      style={{ width: 104 * scale, height: 110 * scale }}
+    >
       {open && (
         <section
           aria-label="재리"
@@ -364,7 +370,6 @@ export default function JaeriAssistant({
         aria-label={alert ? "상담 답이 왔어요. 상담 열기" : pose === "sleep" ? "잠든 재리 깨우기" : "재리에게 물어보기"}
         title={pose === "sleep" ? "쿨쿨… 누르면 깨요" : "재리에게 물어보기"}
         className="group absolute bottom-0 right-0 block select-none"
-        style={{ zoom: scale }} // 그림·알림 표시를 함께 키우고 줄인다(말풍선 글자 크기는 그대로)
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img
@@ -372,7 +377,9 @@ export default function JaeriAssistant({
           src={poseSrc(pose)}
           alt={POSE_ALT[pose]}
           draggable={false}
-          className={`hm-jaeri pointer-events-none object-contain ${pose === "sleep" ? "h-[62px] w-[150px]" : "h-[110px] w-[96px]"} drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
+          // 크기는 창 크기 배율로 직접(zoom은 브라우저마다 달라 2026-11-26 크기가 안 바뀐다는 의견 → 너비·높이를 계산해 지정)
+          style={pose === "sleep" ? { width: 150 * scale, height: 62 * scale } : { width: 96 * scale, height: 110 * scale }}
+          className={`hm-jaeri pointer-events-none object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 group-hover:-translate-y-1 ${treat?.kind === "play" ? "hm-hop" : ""}`}
         />
         {treat?.kind === "churu" && <ChuruStick />}
         {treat?.kind === "play" && <FeatherToy />}
