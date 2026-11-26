@@ -190,6 +190,8 @@ export default function KoreaMap() {
   const goBackRef = useRef<(duration?: number) => void>(() => {});
   const regionScrollRef = useRef(0); // 지역 패널 본문 스크롤(단지로 갔다 돌아올 때 되살림)
   const [restoreScroll, setRestoreScroll] = useState<number | null>(null);
+  // 되살릴 스크롤은 되돌아간 그 지역에만: 다른 지역을 고르면 버린다
+  const [restoreFor, setRestoreFor] = useState<string | null>(null);
   const [housingType, setHousingType] = useState<HousingType>("apartment");
   const [stats, setStats] = useState<MapStats | null>(null);
   // 색 기준: 보이는 지역끼리(기본) 또는 전국. 범례가 실제로 쓰는 경계값과 기준을 함께 둔다
@@ -1348,7 +1350,10 @@ export default function KoreaMap() {
     if (entry.sel) {
       setSelectedComplexId(entry.sel.complexId);
       setSelectedCode(entry.sel.code);
-      if (entry.sel.scroll) setRestoreScroll(entry.sel.scroll);
+      if (entry.sel.scroll) {
+        setRestoreScroll(entry.sel.scroll);
+        setRestoreFor(entry.sel.code);
+      }
     }
   };
   useEffect(() => {
@@ -1655,7 +1660,7 @@ export default function KoreaMap() {
               onScrollPos={(y) => {
                 regionScrollRef.current = y;
               }}
-              restoreScroll={restoreScroll}
+              restoreScroll={restoreFor === code ? restoreScroll : null}
               onScrollRestored={clearRestoreScroll}
             />
           )}

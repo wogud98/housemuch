@@ -347,3 +347,21 @@ async def test_understood_missing_and_form_values(client: AsyncClient) -> None:
 
     bad = await client.post("/chat", json={"question": "x", "values": {"savings": -1}})
     assert bad.status_code == 422
+
+
+async def test_llm_smalltalk_refund_is_capped(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LLM이 잡담으로 본 질문은 질문 수를 되돌리지만, 3시간 구간에 정해진 횟수까지만(공짜 LLM 호출 남용 방지)."""
+
+    async def smalltalk(q: str, h: list[dict[str, str]], known: str = "") -> Classification:
+        return Classification(category=Category.SMALLTALK)
+
+    monkeypatch.setattr(llm_steps, "classify", smalltalk)
+    monkeypatch.setattr(chat_svc, "SMALLTALK_REFUND_LIMIT", 2)
+    seen = [
+        (await client.post("/chat", json={"question": "개꿀"})).json()["remaining"]
+        for _ in range(4)
+    ]
+    assert seen[:2] == [LIMIT, LIMIT]  # 2번은 되돌림
+    assert seen[2:] == [LIMIT - 1, LIMIT - 2]  # 그 뒤로는 센다

@@ -258,7 +258,7 @@ export default function JaeriAssistant({
       ref={slotRef}
       // 상담 창과 같은 0.45초로 흐려지며 숨고 나타난다(예전엔 뚝 사라짐, 2026-11-26)
       className={`${SLOT} transition-opacity duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${chatOpen ? "pointer-events-none opacity-0" : "opacity-100"}`}
-      aria-hidden={chatOpen || undefined}
+      inert={chatOpen} // 숨긴 동안 키보드·화면 낭독기도 닿지 않게(aria-hidden만으로는 Tab이 들어감)
       style={{ width: 104 * scale, height: 110 * scale }}
     >
       {/* 말풍선·메뉴·한마디: 들어오고 나가는 움직임(Presence, 2026-11-26) */}

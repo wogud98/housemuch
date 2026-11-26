@@ -120,6 +120,19 @@ async def consume_quota(kv: KV, client: "str | Quota") -> int:
     return min(remaining)
 
 
+SMALLTALK_REFUND_LIMIT = 10
+
+
+async def _smalltalk_refund_allowed(kv: KV, client: "str | Quota") -> bool:
+    """이번 3시간 구간에 잡담으로 되돌려 준 횟수가 한도 안인가(계정 기준)."""
+    account = _as_quota(client).counters()[0]  # 계정 카운터(구간 이름이 붙은 키)
+    key = account.key.replace("chat:quota:", "chat:quota:smalltalk:", 1)
+    used = int(await kv.incr(key))
+    if used == 1:
+        await kv.expire(key, 2 * 24 * 3600)
+    return used <= SMALLTALK_REFUND_LIMIT
+
+
 async def refund_quota(kv: KV, client: "str | Quota") -> None:
     """서비스 쪽 장애(LLM 몰림)·잡담·취소로 답하지 못한 질문은 세지 않는다(모든 카운터에서)."""
     for c in _as_quota(client).counters():
@@ -155,7 +168,9 @@ async def ask(
     try:
         async with asyncio.timeout(ANSWER_TIMEOUT_S):  # 무기한 기다리지 않게
             res, smalltalk = await _ask(session, kv, req, remaining, on_stage)
-            if smalltalk:  # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다
+            # 규칙이 모르는 잡담을 LLM이 잡은 경우: 질문 수를 쓰지 않는다. 다만 잡담을 반복해 LLM을 공짜로
+            # 부르지 못하게 3시간 구간에 SMALLTALK_REFUND_LIMIT번까지만 되돌린다(2026-11-26 검토)
+            if smalltalk and await _smalltalk_refund_allowed(kv, client):
                 await refund_quota(kv, client)
                 res = res.model_copy(update={"remaining": remaining + 1})
             return res
@@ -173,6 +188,16 @@ async def ask(
         await refund_quota(kv, client)
         logger.warning("상담 LLM 호출 실패: %s", type(e).__name__)
         raise ProviderUnavailableError from e
+
+
+def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
+    """화면 입력 칸 값. 지역 칸도 질문 글처럼 개인 식별 정보를 지운 뒤 쓴다(전화번호 등을 적는 경우, 2026-11-26 검토)."""
+    if req.values is None:
+        return None
+    v = req.values.model_dump(exclude_none=True)
+    if "region_name" in v:
+        v["region_name"] = scrub(v["region_name"])
+    return v
 
 
 async def _ask(
@@ -207,7 +232,7 @@ async def _ask(
         state.get("history", []),
         state.get("slots", {}),
         on_stage=on_stage,
-        form=req.values.model_dump(exclude_none=True) if req.values else None,
+        form=_scrubbed_values(req),
     )
     kind, answer, slots = out.kind, out.answer, out.slots
 

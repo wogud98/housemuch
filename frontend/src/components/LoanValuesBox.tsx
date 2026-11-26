@@ -173,7 +173,7 @@ function ValuesForm({
                 onChange={(e) => set(k, e.target.value)}
                 inputMode={k === "region_name" ? "text" : "numeric"}
                 placeholder={k === "region_name" ? "예: 경기도 구리시" : k === "savings" ? "예: 15000" : "예: 7000"}
-                maxLength={k === "region_name" ? 50 : 12}
+                maxLength={k === "region_name" ? 50 : 9} // 금액은 만 원 단위 9자리(1조 원)까지: 서버 범위와 맞춤
                 autoComplete="off"
                 className="h-10 min-w-0 flex-1 rounded-[10px] bg-white px-3 text-[15px] shadow-[0_0_0_0.5px_rgba(0,0,0,0.12)] outline-none focus:shadow-[0_0_0_2px_#0071e3]"
               />

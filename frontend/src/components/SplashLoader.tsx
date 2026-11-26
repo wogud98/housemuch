@@ -57,9 +57,10 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
     target.current = s;
   });
   useEffect(() => {
+    if (gone) return; // 로딩 화면이 사라지면 멈춘다
     const t = window.setInterval(() => setShown((v) => nextProgress(v, target.current)), 100);
     return () => window.clearInterval(t);
-  }, []);
+  }, [gone]);
   if (gone) return null;
   if (compact)
     return (

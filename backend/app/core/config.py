@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # 1인 질문 수: 한국 시간 3시간 구간(00·03·06…시)마다 이만큼(사용자 결정 2026-11-26: 3시간마다 10회).
     # 이름의 daily는 예전 이름(운영 SSM 키와 맞추려고 유지), 실제 단위는 chat_quota_window_hours
     chat_daily_limit: int = 10
-    chat_quota_window_hours: int = 3
+    chat_quota_window_hours: int = 3  # 24의 약수만(구간이 자정에 맞게, 아래 검사)
     # 한 사람이 계정을 여러 개 만들어 한도를 늘리지 못하게 기기(브라우저)·IP 단위로도 센다(domain/quota.py, 같은 구간)
     chat_device_daily_limit: int = 10
     chat_ip_daily_limit: int = 20  # 가족·회사처럼 IP를 같이 쓰는 경우를 생각해 1명 한도의 2배
@@ -94,6 +94,12 @@ class Settings(BaseSettings):
         if self.rate_limit_enabled is None:
             return self.env is Environment.PRODUCTION
         return self.rate_limit_enabled
+
+    @model_validator(mode="after")
+    def _window_divides_day(self) -> "Settings":
+        if self.chat_quota_window_hours not in (1, 2, 3, 4, 6, 8, 12, 24):
+            raise ValueError("CHAT_QUOTA_WINDOW_HOURS는 24의 약수(1·2·3·4·6·8·12·24)여야 합니다")
+        return self
 
     @model_validator(mode="after")
     def _forbid_free_llm_in_production(self) -> Self:

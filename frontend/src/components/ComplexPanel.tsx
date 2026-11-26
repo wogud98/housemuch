@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import BackButton from "@/components/BackButton";
@@ -43,6 +43,8 @@ export default function ComplexPanel({
     setFloorFilter(null);
   }
   const detail = result?.id === complexId ? (result.detail ?? null) : null;
+  // 같은 조건에서 가장 최근 거래(그 거래의 오르내림만 색): 목록마다 한 번만 계산(줄마다 다시 세면 거래 수의 제곱만큼 느려짐)
+  const latestSet = useMemo(() => latestInUnit(detail?.trades ?? []), [detail]);
   const error = result?.id === complexId ? (result.error ?? null) : null;
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export default function ComplexPanel({
   return (
     <section
       aria-label="단지 상세"
-      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[var(--hm-panel-w,23.75rem)] relative"
+      className="hm-sheet flex max-h-[60dvh] w-full flex-col overflow-hidden sm:max-h-[calc(100dvh-var(--hm-top,1rem)-5.5rem)] sm:w-[var(--hm-panel-w,23.75rem)] sm:max-w-[calc(100vw-2rem)] relative"
     >
       <PanelResizer />
       <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
@@ -118,7 +120,7 @@ export default function ComplexPanel({
               ) : (
                 <ul className="divide-y divide-[#e5e5ea] text-[14px]">
                   {sortTrades(filterTrades(detail.trades, { area: areaFilter, floor: floorFilter }), sortKey, sortDir).map((t, i) => (
-                    <li key={`${t.deal_date}-${i}`} className="flex items-center justify-between gap-3 px-4 py-2.5 tabular-nums transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)]">
+                    <li key={`${t.deal_date}-${t.price_krw}-${t.area_m2}-${t.floor}-${t.complex_name ?? ""}-${i}`} className="flex items-center justify-between gap-3 px-4 py-2.5 tabular-nums transition-colors duration-150 hover:bg-[rgba(0,113,227,0.07)]">
                       <span className="text-[#3a3a3c]">
                         {t.deal_date.replaceAll("-", ".")}
                         {t.area_m2 != null && (
@@ -137,7 +139,7 @@ export default function ComplexPanel({
                       {/* 화살표는 늘 같은 폭의 칸에(있든 없든 금액 앞 같은 자리, 2026-11-26) */}
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="flex w-[4.75rem] justify-start">
-                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} muted={!latestInUnit(detail.trades).has(t)} />
+                          <PriceArrow price={t.price_krw} prev={t.prev_price_krw} prevDate={t.prev_deal_date} dealDate={t.deal_date} area={t.area_m2} floor={t.floor} muted={!latestSet.has(t)} />
                         </span>
                         <span className="w-[6.5rem] text-right font-semibold">{formatKrwExact(t.price_krw)}</span>
                       </span>

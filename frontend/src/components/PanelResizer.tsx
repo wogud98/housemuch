@@ -34,6 +34,10 @@ export function useSavedPanelWidth(): void {
  * 컴퓨터 화면에서만(휴대폰은 패널이 아래에서 올라와 폭 조절이 없다).
  */
 export default function PanelResizer() {
+  // 끄는 도중 패널이 닫혀도 커서가 ↔로 남지 않게
+  useEffect(() => () => {
+    document.body.style.cursor = "";
+  }, []);
   const save = (px: number | null) => {
     try {
       if (px == null) window.localStorage.removeItem(KEY);

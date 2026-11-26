@@ -19,6 +19,12 @@ const ARROW = [
   "..#####..",
 ];
 // 가장 작은 변화(3% 미만)도 눈에 띄게 14px부터(사용자 의견 2026-11-26: 1.5% 화살표가 너무 작음)
+/** 칸 그림 → 한 개의 path(칸마다 rect를 그리면 거래가 많은 단지에서 화면 요소가 수만 개가 됨) */
+function cellsPath(ch: string): string {
+  return ARROW.flatMap((row, y) => [...row].map((c, x) => (c === ch ? `M${x} ${y}h1v1h-1z` : ""))).join("");
+}
+const OUTLINE_PATH = cellsPath("#");
+const FILL_PATH = cellsPath("o");
 const SIZE = { flat: 12, small: 14, mid: 16, big: 18 } as const;
 
 function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; muted?: boolean }) {
@@ -32,11 +38,8 @@ function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; mute
       aria-hidden="true"
       className={`hm-arrow-3d flex-none ${c.dir === "down" ? "rotate-180" : ""}`}
     >
-      {ARROW.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === "." ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={ch === "#" ? "#1d1d1f" : fill} />,
-        ),
-      )}
+      <path d={OUTLINE_PATH} fill="#1d1d1f" />
+      <path d={FILL_PATH} fill={fill} />
     </svg>
   );
 }
