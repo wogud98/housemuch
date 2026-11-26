@@ -16,7 +16,8 @@ const FADE_MS = 600;
 
 /**
  * 처음 열 때의 로딩 화면(사용자 시안 hows-much-loader.html을 사이트 디자인에 맞춤, 2026-11-24).
- * 바다는 지도 바다색, 지도 조각은 기본 색 체계(그라파이트), 핀·강조 지역은 선택 테두리 파랑, 워드마크의 s는 형광 연두.
+ * 바다는 지도 바다색, 지도 조각은 기본 색 체계(그라파이트), 핀·강조 지역은 선택 테두리 파랑.
+ * 2026-11-26: 로고 테마(픽셀 글꼴·진한 테두리·블록 그림자)로 워드마크·글·진행 막대·마크를 통일(globals.css 끝).
  * 진행 막대는 실제 단계(지도 준비 → 실거래가 받기 → 경계 그리기 → 첫 화면 완성)를 따른다.
  * 서버가 그린 HTML에 처음부터 들어 있어 스크립트가 뜨기 전부터 보인다.
  */
@@ -122,10 +123,10 @@ export default function SplashLoader({ stage }: { stage: LoadStage }) {
           </svg>
         </div>
 
-        {/* 워드마크: 상단 로고와 같은 모양, s만 형광 연두(커서·자물쇠와 같은 색) */}
+        {/* 워드마크: 상단 로고와 같은 픽셀 글꼴·입체 그림자, s는 로고와 같은 밝은 파랑(2026-11-26) */}
         <div className="hm-loader-brand">
-          HOW<span className="text-[#c2ff2e]">s</span>
-          <span className="ml-[0.28em]">MUCH</span>
+          HOW<span className="text-[#4da3ff]">s</span>
+          <span className="ml-[0.3em]">MUCH</span>
         </div>
         <div className="hm-loader-msg">
           {s.text}

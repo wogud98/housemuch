@@ -845,3 +845,68 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
     transition: none;
   }
 }
+
+/* 로딩 화면을 로고 테마로(사용자 요청 2026-11-26): 픽셀 글꼴 + 진한 테두리 + 오른쪽 아래로 밀어낸 블록 그림자.
+   워드마크·글·진행 막대·마크(지도 타일·핀)에 같은 표현을 쓴다 */
+.hm-loader .hm-loader-brand {
+  font-family: var(--font-logo), monospace;
+  font-weight: 400;
+  font-size: clamp(64px, 11vw, 104px);
+  line-height: 0.5;
+  letter-spacing: 0.02em;
+  color: #f2f2f4;
+  padding: 0.12em 0 0.18em;
+  text-shadow:
+    2px 0 0 #1d1d1f, -2px 0 0 #1d1d1f, 0 2px 0 #1d1d1f, 0 -2px 0 #1d1d1f,
+    2px 2px 0 #1d1d1f, -2px 2px 0 #1d1d1f, 2px -2px 0 #1d1d1f, -2px -2px 0 #1d1d1f,
+    3px 3px 0 #2c2c2e, 4px 4px 0 #2c2c2e, 5px 5px 0 #2c2c2e, 6px 6px 0 #2c2c2e,
+    7px 7px 0 #2c2c2e, 8px 8px 0 #2c2c2e, 9px 9px 0 #2c2c2e,
+    10px 12px 18px rgba(0, 0, 0, 0.3);
+}
+.hm-loader .hm-loader-msg {
+  font-weight: 700;
+  color: #f2f2f4;
+  text-shadow:
+    1px 0 0 #1d1d1f, -1px 0 0 #1d1d1f, 0 1px 0 #1d1d1f, 0 -1px 0 #1d1d1f,
+    1px 1px 0 #1d1d1f, -1px 1px 0 #1d1d1f, 1px -1px 0 #1d1d1f, -1px -1px 0 #1d1d1f,
+    2px 2px 0 #2c2c2e, 3px 3px 0 #2c2c2e;
+}
+/* 진행 막대: 둥근 막대 대신 픽셀 칸이 차오르는 블록 막대 */
+.hm-loader .hm-loader-bar {
+  height: 14px;
+  border-radius: 0;
+  border: 2px solid #1d1d1f;
+  background: rgba(242, 242, 244, 0.35);
+  box-shadow: 4px 4px 0 #2c2c2e;
+}
+.hm-loader .hm-loader-bar i {
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, #f2f2f4 0 8px, transparent 8px 10px);
+  transition: width 0.45s steps(6, end);
+}
+/* 마크(지도 타일): 둥근 유리 판 → 진한 테두리 + 블록 그림자, 핀도 같은 입체 그림자 */
+.hm-loader .hm-loader-tile {
+  border: 3px solid #1d1d1f;
+  border-radius: 18%;
+  box-shadow:
+    10px 10px 0 #2c2c2e,
+    10px 16px 30px rgba(0, 0, 0, 0.3);
+}
+.hm-loader .hm-ld-pin path {
+  stroke: #1d1d1f;
+}
+.hm-loader .hm-ld-pin {
+  filter: drop-shadow(6px 6px 0 #2c2c2e);
+}
+/* 다시 방문했을 때 위쪽 작은 표시도 같은 테마 */
+.hm-loader-mini {
+  border: 2px solid #1d1d1f;
+  box-shadow: 3px 3px 0 #2c2c2e;
+  font-weight: 600;
+}
+.hm-loader-mini-spin {
+  border-radius: 0;
+  border: 2px solid #1d1d1f;
+  border-top-color: #4da3ff;
+  animation-timing-function: steps(8, end);
+}

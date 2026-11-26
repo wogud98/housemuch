@@ -1359,9 +1359,9 @@ export default function KoreaMap() {
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
           높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
       {/* 위쪽 막대: 컴퓨터 화면(640px~)에서는 창을 줄여도 한 줄을 유지하고, 대신 로고·검색칸·단추를 단계적으로 줄인다
-          (사용자 요청 2026-11-26). 1024px 이상은 한 줄(1280px 미만은 로고·여백 축소, 상담은 아이콘만).
-          640~1023px은 단추를 다 넣으면 약 900px이 필요해 한 줄이 안 되므로 줄인 크기로 두 줄, 휴대폰은 예전처럼 */}
-      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:gap-2 sm:p-5 lg:flex-nowrap lg:gap-3 [&>*]:pointer-events-auto">
+          (사용자 요청 2026-11-26). 1280px 미만: 로고·여백 축소, 상담은 아이콘만.
+          1024px 미만: 로고를 줄인 "HsM", 주택 유형은 펼침 단추 하나로. 휴대폰(640px 미만)은 두 줄 */}
+      <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-2 sm:p-5 lg:gap-3 [&>*]:pointer-events-auto">
         <div className="flex w-full items-center gap-3 sm:w-auto sm:min-w-0 sm:flex-1 sm:gap-2 lg:gap-3 xl:flex-none">
           {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo)를 배경 없이 지도 위에 크게(2026-11-26).
               밝은 글자 + 진한 테두리 + 오른쪽 아래 입체 그림자(hm-logo, 사용자 시안). 소문자 s만 강조색(밝은 파랑).
@@ -1376,8 +1376,14 @@ export default function KoreaMap() {
               title="처음 화면으로"
               className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#f2f2f4] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[44px] sm:leading-[20px] lg:text-[56px] lg:leading-[26px] xl:text-[72px] xl:leading-[33px]"
             >
-              HOW<span className="text-[#4da3ff]">s</span>
-              <span className="ml-[0.3em]">MUCH</span>
+              {/* 1024px 미만은 줄인 로고 HsM(같은 글꼴·색·입체 그림자) */}
+              <span className="lg:hidden" aria-hidden="true">
+                H<span className="text-[#4da3ff]">s</span>M
+              </span>
+              <span className="max-lg:hidden" aria-hidden="true">
+                HOW<span className="text-[#4da3ff]">s</span>
+                <span className="ml-[0.3em]">MUCH</span>
+              </span>
             </button>
           </h1>
           <div className="hm-glass flex h-12 min-w-0 flex-1 items-center rounded-[14px] px-2 sm:min-w-[7rem] xl:w-[17rem] xl:flex-none">
