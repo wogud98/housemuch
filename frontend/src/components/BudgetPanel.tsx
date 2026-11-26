@@ -132,7 +132,7 @@ export default function BudgetPanel({
   const isLocal = result?.area === "local";
 
   return (
-    <div className="relative w-full sm:w-[22.5rem]">
+    <div className="relative w-full sm:w-[20rem]">{/* 폭은 아래 범례(20rem)와 같게(사용자 결정 2026-11-26) */}
       {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다 */}
       <button
         type="button"
@@ -154,7 +154,7 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col sm:max-h-[calc(100dvh-5.25rem-2rem-var(--hm-legend-h,0px)-0.75rem)] sm:transition-[transform,opacity,max-height] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
+        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col sm:max-h-[calc(100dvh-5.25rem-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
@@ -259,7 +259,7 @@ export default function BudgetPanel({
             {!result ? "…" : result.area === "regulated" ? <Term k="regulated">규제지역</Term> : AREA_LABEL[result.area]}
           </p>
           <p className="text-[13px] text-[#6e6e73]">살 수 있는 최대 집값</p>
-          <p className="text-[34px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
+          <p className="text-[30px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
             {result ? `${formatKrwExact(result.max_price)}원` : "계산 중…"}
           </p>
           {error && (
@@ -394,7 +394,7 @@ function Segment<T extends string | number>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[13px]">
+    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[12px]">
       <SegIndicator watch={value} />
       {options.map((o) => (
         <button
