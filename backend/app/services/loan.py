@@ -3,7 +3,7 @@
 import json
 import logging
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ecos import MORTGAGE_RATE, EcosError, latest_monthly
+from app.core.clock import KST
 from app.core.config import get_settings
 from app.domain.loan_calc import LoanInput, RuleError, calculate
 from app.repositories import regions as region_repo
@@ -23,7 +24,6 @@ from app.schemas.loan import (
     SourceItem,
 )
 
-KST = timezone(timedelta(hours=9), name="KST")
 logger = logging.getLogger(__name__)
 
 # 기본 금리: 한국은행 주담대 평균 금리(월). 12시간마다 한 번만 받고, 못 받으면 규칙 파일의 임시값

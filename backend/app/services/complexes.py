@@ -1,10 +1,10 @@
 """단지 마커·단지 상세 (use case)."""
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
 from app.domain.housing import HousingType
 from app.repositories import trades as repo
 from app.schemas.complexes import ComplexDetailResponse, ComplexMarker, ComplexMarkersResponse
@@ -25,7 +25,7 @@ class BBoxTooLargeError(ValueError):
 
 
 def _today() -> date:
-    return datetime.now(ZoneInfo("Asia/Seoul")).date()
+    return today_kst()
 
 
 async def get_markers(

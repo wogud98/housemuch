@@ -31,6 +31,7 @@ from app.ai.provider import embed_documents
 from app.clients.datago import DatagoClient
 from app.clients.kindergarten import KindergartenClient
 from app.clients.vworld import VworldClient
+from app.core.clock import KST
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
@@ -54,7 +55,6 @@ from app.services.price_stats import recompute_price_stats
 from app.services.redevelopment_export import export_redevelopment
 from app.services.refresh import refresh_recent
 from app.services.regions import build_all_outlines
-from app.workers.main import KST
 
 logger = logging.getLogger(__name__)
 

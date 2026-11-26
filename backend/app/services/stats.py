@@ -1,12 +1,12 @@
 """지도 색칠용 시세 조회 (use case)."""
 
 import json
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Protocol
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
 from app.domain.affordability import count_affordable
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
@@ -32,7 +32,7 @@ async def get_map_stats(
     today: date | None = None,
 ) -> MapStatsResponse:
     # "이번 달"은 한국 시간 기준이다(서버는 UTC로 돈다).
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")
@@ -106,7 +106,7 @@ async def get_affordable(
     최대 집값은 구분(규제지역·수도권·지방)마다 화면이 대출 계산기로 구해 넘긴다. 구분 판정은 규칙 파일 그대로.
     축소해 볼 때 지역 중위값 하나로 판정하면 안쪽의 살 수 있는 동네가 가려지는 문제를 막는다(사용자 결정 2026-11-24).
     """
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")

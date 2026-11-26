@@ -8,7 +8,7 @@ arq는 Redis를 큐로 쓰는 async 작업 실행기다. (ADR-0007)
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any, ClassVar
 
 import httpx
@@ -16,6 +16,7 @@ from arq import cron
 from arq.connections import RedisSettings
 
 from app.clients.datago import DatagoClient
+from app.core.clock import KST
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
@@ -27,7 +28,6 @@ from app.services.refresh import refresh_recent
 logger = logging.getLogger(__name__)
 
 # 한국 표준시(UTC+9). 한국은 서머타임이 없어 고정 시차로 충분하다.
-KST = timezone(timedelta(hours=9), name="KST")
 
 
 async def heartbeat(ctx: dict[str, Any]) -> None:

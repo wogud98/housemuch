@@ -8,12 +8,13 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.smtp_mail import MailError, send_mail
+from app.core.clock import KST
 from app.core.config import Settings, get_settings
 from app.domain.feedback import DAILY_PER_IP, DigestItem, FeedbackDraft, build_digest, clean
 from app.domain.quota import ip_hash
@@ -22,7 +23,6 @@ from app.repositories import feedback as repo
 from app.services.chat import KV
 
 logger = logging.getLogger(__name__)
-KST = timezone(timedelta(hours=9))
 SEND_TIMEOUT_S = 30
 RETENTION_DAYS = 365  # 처리방침: 받은 의견은 1년 뒤 지운다(탈퇴한 회원의 의견은 바로)
 

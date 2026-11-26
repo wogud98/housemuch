@@ -11,7 +11,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import llm_steps
 from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
+from app.core.clock import now_kst, today_kst
 from app.core.config import get_settings
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
@@ -38,7 +39,6 @@ from app.schemas.chat import (
 from app.services.chat_tools import attest_receipt, loan_calc
 
 logger = logging.getLogger(__name__)
-KST = timezone(timedelta(hours=9), name="KST")
 STATE_TTL_S = 60 * 60
 HISTORY_KEEP = 6
 RATABLE_KEEP = 5  # 👍/👎를 받을 수 있는 최근 답 수(대화 상태와 같이 1시간)
@@ -67,11 +67,11 @@ class ServiceBusyError(Exception):
 
 
 def _now() -> datetime:
-    return datetime.now(KST)
+    return now_kst()
 
 
 def _today() -> date:
-    return _now().date()
+    return today_kst()
 
 
 def quota_reset_at() -> datetime:

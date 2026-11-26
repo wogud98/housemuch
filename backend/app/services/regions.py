@@ -1,11 +1,11 @@
 """동네 상세 조회 (use case): 추이, 최근 거래, 최고·최저."""
 
 import logging
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
 from app.domain.housing import HousingType, RegionLevel, code_prefix, level_of
 from app.domain.outlines import OUTLINE_LODS
 from app.domain.price_stats import RegionStat, default_base_ym
@@ -40,7 +40,7 @@ async def get_region_detail(
 
     per_m2 = housing_type is not HousingType.DETACHED  # 단독·다가구는 거래가 중위값(ADR-0002)
     stats = await stats_repo.list_region_stats(session, region_code=code, housing_type=housing_type)
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     latest_ym = default_base_ym([s.base_ym for s in stats], today)
     # 추이는 기본 기준 월까지만 보여 준다(이번 달은 신고가 덜 들어와 값이 불안정하다).
     shown = [s for s in stats if latest_ym is None or s.base_ym <= latest_ym]
