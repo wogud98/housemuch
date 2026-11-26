@@ -41,6 +41,13 @@ body {
 
 @layer components {
   /* 지도 위에 뜨는 작은 막대·패널: 반투명 재질 */
+  /* 배경 없는 로고: 지도 색 위에서도 읽히게 흰 테두리(8방향 그림자) + 옅은 그림자 */
+  .hm-logo {
+    text-shadow:
+      1.5px 0 0 #fff, -1.5px 0 0 #fff, 0 1.5px 0 #fff, 0 -1.5px 0 #fff,
+      1.5px 1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px -1.5px 0 #fff,
+      0 3px 10px rgba(0, 0, 0, 0.18);
+  }
   .hm-glass {
     background: rgba(255, 255, 255, 0.74);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
