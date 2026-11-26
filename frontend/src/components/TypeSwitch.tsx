@@ -17,14 +17,14 @@ export default function TypeSwitch({
   onChange: (t: HousingType) => void;
 }) {
   return (
-    <fieldset className="hm-glass hm-seg-slide flex flex-wrap gap-0.5 rounded-xl p-[3px] text-[14px] text-[#1d1d1f]">
+    <fieldset className="hm-glass hm-seg-slide flex shrink-0 flex-wrap gap-0.5 rounded-xl p-[3px] text-[14px] text-[#1d1d1f] sm:flex-nowrap sm:text-[13px] lg:text-[14px]">
       <legend className="sr-only">주택 유형</legend>
       <SegIndicator watch={value} />
       {HOUSING_TYPES.map((t) => (
         <label
           key={t.value}
           data-label={t.label}
-          className="hm-seg-item cursor-pointer px-3.5 py-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0a84ff]"
+          className="hm-seg-item cursor-pointer whitespace-nowrap px-3.5 py-2 sm:px-2 lg:px-2.5 xl:px-3.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0a84ff]"
         >
           <input
             type="radio"
