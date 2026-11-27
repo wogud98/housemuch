@@ -421,6 +421,21 @@ export interface FavoriteItem {
   last_deal_date: string | null; // 단지만: 가장 최근 거래(취소 제외)
   last_price_krw: number | null;
   created_at: string;
+  new_trades: number; // 최근 하루 안에 우리 사이트에 올라온 거래 수(NEW)
+  news: FavoriteNewsTrade[]; // NEW·신고가 거래(신고가 먼저, 그다음 최근에 올라온 순, 최대 5건). 누르면 그 단지를 연다
+  new_high: boolean; // 거래일이 최근 5주 안인 신고가 거래가 있음(같은 단지·같은 면적의 그 전 최고가 초과)
+}
+export interface FavoriteNewsTrade {
+  complex_id: number | null;
+  complex_name: string | null;
+  housing_type: HousingType;
+  region_code: string;
+  deal_date: string;
+  price_krw: number;
+  area_m2: number | null;
+  floor: number | null;
+  is_new: boolean;
+  is_high: boolean;
 }
 export interface FavoritesResponse {
   items: FavoriteItem[];

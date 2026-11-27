@@ -2,12 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import Select, and_, delete, func, literal, select
+from sqlalchemy import Select, and_, delete, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.domain.housing import HousingType, RegionLevel
+from app.domain.favorite_news import RecentTrade
+from app.domain.housing import HousingType, RegionLevel, code_range
 from app.models.favorites import Favorite
 from app.models.real_estate import Complex, Region, Trade
 
@@ -151,3 +154,116 @@ async def complex_exists(session: AsyncSession, complex_id: int) -> bool:
 
 async def region_exists(session: AsyncSession, code: str) -> bool:
     return await session.scalar(select(literal(True)).where(Region.code == code)) is not None
+
+
+async def recent_trades_for(
+    session: AsyncSession,
+    complex_ids: list[int],
+    region_prefixes: list[str],
+    *,
+    seen_since: datetime,
+    deal_since: date,
+) -> list[RecentTrade]:
+    """즐겨찾기 대상(단지·지역 앞자리)의 최근 거래(해제 제외, domain/favorite_news).
+
+    두 번 나눠 읽는다(각자 맞는 색인): 올라온 지 하루 안(ix_trades_first_seen_at),
+    거래일 5주 안 + 같은 단지·같은 전용면적에서 5주 안의 그 전 최고가(ix_trades_complex_area_date, 색인만 읽음).
+    그 전 = 거래일이 앞이거나, 같은 날이면 먼저 넣은 것. 5주 밖 거래와는 비교하지 않는다(사용자 결정 2026-11-28)."""
+
+    def targets(t: type[Trade]) -> list[Any]:
+        conds: list[Any] = [
+            and_(
+                # 유형이 맨 앞인 색인(ix_trades_type_region_date)을 쓰려고 유형 전체를 조건에 둔다
+                t.housing_type.in_(list(HousingType)),
+                t.region_code.between(*code_range(p)),
+            )
+            for p in region_prefixes
+        ]
+        if complex_ids:
+            conds.append(t.complex_id.in_(complex_ids))
+        return conds
+
+    if not targets(Trade):
+        return []
+    # 이 짧은 조회에는 JIT 준비가 실행보다 오래 걸린다(서울 전체 1.9초 → 끄면 0.45초, 로컬 480만 건, 2026-11-28).
+    # 이 트랜잭션에서만 끈다
+    await session.execute(text("SET LOCAL jit = off"))
+    before = aliased(Trade)
+    prev = (
+        select(func.max(before.price_krw).label("prev_max"), func.count().label("prev_count"))
+        .where(
+            before.complex_id == Trade.complex_id,
+            before.area_m2 == Trade.area_m2,
+            before.deal_date <= Trade.deal_date,
+            before.deal_date >= deal_since,
+            before.canceled.is_(False),
+            or_(before.deal_date < Trade.deal_date, before.id < Trade.id),
+        )
+        .lateral()
+    )
+    cols = (
+        Trade.id,
+        Trade.complex_id,
+        Trade.region_code,
+        Trade.first_seen_at,
+        Trade.deal_date,
+        Trade.price_krw,
+    )
+    new_rows = await session.execute(
+        select(*cols, literal(None), literal(0)).where(
+            Trade.first_seen_at >= seen_since, Trade.canceled.is_(False), or_(*targets(Trade))
+        )
+    )
+    high_rows = await session.execute(
+        select(*cols, prev.c.prev_max, prev.c.prev_count)
+        .join(prev, literal(True))
+        .where(
+            Trade.deal_date >= deal_since,
+            Trade.canceled.is_(False),
+            Trade.complex_id.is_not(None),
+            Trade.area_m2.is_not(None),
+            or_(*targets(Trade)),
+        )
+    )
+    # 둘 다에 든 거래는 한 번만(신고가 쪽 줄에 그 전 최고가가 있음)
+    by_id = {r[0]: RecentTrade(*r) for r in new_rows.all()}
+    by_id.update({r[0]: RecentTrade(*r) for r in high_rows.all()})
+    return list(by_id.values())
+
+
+@dataclass(frozen=True)
+class NewsTradeRow:
+    id: int
+    complex_id: int | None
+    complex_name: str | None
+    housing_type: HousingType
+    region_code: str
+    deal_date: date
+    price_krw: int
+    area_m2: float | None
+    floor: int | None
+
+
+async def news_trade_rows(session: AsyncSession, ids: list[int]) -> dict[int, NewsTradeRow]:
+    """보여 줄 거래(즐겨찾기 NEW·신고가)의 단지 이름·면적·층. 고른 몇 건만 읽는다."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(
+            Trade.id,
+            Trade.complex_id,
+            Complex.name,
+            Trade.housing_type,
+            Trade.region_code,
+            Trade.deal_date,
+            Trade.price_krw,
+            Trade.area_m2,
+            Trade.floor,
+        )
+        .outerjoin(Complex, Complex.id == Trade.complex_id)
+        .where(Trade.id.in_(ids))
+    )
+    return {
+        r[0]: NewsTradeRow(*r[:7], float(r[7]) if r[7] is not None else None, r[8])
+        for r in rows.all()
+    }

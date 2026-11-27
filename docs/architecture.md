@@ -57,7 +57,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
 | `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득과 민감정보(별도 동의)는 `PROFILE_ENC_KEY`로 암호화(키가 없으면 둘 다 저장 거절, 409), 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
-| `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
+| `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 항목마다 `new_trades`(최근 하루 안에 올라온 거래 수, NEW)·`new_high`(최근 5주 안 거래끼리 비교: 같은 단지·같은 전용면적에서 5주 안 앞 거래보다 비싼 거래가 있음, `domain/favorite_news`)·`news`(그 거래들, 신고가와 NEW를 번갈아 최대 5건: 단지 이름·면적·층·가격, 화면에서 누르면 그 단지를 연다). 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
@@ -73,7 +73,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `complexes` | id, housing_type, region_code, name, jibun, build_year?, location(Point)?, geocode_status?, geocoded_at? | 단지명이 공개되는 유형만. 좌표는 브이월드 지오코더 |
 | `facilities` | id, kind(school/kindergarten/hospital/pharmacy/store/park), category, name, address?, region_code?, location(Point)?, source, source_id, source_date?, updated_at | 생활 시설(T-010). (source, source_id) 유일. 출처: 학교 위치 표준데이터, 심평원 병원정보(병원급 이상), 행안부 대규모점포(영업 중, 대형마트·백화점·쇼핑센터·복합쇼핑몰; 좌표 EPSG:5174 → PostGIS가 WGS84로 변환). `import-facilities --source …`로 출처별 전체 갱신 |
 | `raw_trades` | id, source_api, sigungu_code, deal_ym, page, payload(jsonb), fetched_at | 원본 보관. 구현됨(T-004) |
-| `trades` | id, dedup_key(unique), housing_type, region_code(리까지 10자리), complex_id?, deal_date, price_krw(bigint), area_m2?(전용), plot_area_m2?·total_floor_area_m2?(단독·다가구), floor?, deal_kind, canceled, canceled_on?, raw_trade_id? | 금액은 원 단위 정수. 한 달치 통째 교체. 구현됨(T-004) |
+| `trades` | id, dedup_key(unique), housing_type, region_code(리까지 10자리), complex_id?, deal_date, price_krw(bigint), area_m2?(전용), plot_area_m2?·total_floor_area_m2?(단독·다가구), floor?, deal_kind, canceled, canceled_on?, raw_trade_id?, first_seen_at?(우리 사이트에 처음 올라온 때: 매일 재수집만 채우고 달을 교체해도 이어 줌, 과거 일괄 수집·기존 행은 NULL) | 금액은 원 단위 정수. 한 달치 통째 교체. 구현됨(T-004) |
 | `price_stats` | PK(region_code, housing_type, base_ym), level, period_months, n, median_price_krw?, median_per_m2?(단독·다가구는 NULL), cv?, min_price_krw?, max_price_krw?, computed_at | 미리 계산. 구현됨(T-004) |
 | `knowledge_chunks` | id, doc_path, okf_type, source_url, effective_date, checked_at, content, embedding(vector), embedding_model | OKF 번들 색인 |
 | `users` | id, nickname, age_confirmed_at, policy_version, created_at | |

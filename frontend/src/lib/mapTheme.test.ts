@@ -53,7 +53,7 @@ describe("지도 테마", () => {
     const t = { ...DEFAULT_THEME, preset: "custom" as const };
     expect(customThemeHint({ ...t, low: "#eef5ff", high: "#0a2766" })).toBeNull();
     expect(customThemeHint({ ...t, low: "#777777", high: "#7a7a7a" })).toMatch(/비슷/);
-    expect(customThemeHint({ ...t, low: "#0a2766", high: "#eef5ff" })).toMatch(/진해요/);
+    expect(customThemeHint({ ...t, low: "#0a2766", high: "#eef5ff" })).toMatch(/더 진하게/);
   });
 
   it("저장된 값은 하나하나 확인한다(예전 색 이름 저장값도 이어받음)", () => {
