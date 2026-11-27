@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
+import TreasureChest from "@/components/TreasureChest";
+import WelcomeGift from "@/components/WelcomeGift";
 import LockMark from "@/components/LockMark";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import LoginPrompt from "@/components/LoginPrompt";
@@ -1828,6 +1830,9 @@ export default function KoreaMap() {
           </svg>
         </button>
         <Compass map={mapInstance} />
+        {/* 재리 옷장(specs/002): 지도 위 보물상자·첫 로그인 수박 선물(로그인했을 때만, 옷장을 받아야 뜸) */}
+        {loggedIn && <TreasureChest map={mapInstance} />}
+        {loggedIn && <WelcomeGift />}
         <MapControls
           key={loggedIn ? "in" : "out"} // 로그아웃하면 열려 있던 지도 설정 창을 닫는다
           locked={!loggedIn}

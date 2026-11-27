@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import AccountDeleteButton from "@/components/AccountDeleteButton";
+import WardrobeSection from "@/components/WardrobeSection";
 import ConsultSurvey from "@/components/ConsultSurvey";
 import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
@@ -166,6 +167,7 @@ export default function MyPagePanel({
         )}
         {section("단지", complexes)}
         {section("지역", regions)}
+        <WardrobeSection />
         {/* 계정: 맨 아래에 작게(실수로 누르지 않게 두 번 확인) */}
         <div className="mt-2 border-t border-[#e5e5ea] px-1 pt-3">
           <AccountDeleteButton />

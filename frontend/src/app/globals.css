@@ -1017,3 +1017,38 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 .hm-sheet::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·열림, 첫 로그인 수박 폭죽 */
+.hm-divine {
+  background: linear-gradient(115deg, #ffe08a 0%, #f5b700 40%, #fff3b8 50%, #f5b700 60%, #ffd25e 100%);
+  background-size: 250% 100%;
+  animation: hm-divine 2.4s linear infinite;
+}
+@keyframes hm-divine {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+.hm-chest-shake { animation: hm-chest-shake 0.5s ease-in-out 2; }
+@keyframes hm-chest-shake {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-8deg); }
+  75% { transform: rotate(8deg); }
+}
+.hm-chest-bob { animation: hm-chest-bob 1.6s ease-in-out infinite; }
+@keyframes hm-chest-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.hm-pop-in { animation: hm-pop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes hm-pop-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+.hm-firework { animation: hm-firework 1.1s ease-out forwards; }
+@keyframes hm-firework {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.4); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-divine, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
+}
