@@ -3,11 +3,14 @@
 import { useState } from "react";
 
 import AccountDeleteButton from "@/components/AccountDeleteButton";
+import ConsultSurvey from "@/components/ConsultSurvey";
 import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import type { FavoriteItem, HousingType, Me } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
+import { eraseSaved, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { summaryOf } from "@/lib/consultSurvey";
 import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
@@ -28,6 +31,11 @@ export default function MyPagePanel({
   onOpenRegion: (code: string, name: string) => void;
 }) {
   const favorites = useFavorites();
+  // 내 상황(상담 전 설문): 언제든 고치거나 서버 저장을 지울 수 있다(specs/003 6-1)
+  const profile = useConsultProfile();
+  const [editing, setEditing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
+  const summary = summaryOf(profile.answers);
   const [error, setError] = useState<string | null>(null);
   const complexes = favorites?.items.filter((f) => f.complex_id != null) ?? [];
   const regions = favorites?.items.filter((f) => f.region_code != null) ?? [];
@@ -46,7 +54,10 @@ export default function MyPagePanel({
           {items.map((f) => (
             <li key={f.id} className="flex items-center gap-2 pr-2 transition-colors hover:bg-[rgba(0,113,227,0.07)]">
               <button type="button" onClick={() => open(f)} className="min-w-0 flex-1 px-4 py-2.5 text-left">
-                <span className="block truncate text-[15px] font-semibold">{f.name}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[15px] font-semibold">{f.name}</span>
+                  <NewsBadges f={f} />
+                </span>
                 <span className="block truncate text-[12px] text-[#6e6e73]">
                   {f.level ? `${LEVEL_LABEL[f.level]} · ` : ""}
                   {f.place}
@@ -89,7 +100,45 @@ export default function MyPagePanel({
         </div>
         <PanelCloseButton onClick={onClose} />
       </header>
+      {editing ? (
+        <ConsultSurvey
+          initial={{ answers: profile.answers, consent: profile.consent }}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel="저장"
+          onSubmit={async (a, c) => {
+            const msg = await submitSurvey(a, c);
+            if (!msg) setEditing(false);
+            return msg;
+          }}
+        />
+      ) : (
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
+        <section className="flex flex-col gap-1.5 rounded-[14px] bg-white px-4 py-3 shadow-[0_0_0_0.5px_rgba(0,0,0,0.06)]">
+          <span className="flex items-center justify-between">
+            <span className="text-[17px] font-semibold">내 상황</span>
+            <span className="text-[12px] text-[#6e6e73]">{profile.saved ? "저장됨" : "로그인 중에만"}</span>
+          </span>
+          <span className="text-[13px] text-[#3a3a3c]">{summary ?? "아직 적지 않았어요."}</span>
+          <span className="flex gap-3 text-[13px] font-semibold">
+            <button type="button" onClick={() => setEditing(true)} className="text-[#0066cc] hover:underline">
+              {summary ? "고치기" : "적기"}
+            </button>
+            {profile.saved && (
+              <button
+                type="button"
+                onClick={() => void eraseSaved().then(setEraseError)}
+                className="text-[#d70015] hover:underline"
+              >
+                저장 지우기
+              </button>
+            )}
+          </span>
+          {eraseError && (
+            <span role="alert" className="text-[12px] text-[#c4251b]">
+              {eraseError}
+            </span>
+          )}
+        </section>
         <div className="flex items-baseline justify-between px-1">
           <span className="text-[17px] font-semibold">즐겨찾기</span>
           {favorites && (
@@ -122,6 +171,30 @@ export default function MyPagePanel({
           <AccountDeleteButton />
         </div>
       </div>
+      )}
     </section>
+  );
+}
+
+/**
+ * 즐겨찾기 NEW·신고가 표시(사용자 결정 2026-11-27, 서버 domain/favorite_news).
+ * NEW: 최근 하루 안에 올라온 거래가 있음(여러 건이면 수). 신고가: 최근 5주 거래 중 같은 단지·같은 면적의 이전 최고가를 넘은 거래.
+ * 픽셀 테마(검은 테두리·블록 그림자): NEW는 라임, 신고가는 오름 표시와 같은 빨강.
+ */
+function NewsBadges({ f }: { f: FavoriteItem }) {
+  const chip = "flex-none border-[1.5px] border-[#1d1d1f] px-1 text-[10px] font-extrabold leading-[14px] shadow-[2px_2px_0_#2c2c2e]";
+  return (
+    <>
+      {f.new_trades > 0 && (
+        <span className={`${chip} bg-[#c2ff2e] text-[#1d1d1f]`} title={`최근 하루 안에 올라온 거래 ${f.new_trades}건`}>
+          NEW{f.new_trades > 1 ? ` ${f.new_trades}` : ""}
+        </span>
+      )}
+      {f.new_high && (
+        <span className={`${chip} bg-[#ff3b30] text-white`} title="최근 5주 거래 중 같은 단지·같은 면적의 이전 최고가를 넘은 거래가 있어요">
+          신고가
+        </span>
+      )}
+    </>
   );
 }

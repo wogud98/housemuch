@@ -31,6 +31,11 @@ class FavoriteItem(BaseModel):
     last_deal_date: date | None
     last_price_krw: int | None
     created_at: datetime
+    new_trades: int = Field(0, description="최근 하루 안에 우리 사이트에 올라온 거래 수(NEW)")
+    new_high: bool = Field(
+        False,
+        description="거래일이 최근 5주 안인 신고가 거래가 있음(같은 단지·같은 전용면적의 그 전 최고가 초과)",
+    )
 
 
 class FavoritesResponse(BaseModel):

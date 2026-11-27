@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # 의견 보내기(사용자 요청 2026-11-26): 받은 의견을 운영자 메일로 보낸다. 표준 SMTP(Gmail 앱 비밀번호·AWS SES SMTP 모두 가능).
     # 받는 주소·SMTP 계정은 비밀값(운영 SSM)이고 저장소에 넣지 않는다. 비어 있으면 DB에만 저장한다(나중에 다시 보낼 수 있음)
     feedback_to_email: SecretStr | None = None
+    # 상담 설문의 자산·소득을 암호화하는 키(Fernet, urlsafe base64 32바이트). 없으면 금액 저장만 막는다(서버는 정상)
+    profile_enc_key: SecretStr | None = None
     feedback_from_email: str | None = None  # 보내는 주소(SMTP 계정이 보낼 수 있는 주소)
     smtp_host: str | None = None  # 예: smtp.gmail.com, email-smtp.ap-northeast-2.amazonaws.com
     smtp_port: int = 587  # STARTTLS

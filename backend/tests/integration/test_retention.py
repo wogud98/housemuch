@@ -73,7 +73,14 @@ async def test_purge_removes_only_expired_records(session: AsyncSession) -> None
 
     counts = await retention.purge_expired(session, now)
 
-    assert counts == {"sessions": 1, "feedback": 1, "chat_ratings": 1, "chat_events": 1}
+    # 상담 전 설문은 이 테스트에서 만들지 않아 0(30일 미접속 삭제는 test_consult_profile_api에서)
+    assert counts == {
+        "consult_profiles": 0,
+        "sessions": 1,
+        "feedback": 1,
+        "chat_ratings": 1,
+        "chat_events": 1,
+    }
     assert await _count(session, Session) == 1
     assert await session.scalar(select(Feedback.message)) == "최근 의견입니다"
     assert await session.scalar(select(ChatRating.conversation_id)) == "c-new"
@@ -87,3 +94,6 @@ async def test_retention_periods_match_privacy_policy() -> None:
     policy = (Path(__file__).parents[3] / "docs" / "privacy-policy.md").read_text(encoding="utf-8")
     assert retention.FEEDBACK_DAYS == 365 and "받은 뒤 1년" in policy
     assert retention.CHAT_LOG_DAYS == 180 and "180일" in policy
+    assert (
+        retention.CONSULT_PROFILE_INACTIVE_DAYS == 30 and "30일 동안 접속하지 않으면 삭제" in policy
+    )

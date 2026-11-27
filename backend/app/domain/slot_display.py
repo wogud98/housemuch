@@ -33,7 +33,14 @@ def display(key: str, value: Any) -> str:
 def describe(slots: dict[str, Any]) -> list[dict[str, Any]]:
     """[{key, label, display, value}] — LABELS 순서, 빈 값은 뺀다. value는 화면 고치기 칸의 처음 값."""
     return [
-        {"key": k, "label": label, "display": display(k, slots[k]), "value": slots[k]}
+        {
+            "key": k,
+            "label": label,
+            "display": "모름(아니요로 계산)"
+            if k == "first_home" and slots[k] is False and slots.get("first_home_unknown")
+            else display(k, slots[k]),
+            "value": slots[k],
+        }
         for k, label in LABELS.items()
         if slots.get(k) not in (None, "")
     ]

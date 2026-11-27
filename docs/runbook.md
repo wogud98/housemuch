@@ -61,6 +61,7 @@ p ORIGIN_SECRET "<terraform.tfvars의 origin_secret과 같은 값>"
 p LLM_TIER paid          # 운영은 유료 등급만 시작된다(ADR-0005, config.py 안전장치)
 p FORWARDED_CLIENT_HOPS 2   # 진짜 접속 IP는 X-Forwarded-For 오른쪽 2번째(CloudFront·Caddy). 없으면 서버가 시작하지 않음(config.py)
 p QUOTA_HASH_SECRET "$(openssl rand -hex 32)"   # IP 해시 비밀값. 없으면 서버가 시작하지 않음(config.py)
+p PROFILE_ENC_KEY "$(cd backend && uv run python -c 'from app.core.crypto import new_key; print(new_key())')"   # 상담 설문 자산·소득 암호화 키(Fernet). 없으면 금액 저장만 막힘. 바꾸면 저장된 금액은 버려지고 다시 입력받음
 p GEMINI_API_KEY ...     # 결제를 연결한 Google AI Studio 프로젝트의 키
 p DATA_GO_KR_SERVICE_KEY ...
 p VWORLD_API_KEY ...
@@ -124,6 +125,13 @@ AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만)
 - 서버 접속: `ssh -i ~/.ssh/housemuch ubuntu@<server_ip>` → `cd /opt/housemuch && docker compose -f docker-compose.prod.yml ps`
 - 메모리 확인: `free -h`, `docker stats --no-stream`. 스왑을 계속 많이 쓰면 `bundle_id = "small_3_0"`으로 바꾸고 `terraform apply`
   (Lightsail은 묶음 변경 시 서버를 새로 만든다 → 먼저 백업, 새 서버에 db-push 또는 백업 복구).
+
+## 과거 실거래 옮기기(로컬에서 받은 것 → 운영)
+- 로컬에서 하루 한도로 나눠 받은 과거 거래를 운영에 넣는다. 운영 DB를 덮어쓰지 않는다(`db-push.sh`와 다름): 운영에 이미 받은 달은 건너뛰고, 단지 번호는 이름·지번으로 다시 맞춰 운영 즐겨찾기가 깨지지 않는다(`services/history_transfer.py`).
+- 원본 응답 페이지를 옮겨 매일 수집과 같은 코드로 정제한다. 단지 좌표도 함께 옮긴다(운영에 좌표가 없는 단지만). 과거 거래라 '처음 본 때'는 비워 둔다(즐겨찾기 NEW 아님).
+- 순서: 백업(Actions → backup → Run workflow) → `SERVER_HOST=… FROM=202006 TO=202505 scripts/deploy/history-push.sh` → 서버 `import/import.log` 확인(끝에 `price_stats …` 줄이 이번 달까지) → 파일 지우기.
+- 넣은 첫 달부터 이번 달까지 시세를 다시 계산한다(시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로 운영에 이미 있던 달도 바뀔 수 있음).
+- 새벽 4시 매일 재수집·백업과 겹치지 않게 낮에 돌린다. 다시 돌려도 안전하다(넣은 달은 건너뜀).
 
 ## 복구(백업 → 서버)
 ```sh

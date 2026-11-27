@@ -217,7 +217,7 @@ export default function MapControls({
                 onChange={(patch) => setTheme({ ...patch, preset: "custom" })}
               />
             </div>
-            {hint && <span className="text-[11px] text-[#b25000]">{hint}</span>}
+            {hint && <span className="whitespace-nowrap text-[11px] text-[#b25000]">{hint}</span>}
           </div>
 
           <div className="flex flex-col gap-3">

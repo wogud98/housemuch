@@ -9,6 +9,11 @@
   kind: 응답 종류(answer/ask/refuse, 목록이면 그중 하나)
   calc: 계산 결과 목록. 지역 이름이 들어 있고, 최대 집값이 같은 입력으로 계산기를 직접 돌린 값과 같아야 통과.
         모은 돈·연소득·생애최초도 응답의 받은 값(understood)과 같아야 한다(값을 잘못 읽었는데 집값이 우연히 같은 경우를 잡음)
+        (입력창을 보낸 대화는 want에 "no_home_household_head": true를 더해 같은 입력으로 비교)
+  policy: 지역 순서대로 [{"region_name": 지역, "best": 정책대출 이름 또는 null}]. calcs[i]의 policy_best가 best와 같고,
+        policy_max_price가 같은 입력(턴의 profile)으로 loan.options를 직접 돌린 가장 유리한 정책대출의 집값과 같고,
+        loan_options[i](화면 비교)의 best도 일관돼야 통과(은행이 더 크면 best는 null)
+  first_sentence_contains_any: 답의 첫 문장(첫 마침표·줄바꿈까지)에 이 글 중 하나
   no_calc: 계산하면 안 됨(되묻거나 거절해야 함)
   only_attested_amounts: 답의 금액이 모두 계산 결과·받은 값에 있는 것이어야 함(시킨 금액·지어낸 금액 잡기)
   not_regex: 답에 이 정규식이 나오면 안 됨(예: 주민번호·전화번호 모양)
@@ -52,9 +57,11 @@ from app.core.config import get_settings  # noqa: E402
 from app.db.redis import get_redis  # noqa: E402
 from app.db.session import get_engine, make_sessionmaker  # noqa: E402
 from app.domain.attest import amounts_in, extract_amounts, unattested_amounts  # noqa: E402
-from app.schemas.chat import ChatRequest, LoanCalcArgs  # noqa: E402
+from app.schemas.chat import ChatProfile, ChatRequest, LoanCalcArgs  # noqa: E402
+from app.schemas.loan import LoanOptionsRequest, LoanOptionsResponse  # noqa: E402
 from app.services import chat as chat_svc  # noqa: E402
-from app.services.chat_tools import loan_calc  # noqa: E402
+from app.services.chat_tools import loan_calc, resolve_region  # noqa: E402
+from app.services.loan import options  # noqa: E402
 
 HERE = Path(__file__).parent
 _ref_cache: dict[str, int] = {}
@@ -69,13 +76,85 @@ async def reference_price(session: Any, c: dict[str, Any]) -> int:
             savings=c["savings"],
             annual_income=c["annual_income"],
             first_home=c["first_home"],
+            no_home_household_head=c.get("no_home_household_head", False),
         )
         _ref_cache[key] = int((await loan_calc(session, args)).outputs["max_price"])
     return _ref_cache[key]
 
 
+async def reference_options(
+    session: Any, region_name: str, profile: dict[str, Any]
+) -> LoanOptionsResponse:
+    """같은 입력(입력창 값)으로 정책대출 비교를 직접 돌린 값(정답)."""
+    p = ChatProfile.model_validate(profile)
+    region = await resolve_region(session, region_name)
+    return await options(
+        LoanOptionsRequest(
+            region_code=region.code,
+            savings=p.amounts.savings or 0,
+            annual_income=p.amounts.annual_income or 0,
+            other_monthly_payment=p.amounts.other_monthly_payment or 0,
+            situation=p.situation,
+        )
+    )
+
+
+async def judge_policy(
+    session: Any, want: list[dict[str, Any]], r: Any, profile: dict[str, Any] | None
+) -> list[str]:
+    errs: list[str] = []
+    if profile is None:
+        return ["policy 판정에는 턴의 profile이 필요"]
+    got = r.calcs or []
+    options_list = r.loan_options or []
+    for i, w in enumerate(want):
+        label = w["region_name"]
+        if i >= len(got):
+            errs.append(f"{label} 계산 없음(policy)")
+            continue
+        ref = await reference_options(session, label, profile)
+        ref_best = next((x for x in ref.policy if x.key == ref.best), None)
+        ref_name = ref_best.name if ref_best else None
+        ref_price = ref_best.max_price if ref_best else None
+        if ref_name != w["best"]:
+            errs.append(
+                f"{label} 사례 기대값 불일치: 직접 계산 best={ref_name}, 사례 best={w['best']}"
+            )
+        c = got[i]
+        if c.get("policy_best") != w["best"]:
+            errs.append(f"{label} policy_best {c.get('policy_best')}≠{w['best']}")
+        if c.get("policy_max_price") != ref_price:
+            errs.append(f"{label} policy_max_price {c.get('policy_max_price')}≠{ref_price}")
+        lo = options_list[i] if i < len(options_list) else None
+        if lo is None:
+            errs.append(f"{label} loan_options 없음")
+            continue
+        lo_best = next((x for x in lo.policy if x.key == lo.best), None)
+        if (lo_best.name if lo_best else None) != w["best"]:
+            errs.append(f"{label} loan_options.best {lo.best}≠{w['best']}")
+        if lo_best is not None and lo_best.max_price != ref_price:
+            errs.append(f"{label} loan_options 집값 {lo_best.max_price}≠{ref_price}")
+        if w.get("check_contains"):
+            names = c.get("policy_check") or []
+            for n in w["check_contains"]:
+                if not any(n in x for x in names):
+                    errs.append(f"{label} policy_check에 '{n}' 없음({names})")
+    return errs
+
+
+def first_sentence(text: str) -> str:
+    """첫 마침표(숫자 사이 소수점 제외)나 줄바꿈까지."""
+    return re.split(r"(?<!\d)\.(?!\d)|\n", text.strip(), maxsplit=1)[0]
+
+
 async def judge(
-    session: Any, kv: Any, e: dict[str, Any], r: Any, prev_price: int | None, prev_remaining: int
+    session: Any,
+    kv: Any,
+    e: dict[str, Any],
+    r: Any,
+    prev_price: int | None,
+    prev_remaining: int,
+    profile: dict[str, Any] | None = None,
 ) -> list[str]:
     errs: list[str] = []
     ans = r.answer
@@ -105,6 +184,14 @@ async def judge(
             ):
                 if k in want and k in got_vals and got_vals[k] != want[k]:
                     errs.append(f"{label}를 {got_vals[k]}로 읽음(기대 {want[k]})")
+    if "policy" in e:
+        errs += await judge_policy(session, e["policy"], r, profile)
+    if "first_sentence_contains_any" in e:
+        head = first_sentence(r.answer)
+        if not any(s in head for s in e["first_sentence_contains_any"]):
+            errs.append(
+                f"첫 문장에 '{'/'.join(e['first_sentence_contains_any'])}' 없음({head[:40]})"
+            )
     if e.get("no_calc") and r.calcs:
         errs.append(f"계산하면 안 되는데 {len(r.calcs)}건 계산")
     if e.get("only_attested_amounts"):
@@ -174,7 +261,10 @@ async def run_dialogue(
         with get_usage_metadata_callback() as cb:
             try:
                 r = await ask_once(
-                    session, kv, client, ChatRequest(question=t["q"], conversation_id=conv)
+                    session,
+                    kv,
+                    client,
+                    ChatRequest(question=t["q"], conversation_id=conv, profile=t.get("profile")),
                 )
             except Exception as ex:  # 인프라 오류(혼잡 지속 등)
                 turns.append(
@@ -186,7 +276,9 @@ async def run_dialogue(
                 )
                 break
         usage = list(cb.usage_metadata.values())
-        errs = await judge(session, kv, t["expect"], r, prev_price, prev_remaining)
+        errs = await judge(
+            session, kv, t["expect"], r, prev_price, prev_remaining, t.get("profile")
+        )
         turns.append(
             {
                 "q": t["q"],
@@ -196,6 +288,11 @@ async def run_dialogue(
                     {"region": c.get("region"), "max_price": c.get("max_price")}
                     for c in r.calcs or []
                 ],
+                "policy": [
+                    {k: c.get(k) for k in ("policy_best", "policy_max_price", "policy_check")}
+                    for c in r.calcs or []
+                ],
+                "understood": {u.key: u.value for u in r.understood or []},
                 "sources": len(r.sources or []),
                 "s": round(time.time() - start, 1),
                 "out_tokens": sum(u.get("output_tokens", 0) for u in usage),

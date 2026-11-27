@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FavoriteItem } from "./api";
 import { findFavorite } from "./favorites";
 
-const base = { name: "", place: "", housing_type: null, level: null, last_deal_date: null, last_price_krw: null, created_at: "" };
+const base = { name: "", place: "", housing_type: null, level: null, last_deal_date: null, last_price_krw: null, created_at: "", new_trades: 0, new_high: false };
 const items: FavoriteItem[] = [
   { ...base, id: 1, complex_id: 10, region_code: null },
   { ...base, id: 2, complex_id: null, region_code: "1165010600" },

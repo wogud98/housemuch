@@ -5,15 +5,20 @@ import { useEffect, useRef, useState } from "react";
 import InfoNote from "@/components/InfoNote";
 import PanelIconButton from "@/components/PanelIconButton";
 import MorphBox from "@/components/MorphBox";
-import SegIndicator from "@/components/SegIndicator";
+import ConsultSurvey from "@/components/ConsultSurvey";
+import Segment from "@/components/Segment";
 import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
-import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
+import LoanCompare from "@/components/LoanCompare";
+import { fetchLoanOptions, type HousingType, type LoanEstimate, type LoanOptions, type LoanProduct } from "@/lib/api";
+import { editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { summaryOf, type SurveyAnswers } from "@/lib/consultSurvey";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
 import { loadBudgetInputs, saveBudgetInputs } from "@/lib/budgetInputs";
 import { formatKrwExact } from "@/lib/colors";
 import type { TermKey } from "@/lib/glossary";
 import { explainLoan, type LimitBar } from "@/lib/loanExplain";
+import { affordabilityOf, bestAreaCap, bestOf, optionsRequest } from "@/lib/loanOptions";
 
 const PRODUCTS: { key: LoanProduct; label: string }[] = [
   { key: "variable", label: "변동" },
@@ -49,6 +54,7 @@ const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits).replace(/\.0
 export default function BudgetPanel({
   regionCode,
   regionLabel,
+  housingType,
   onAffordability,
   mapCount,
   collapsed,
@@ -57,6 +63,7 @@ export default function BudgetPanel({
 }: {
   regionCode: string;
   regionLabel: string;
+  housingType: HousingType; // 지도에서 보는 주택 유형(정책대출 LTV·방공제가 아파트와 그 밖에서 다름)
   // 밀어 넣음(접힘). 지도 쪽이 가진다: 휴대폰 폭에서 접혀 있을 때만 범례를 보여 주려고(사용자 보고 2026-11-27)
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
@@ -66,10 +73,17 @@ export default function BudgetPanel({
 }) {
   // 처음 값: 로그인해 있는 동안 이 브라우저에 남긴 입력(없으면 기본값). 이 패널은 로그인 뒤에만 열린다
   const [initial] = useState(loadBudgetInputs);
-  const [savings, setSavings] = useState(initial.savings);
-  const [income, setIncome] = useState(initial.income);
-  const [other, setOther] = useState(initial.other);
-  const [buyer, setBuyer] = useState<LoanBuyer>(initial.buyer);
+  // 자산·소득과 내 상황 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
+  const profile = useConsultProfile();
+  const [linked, setLinked] = useState(initial.linked);
+  const [own, setOwn] = useState<SurveyAnswers>(initial.answers);
+  const [editing, setEditing] = useState(false);
+  const a = linked ? profile.answers : own;
+  const setA = (next: SurveyAnswers) => (linked ? editAnswers(next) : setOwn(next));
+  const { savings, income, other } = a;
+  const setSavings = (v: string) => setA({ ...a, savings: v });
+  const setIncome = (v: string) => setA({ ...a, income: v });
+  const setOther = (v: string) => setA({ ...a, other: v });
   const areaUnit = useAreaUnit(); // 최소 면적 선택의 표기(㎡/평)
   const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>(initial.product);
@@ -77,10 +91,14 @@ export default function BudgetPanel({
   // 지도 히트맵에서 셀 거래의 최소 면적(0 = 전체). 원룸·소형 거래로 비율이 부풀려지는 것을 거를 때
   const [minArea, setMinArea] = useState<0 | 59 | 84>(initial.minArea);
   useEffect(() => {
-    saveBudgetInputs({ savings, income, other, buyer, rateInput, product, years, minArea });
-  }, [savings, income, other, buyer, rateInput, product, years, minArea]);
+    saveBudgetInputs({ linked, answers: own, rateInput, product, years, minArea });
+  }, [linked, own, rateInput, product, years, minArea]);
   // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
-  const [result, setResult] = useState<LoanEstimate | null>(null);
+  // 은행 주담대 + 정책대출 비교(/loan/options). 차주 유형(생애최초·서민 실수요자)은 서버가 조건에서 한 곳에서만 정한다
+  const [options, setOptions] = useState<LoanOptions | null>(null);
+  const result = options?.bank ?? null;
+  const best = options ? bestOf(options) : null;
+  const bestCap = options ? bestAreaCap(options) : null;
   const [error, setError] = useState<string | null>(null);
 
   // 부모 콜백이 바뀌어도 다시 계산하지 않게 ref로 들고 있는다
@@ -92,37 +110,27 @@ export default function BudgetPanel({
   useEffect(() => () => onAffordabilityRef.current?.(null), []);
 
   // 입력이 바뀌면 0.3초 뒤 계산(타자 칠 때마다 요청하지 않게).
-  // 고른 지역 1번 + 지도 색칠용으로 규제지역·수도권·지방 대표 지역 3번(같은 입력, 지역 규정만 다름)
+  // 고른 지역 1번 + 지도 색칠용으로 규제지역·수도권·지방 대표 지역 3번(같은 입력, 지역 규정만 다름).
+  // 지도는 가장 유리한 대출로 칠한다: 디딤돌처럼 85㎡ 상한이 있으면 그 크기 이하 거래만 그 값까지(lib/loanOptions)
   useEffect(() => {
     const controller = new AbortController();
     const rate = rateInput.trim() === "" ? undefined : Number(rateInput) / 100;
     const t = window.setTimeout(() => {
+      const base = { rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined, product, years };
       const req = (region_code: string) =>
-        estimateLoan(
-          {
-            region_code,
-            savings: manToWon(savings),
-            annual_income: manToWon(income),
-            other_monthly_payment: manToWon(other),
-            buyer,
-            rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined,
-            product,
-            years,
-          },
-          { signal: controller.signal },
-        );
+        fetchLoanOptions(optionsRequest(a, { ...base, region_code }, housingType), { signal: controller.signal });
       const classes = Object.keys(CLASS_SAMPLE_CODE) as AreaClass[];
       Promise.all(classes.map((c) => req(CLASS_SAMPLE_CODE[c])))
         .then((rs) => {
-          const maxByClass = Object.fromEntries(classes.map((c, i) => [c, rs[i].max_price])) as Record<AreaClass, number>;
-          onAffordabilityRef.current?.({ maxByClass, minAreaM2: minArea || null });
+          const byClass = Object.fromEntries(classes.map((c, i) => [c, rs[i]])) as Record<AreaClass, LoanOptions>;
+          onAffordabilityRef.current?.(affordabilityOf(byClass, minArea || null));
         })
         .catch(() => {
           if (!controller.signal.aborted) onAffordabilityRef.current?.(null);
         });
       req(regionCode)
-        .then((r) => {
-          setResult(r);
+        .then((o) => {
+          setOptions(o);
           setError(null);
         })
         .catch((e: unknown) => {
@@ -134,7 +142,7 @@ export default function BudgetPanel({
       controller.abort();
       window.clearTimeout(t);
     };
-  }, [regionCode, savings, income, other, buyer, rateInput, product, years, minArea]);
+  }, [regionCode, a, housingType, rateInput, product, years, minArea]);
 
   const provisional = result?.notes.filter((n) => n.includes("예고")) ?? [];
   const stressSources = result?.sources.filter((s) => s.title.includes("스트레스")) ?? [];
@@ -158,7 +166,7 @@ export default function BudgetPanel({
         }`}
       >
         내 예산
-        {result && <span className="tabular-nums text-[#0058b0]">{formatKrwExact(result.max_price)}</span>}
+        {best && <span className="tabular-nums text-[#0058b0]">{formatKrwExact(best.maxPrice)}</span>}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6e6e73" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M9 6l6 6-6 6" />
         </svg>
@@ -167,7 +175,7 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet pointer-events-auto flex max-h-[calc(100dvh-var(--hm-top)-2rem)] w-full flex-col sm:max-h-[calc(100dvh-var(--hm-top)-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
+        className={`hm-sheet pointer-events-auto flex max-h-[calc(100dvh-var(--hm-top)-5.25rem)] w-full flex-col sm:max-h-[calc(100dvh-var(--hm-top)-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
@@ -176,8 +184,12 @@ export default function BudgetPanel({
           <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
           {/* 안내는 창 크기와 상관없이 문장마다 한 줄(줄바꿈 없이, 사용자 요청 2026-11-26) */}
           <p className="mt-0.5 flex flex-col whitespace-nowrap text-[11px] tracking-[-0.01em] text-[#6e6e73]">
-            <span>입력값은 서버에 저장하지 않습니다.</span>
-            <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
+            {(linked
+              ? ["상담 입력과 같은 값을 써요."]
+              : ["입력값은 서버에 저장하지 않습니다.", "이 브라우저에만 남고, 로그아웃하면 지워집니다."]
+            ).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </p>
         </div>
         <PanelIconButton
@@ -191,23 +203,49 @@ export default function BudgetPanel({
         </PanelIconButton>
       </div>
 
+      {editing ? (
+        <ConsultSurvey
+          initial={{ answers: a, consent: profile.consent }}
+          showConsent={linked}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel="적용"
+          onSubmit={async (next, consent) => {
+            if (linked) {
+              const msg = await submitSurvey(next, consent);
+              if (!msg) setEditing(false);
+              return msg;
+            }
+            setOwn(next);
+            setEditing(false);
+            return null;
+          }}
+        />
+      ) : (
       <form className="flex flex-col gap-3.5 px-4 pb-4" onSubmit={(e) => e.preventDefault()}>
         <div className="hm-group divide-y divide-black/[0.06] overflow-hidden">
-          <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
-          <MoneyRow label="연소득 (부부 합산 가능)" value={income} onChange={setIncome} />
-          <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
           <label className="flex min-h-[46px] items-center justify-between px-4 text-[15px]">
-            <span>
-              <Term k="firstHome">생애최초</Term> 구입
-            </span>
+            <span>상담 입력과 연동</span>
             <input
               type="checkbox"
               role="switch"
-              checked={buyer === "first_home"}
-              onChange={(e) => setBuyer(e.target.checked ? "first_home" : "no_home")}
+              checked={linked}
+              onChange={(e) => setLinked(e.target.checked)}
               className="h-[31px] w-[51px] cursor-pointer appearance-none rounded-full bg-[#e9e9eb] transition-colors before:block before:size-[27px] before:translate-x-[2px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-[#34c759] checked:before:translate-x-[22px]"
             />
           </label>
+          <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
+          <MoneyRow label="연소득" value={income} onChange={setIncome} hint="부부 합산 가능" />
+          <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
+          {/* 내 상황 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
+          <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[15px]">
+            <span className="min-w-0">
+              <span className="block">내 상황</span>
+              <span className="block truncate text-[12px] text-[#6e6e73]">{summaryOf(a) ?? "조건을 고르면 더 정확해요"}</span>
+            </span>
+            <button type="button" onClick={() => setEditing(true)} className="flex-none text-[13px] font-semibold text-[#0066cc] hover:underline">
+              조건
+            </button>
+          </div>
         </div>
 
         <div className="hm-group divide-y divide-black/[0.06] overflow-hidden">
@@ -273,14 +311,25 @@ export default function BudgetPanel({
           </p>
           <p className="text-[13px] text-[#6e6e73]">살 수 있는 최대 집값</p>
           <p className="text-[30px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
-            {result ? `${formatKrwExact(result.max_price)}원` : "계산 중…"}
+            {!options ? "계산 중…" : best ? `${formatKrwExact(best.maxPrice)}원` : "–"}
           </p>
+          {best && (
+            <p className="text-[13px] font-semibold text-[#0058b0]">
+              {best.name}
+              {bestCap != null && ` · 전용 ${bestCap}㎡ 이하 집`}
+            </p>
+          )}
+          {options && !best && <p className="text-[13px] text-[#3a3a3c]">지금 조건으로 바로 되는 대출이 없어요.</p>}
           {error && (
             <p role="alert" className="text-[13px] text-[#c0392b]">
               {error}
             </p>
           )}
-          {result && (
+          {options && (
+            <LoanCompare
+              options={options}
+              bankDetail={
+                result && (
             <>
               <p className="text-[13px] font-semibold text-[#0058b0]">{BINDING_LABEL[result.binding]}</p>
               <WhyThisAmount result={result} savings={manToWon(savings)} />
@@ -327,10 +376,16 @@ export default function BudgetPanel({
                   규정 기준일 {result.as_of} · 규칙 버전 {result.rules_version}
                 </p>
               </details>
-              <p className="text-[12px] text-[#6e6e73]">
-                무주택·생애최초 기준 계산입니다. 실제 대출 한도는 금융기관 심사로 정해집니다.
-              </p>
             </>
+                )
+              }
+            />
+          )}
+          {options && (
+            <p className="flex flex-col text-[12px] text-[#6e6e73]">
+              <span>입력한 조건으로 계산했습니다.</span>
+              <span>실제 대출 한도는 금융기관 심사로 정해집니다.</span>
+            </p>
           )}
         </div>
         </MorphBox>
@@ -356,12 +411,15 @@ export default function BudgetPanel({
               {mapCount.total.toLocaleString("ko-KR")}곳
             </span>
           )}
-          <span className="text-[#6e6e73]">
-            규제지역·수도권·지방마다 그 규정으로 계산한 최대 집값과 비교합니다. 거래가 5건 미만인 곳은 칠하지 않습니다. 지도에서
-            동네를 누르면 그 지역 규정으로 다시 계산합니다.
+          {/* 문장마다 한 줄(휴대폰 폭에서 문장 중간에 끊기지 않게 짧게) */}
+          <span className="flex flex-col whitespace-nowrap text-[#6e6e73]">
+            <span>지역 규정(규제지역·수도권·지방)으로 계산합니다.</span>
+            <span>거래가 5건 미만인 곳은 칠하지 않습니다.</span>
+            <span>동네를 누르면 그 지역 규정으로 다시 계산합니다.</span>
           </span>
         </div>
       </form>
+      )}
       </section>
     </div>
   );
@@ -380,7 +438,7 @@ function MoneyRow({
 }) {
   return (
     <label className="flex min-h-[46px] items-center justify-between gap-2 px-4 py-1.5 text-[15px]">
-      <span className="flex flex-col">
+      <span className="flex min-w-0 flex-col whitespace-nowrap">
         {label}
         {hint && <span className="whitespace-nowrap text-[11px] text-[#6e6e73]">{hint}</span>}
       </span>
@@ -388,43 +446,12 @@ function MoneyRow({
         <input
           inputMode="numeric"
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^\d,]/g, ""))}
-          className="w-24 bg-transparent text-right tabular-nums text-[#0071e3] outline-none"
+          onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))}
+          className="w-20 bg-transparent text-right tabular-nums text-[#0071e3] outline-none"
         />
-        <span className="text-[#6e6e73]">만원</span>
+        <span className="whitespace-nowrap text-[#6e6e73]">만원</span>
       </span>
     </label>
-  );
-}
-
-function Segment<T extends string | number>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: { key: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[12px]">
-      <SegIndicator watch={value} />
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="radio"
-          aria-checked={value === o.key}
-          onClick={() => onChange(o.key)}
-          data-label={o.label}
-          className="hm-seg-item px-2.5 py-1"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

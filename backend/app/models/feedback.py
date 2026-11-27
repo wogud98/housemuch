@@ -1,6 +1,6 @@
 """받은 의견(사용자 요청 2026-11-26). 메일로 보내기 전에 먼저 저장해서, 메일이 실패해도 잃지 않는다.
 
-개인정보: 글 내용, 남긴 연락처(선택), 회원이면 계정. 탈퇴하면 함께 지운다(CASCADE). 처리방침 참고.
+개인정보: 글 내용, 보던 화면, 회원이면 계정(답장은 하지 않아 연락처는 받지 않음, 2026-11-27). 탈퇴하면 함께 지운다(CASCADE). 처리방침 참고.
 """
 
 from datetime import datetime
@@ -22,7 +22,6 @@ class Feedback(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     message: Mapped[str] = mapped_column(Text)
-    contact: Mapped[str | None] = mapped_column(String(200))
     page: Mapped[str | None] = mapped_column(String(200))
     emailed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)

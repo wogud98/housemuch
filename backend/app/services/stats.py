@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import today_kst
 from app.core.errors import NotFoundError
 from app.db.redis import CacheKV
-from app.domain.affordability import count_affordable
+from app.domain.affordability import Capped, count_affordable
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
 from app.domain.loan_calc import area_prefixes
@@ -71,15 +71,22 @@ async def _dong_prices(
     housing_type: HousingType,
     ym: str,
     min_area_m2: int | None,
+    max_area_m2: int | None = None,
 ) -> dict[str, list[int]]:
     """동별 정렬된 거래 가격. 무거운 집계(최근 12개월 전체)는 유형·기준 월·면적마다 한 번만 하고 Redis에 둔다.
     예산은 사람마다 달라도 이 재료는 같아서, 예산을 바꿀 때마다 DB를 다시 훑지 않는다(리뷰 지적 2026-11-24)."""
-    key = f"afford:prices:v1:{housing_type.value}:{ym}:{min_area_m2 or 0}"
+    key = f"afford:prices:v1:{housing_type.value}:{ym}:{min_area_m2 or 0}" + (
+        f":max{max_area_m2}" if max_area_m2 else ""
+    )
     if kv is not None and (raw := await kv.get(key)):
         cached: dict[str, list[int]] = json.loads(raw)
         return cached
     prices = await repo.dong_prices(
-        session, housing_type=housing_type, base_ym=ym, min_area_m2=min_area_m2
+        session,
+        housing_type=housing_type,
+        base_ym=ym,
+        min_area_m2=min_area_m2,
+        max_area_m2=max_area_m2,
     )
     if kv is not None:
         await kv.set(key, json.dumps(prices, separators=(",", ":")), ex=AFFORDABLE_CACHE_TTL_S)
@@ -93,6 +100,8 @@ async def get_affordable(
     housing_type: HousingType,
     max_price: dict[str, int],
     min_area_m2: int | None = None,
+    capped_max_price: dict[str, int] | None = None,
+    capped_area_m2: int | None = None,
     base_ym: str | None = None,
     today: date | None = None,
     kv: CacheKV | None = None,
@@ -101,6 +110,7 @@ async def get_affordable(
 
     최대 집값은 구분(규제지역·수도권·지방)마다 화면이 대출 계산기로 구해 넘긴다. 구분 판정은 규칙 파일 그대로.
     축소해 볼 때 지역 중위값 하나로 판정하면 안쪽의 살 수 있는 동네가 가려지는 문제를 막는다(사용자 결정 2026-11-24).
+    capped_max_price·capped_area_m2: 면적 상한이 있는 정책대출(디딤돌 85㎡)로 더 살 수 있으면 그 크기 이하 거래만 더 센다.
     """
     today = today or today_kst()
     ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
@@ -108,7 +118,11 @@ async def get_affordable(
         raise NoStatsError("계산된 시세가 없습니다.")
     regulated, capital = area_prefixes(load_rules(), today)
     prices = await _dong_prices(session, kv, housing_type, ym, min_area_m2)
-    rows = count_affordable(prices, level, regulated, capital, max_price)
+    capped = None
+    if capped_max_price is not None and capped_area_m2 is not None:
+        small = await _dong_prices(session, kv, housing_type, ym, min_area_m2, capped_area_m2)
+        capped = Capped(prices_by_dong=small, max_price=capped_max_price)
+    rows = count_affordable(prices, level, regulated, capital, max_price, capped)
     items = [
         AffordableValue(
             code=code, n=n, inside=inside, share=round(inside / n, 4) if n >= MIN_TRADES else None

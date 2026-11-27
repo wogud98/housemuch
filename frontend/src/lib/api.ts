@@ -243,20 +243,8 @@ export async function fetchRegionOutline(code: string, lod?: string, init?: Requ
   return ((await res.json()) as { lods: OutlineLod[] }).lods;
 }
 
-/** 대출 한도 계산(POST /loan/estimate). 입력한 소득·자산은 서버가 저장하지 않는다. 금액은 원 단위. */
+/** 은행 주담대 계산 결과(/loan/options의 bank). 입력한 소득·자산은 서버가 저장하지 않는다. 금액은 원 단위. */
 export type LoanProduct = "variable" | "mixed_5y" | "periodic_5y";
-export type LoanBuyer = "no_home" | "first_home";
-
-export interface LoanEstimateRequest {
-  region_code: string;
-  savings: number;
-  annual_income: number;
-  other_monthly_payment: number;
-  buyer: LoanBuyer;
-  rate?: number; // 없으면 서버 기본값
-  product?: LoanProduct;
-  years?: 30 | 40;
-}
 
 export interface LoanEstimate {
   max_price: number;
@@ -279,18 +267,6 @@ export interface LoanEstimate {
   as_of: string;
   notes: string[];
   sources: { title: string; url: string }[];
-}
-
-export async function estimateLoan(req: LoanEstimateRequest, init?: RequestInit): Promise<LoanEstimate> {
-  const res = await fetch(`${getApiBaseUrl()}/loan/estimate`, {
-    ...init,
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(req),
-  });
-  if (res.status === 503) throw new ApiError(503, "대출 규정 확인이 필요해 지금은 계산할 수 없습니다");
-  if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
-  return (await res.json()) as LoanEstimate;
 }
 
 /** 대출 규제지역(조정대상·투기과열 등) 목록과 합친 바깥 경계. 계산기와 같은 규칙 파일에서 온다. */
@@ -331,6 +307,7 @@ export interface ChatReply {
   answer: string;
   calc: ChatCalc | null;
   calcs?: ChatCalc[]; // 여러 지역을 말했을 때 지역마다(최대 3곳)
+  loan_options?: (LoanOptions | null)[]; // calcs와 같은 순서로 은행 + 정책대출 비교(입력창을 보냈을 때만)
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;
@@ -400,7 +377,7 @@ export async function fetchMe(init?: RequestInit): Promise<Me> {
 }
 
 /** 로그인 쿠키를 싣는 요청(공통). 바꾸는 요청(POST·DELETE)에는 CSRF 헤더를. 실패하면 서버가 준 안내(detail)를 담은 ApiError */
-async function memberRequest(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<Response> {
+async function memberRequest(path: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown): Promise<Response> {
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     method,
     credentials: "include",
@@ -444,6 +421,8 @@ export interface FavoriteItem {
   last_deal_date: string | null; // 단지만: 가장 최근 거래(취소 제외)
   last_price_krw: number | null;
   created_at: string;
+  new_trades: number; // 최근 하루 안에 우리 사이트에 올라온 거래 수(NEW)
+  new_high: boolean; // 거래일이 최근 5주 안인 신고가 거래가 있음(같은 단지·같은 면적의 그 전 최고가 초과)
 }
 export interface FavoritesResponse {
   items: FavoriteItem[];
@@ -465,7 +444,7 @@ export const postChatRating = async (body: {
 };
 
 /** 의견 보내기(사용자 요청 2026-11-26). 로그인하지 않아도 된다(로그인했으면 닉네임이 함께 전달됨) */
-export const postFeedback = async (body: { message: string; contact?: string; page?: string }): Promise<void> => {
+export const postFeedback = async (body: { message: string; page?: string }): Promise<void> => {
   await memberRequest("/feedback", "POST", body);
 };
 
@@ -485,12 +464,18 @@ export async function postChatStream(
   onStage: (stage: ChatStage) => void,
   signal?: AbortSignal,
   values?: LoanValues,
+  profile?: ChatProfile,
 ): Promise<ChatReply> {
   const res = await fetch(`${getApiBaseUrl()}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversation_id: conversationId, ...(values ? { values } : {}) }),
+    body: JSON.stringify({
+      question,
+      conversation_id: conversationId,
+      ...(values ? { values } : {}),
+      ...(profile ? { profile } : {}),
+    }),
     signal,
   });
   if (!res.ok || !res.body) {
@@ -552,7 +537,14 @@ export interface AffordableStats {
 }
 
 export function affordableUrl(
-  p: { level: RegionLevel; type: HousingType; maxByClass: Record<"regulated" | "capital" | "local", number>; minAreaM2: number | null },
+  p: {
+    level: RegionLevel;
+    type: HousingType;
+    maxByClass: Record<"regulated" | "capital" | "local", number>;
+    minAreaM2: number | null;
+    // 면적 상한이 있는 대출(디딤돌 85㎡): 그 크기 이하 거래는 이 최대 집값까지(lib/budgetMap Affordability)
+    capped?: { maxByClass: Record<"regulated" | "capital" | "local", number>; areaM2: number } | null;
+  },
   base = getApiBaseUrl(),
 ): string {
   const q = new URLSearchParams({
@@ -563,6 +555,12 @@ export function affordableUrl(
     max_local: String(Math.floor(p.maxByClass.local)),
   });
   if (p.minAreaM2) q.set("min_area_m2", String(p.minAreaM2));
+  if (p.capped) {
+    q.set("capped_area_m2", String(Math.floor(p.capped.areaM2)));
+    q.set("capped_max_regulated", String(Math.floor(p.capped.maxByClass.regulated)));
+    q.set("capped_max_capital", String(Math.floor(p.capped.maxByClass.capital)));
+    q.set("capped_max_local", String(Math.floor(p.capped.maxByClass.local)));
+  }
   return `${base}/stats/affordable?${q.toString()}`;
 }
 
@@ -570,4 +568,118 @@ export async function fetchAffordable(url: string, init?: RequestInit): Promise<
   const res = await fetch(url, init);
   if (!res.ok) throw new ApiError(res.status, `살 수 있는 곳을 계산하지 못했습니다 (HTTP ${res.status})`);
   return (await res.json()) as AffordableStats;
+}
+
+
+// ── 상담 전 설문 "내 상황"(specs/003 6-1) ─────────────────────────────
+export type HomeStatus = "no_home" | "disposal_one" | "one_home" | "multi";
+/** 민감하지 않은 상황. null = 모름 */
+export interface ConsultSituation {
+  home: HomeStatus;
+  household_head: boolean | null;
+  first_home: boolean | null;
+  newlywed: boolean;
+  newborn: boolean;
+  children: number;
+  single_parent: boolean;
+  fraud_victim: boolean;
+  youth_dream: boolean;
+  dual_income: boolean | null;
+  net_assets_ok: boolean | null;
+  under30_single_head: boolean | null;
+}
+export interface ConsultSensitive {
+  disabled: boolean;
+  multicultural: boolean;
+}
+/** 자산·소득(원) */
+export interface ConsultAmounts {
+  savings: number | null;
+  annual_income: number | null;
+  applicant_income: number | null;
+  spouse_income: number | null;
+  other_monthly_payment: number | null;
+}
+export interface ConsultProfileBody {
+  situation: ConsultSituation;
+  sensitive: ConsultSensitive;
+  amounts: ConsultAmounts;
+  save_situation: boolean;
+  save_amounts: boolean;
+  save_sensitive: boolean;
+}
+export interface ConsultProfile {
+  saved: boolean;
+  situation: ConsultSituation | null;
+  sensitive: ConsultSensitive | null;
+  amounts: ConsultAmounts | null;
+  confirmed_at: string | null;
+  needs_recheck: boolean;
+  amounts_saving_available: boolean;
+  recheck_days: number;
+  inactive_delete_days: number;
+}
+export const fetchConsultProfile = async (): Promise<ConsultProfile> =>
+  (await (await memberRequest("/me/consult-profile", "GET")).json()) as ConsultProfile;
+export const putConsultProfile = async (body: ConsultProfileBody): Promise<ConsultProfile> =>
+  (await (await memberRequest("/me/consult-profile", "PUT", body)).json()) as ConsultProfile;
+export const deleteConsultProfile = async (): Promise<void> => {
+  await memberRequest("/me/consult-profile", "DELETE");
+};
+
+/** 상담 질문과 함께 보내는 입력창 값(질문에서 읽은 값보다 우선, 사용자 결정 2026-11-27) */
+export interface ChatProfile {
+  situation: ConsultSituation &
+    ConsultSensitive & { applicant_income: number | null; spouse_income: number | null };
+  amounts: ConsultAmounts;
+}
+
+// ── 은행 주담대 + 정책대출 비교(POST /loan/options, specs/003) ─────────────
+export type PolicyHouseType = "apartment" | "rowhouse" | "detached" | "officetel";
+export interface LoanOptionsRequest {
+  region_code: string;
+  savings: number;
+  annual_income: number;
+  other_monthly_payment: number;
+  rate?: number;
+  product?: LoanProduct;
+  years?: 30 | 40;
+  situation: ChatProfile["situation"] & { house_type?: PolicyHouseType | null };
+}
+export interface PolicyOption {
+  key: string;
+  name: string;
+  family: "didimdol" | "bogeumjari";
+  status: "ok" | "check" | "no"; // 가능 · 확인하면 가능 · 안 됨
+  reasons: string[];
+  max_price: number | null;
+  loan: number | null;
+  binding: string | null;
+  ltv_rate: number | null;
+  limit: number | null;
+  rate: number | null;
+  years: number | null;
+  monthly_payment: number | null;
+  notes: string[];
+  sources: { title: string; url: string }[];
+  max_area_m2: number | null; // 살 집의 전용면적 상한(㎡). null = 제한 없음
+}
+export interface LoanOptions {
+  bank: LoanEstimate | null;
+  bank_note: string | null;
+  policy: PolicyOption[];
+  best: string | null; // "bank" 또는 정책대출 key
+  as_of: string;
+  rules_version: string;
+}
+export async function fetchLoanOptions(req: LoanOptionsRequest, init?: RequestInit): Promise<LoanOptions> {
+  const res = await fetch(`${getApiBaseUrl()}/loan/options`, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (res.status === 503) throw new ApiError(503, "대출 규정 확인이 필요해 지금은 계산할 수 없습니다");
+  if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as LoanOptions;
 }

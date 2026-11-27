@@ -1,10 +1,14 @@
 """즐겨찾기(사용자 결정 2026-11-26): 단지·지역을 담아 두고 마이페이지에서 모아 본다."""
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import KST
 from app.core.errors import ConflictError, NotFoundError
+from app.domain.favorite_news import news_for, windows
+from app.domain.housing import prefix_length
 from app.repositories import favorites as repo
 from app.schemas.favorites import FavoriteItem, FavoritesResponse, FavoriteTarget
 
@@ -19,9 +23,36 @@ class FavoriteTargetNotFoundError(NotFoundError):
     default_detail = "없는 단지·지역입니다"
 
 
-async def list_favorites(session: AsyncSession, user_id: int) -> FavoritesResponse:
+async def list_favorites(
+    session: AsyncSession, user_id: int, now: datetime | None = None
+) -> FavoritesResponse:
+    """즐겨찾기 목록 + NEW(최근 하루 안에 올라온 거래 수)·신고가(최근 5주 거래일, domain/favorite_news)."""
     rows = await repo.list_for_user(session, user_id)
-    return FavoritesResponse(items=[FavoriteItem(**asdict(r)) for r in rows], limit=MAX_FAVORITES)
+    now = now or datetime.now(UTC)
+    seen_since, deal_since = windows(now, now.astimezone(KST).date())
+    prefixes = {
+        r.id: r.region_code[: prefix_length(r.level)]
+        for r in rows
+        if r.region_code is not None and r.level is not None
+    }
+    trades = await repo.recent_trades_for(
+        session,
+        [r.complex_id for r in rows if r.complex_id is not None],
+        sorted(set(prefixes.values())),
+        seen_since=seen_since,
+        deal_since=deal_since,
+    )
+    items = []
+    for r in rows:
+        news = news_for(
+            trades,
+            seen_since=seen_since,
+            deal_since=deal_since,
+            complex_id=r.complex_id,
+            region_prefix=prefixes.get(r.id),
+        )
+        items.append(FavoriteItem(**asdict(r), new_trades=news.new_trades, new_high=news.new_high))
+    return FavoritesResponse(items=items, limit=MAX_FAVORITES)
 
 
 async def add_favorite(

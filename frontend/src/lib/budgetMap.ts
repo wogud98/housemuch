@@ -37,8 +37,10 @@ export function areaClassOf(code: string, regulated: readonly Pick<RegulatedArea
 }
 
 export interface Affordability {
-  maxByClass: Record<AreaClass, number>;
+  maxByClass: Record<AreaClass, number>; // 면적 제한 없이 살 수 있는 최대 집값(은행·보금자리론 중 큰 것)
   minAreaM2: number | null; // 이 면적 이상 거래만(null = 전체)
+  // 면적 상한이 있는 정책대출(디딤돌 85㎡)로 더 비싼 집까지 되면: 그 크기 이하 거래만 이 값까지(없으면 null)
+  capped: { maxByClass: Record<AreaClass, number>; areaM2: number } | null;
 }
 
 /** 비율 → 색(steps: SHARE_STEPS 단계마다 한 색). 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로) */

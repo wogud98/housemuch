@@ -13,10 +13,9 @@ async def insert(
     *,
     user_id: int | None,
     message: str,
-    contact: str | None,
     page: str | None,
 ) -> Feedback:
-    row = Feedback(user_id=user_id, message=message, contact=contact, page=page)
+    row = Feedback(user_id=user_id, message=message, page=page)
     session.add(row)
     await session.flush()
     await session.refresh(row)

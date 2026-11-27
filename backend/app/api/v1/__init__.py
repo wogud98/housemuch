@@ -6,6 +6,7 @@ from app.api.v1 import (
     auth,
     chat,
     complexes,
+    consult_profile,
     facilities,
     favorites,
     feedback,
@@ -27,4 +28,5 @@ router.include_router(loan.router)
 router.include_router(chat.router)
 router.include_router(auth.router)
 router.include_router(favorites.router)
+router.include_router(consult_profile.router)
 router.include_router(feedback.router)
