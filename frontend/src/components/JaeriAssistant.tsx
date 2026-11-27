@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import Presence from "@/components/Presence";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { HAT_NAMES, type HatKey, jaeriSprite } from "@/lib/jaeriLook";
+import { equipHat, useWardrobe } from "@/lib/wardrobe";
 
 import { GESTURE_HINT_CLOSED, gestureHintPending } from "@/components/GestureHint";
 import LoginLink from "@/components/LoginLink";
@@ -269,10 +271,14 @@ export default function JaeriAssistant({
   // 지금 보일 그림: 깨어 앉아 있으면(츄르 먹는 중 포함) 새 그림 묶음(놀이 그림 또는 몸무게에 맞는 평소 그림), 그 밖엔 원래 자세
   const sprite: AnticSprite | null = pose === "sit" ? restSprite(frame?.sprite ?? null, fat) : null;
   const spriteSize = sprite ? SPRITE_PX[sprite] : null;
-  // 그림을 미리 받아 둔다(처음 놀 때 깜빡이지 않게)
+  // 쓴 모자의 그림(옷장, lib/jaeriLook). 모자별 그림이 없으면 지금 그림·크기 규칙 그대로
+  const wardrobe = useWardrobe();
+  const hat = wardrobe?.equipped ?? null;
+  const look = jaeriSprite(hat, sprite ?? pose);
+  // 그림을 미리 받아 둔다(처음 놀 때·모자를 바꿀 때 깜빡이지 않게)
   useEffect(() => {
-    for (const n of ANTIC_SPRITES) new Image().src = `/assistant/${n}.webp`;
-  }, []);
+    for (const n of ANTIC_SPRITES) new Image().src = jaeriSprite(hat, n).src;
+  }, [hat]);
 
   // 말풍선을 열어 둔 채 오래 두면 닫고 잠든다. 로그인 전에는 늘 자고 있으니 잠꼬대 말풍선은 그대로 둔다
   const asleep = pose === "sleep" && loggedIn;
@@ -498,6 +504,27 @@ export default function JaeriAssistant({
               </button>
             );
           })}
+          {/* 옷 입히기(옷장, specs/002 AC-4.1): 얻은 모자와 벗기기 */}
+          {wardrobe && wardrobe.hats.some((h) => h.owned) && (
+            <div role="group" aria-label="옷 입히기" className="mt-1 flex flex-col gap-1 border-t border-dashed border-[#1d1d1f]/25 pt-1.5">
+              <span className="px-1 text-[11px] font-bold text-[#6e6e73]">옷 입히기</span>
+              {[null, ...wardrobe.hats.filter((h) => h.owned).map((h) => h.key)].map((k) => (
+                <button
+                  key={k ?? "basic"}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={wardrobe.equipped === k}
+                  onClick={() => {
+                    setMenu(false);
+                    void equipHat(k);
+                  }}
+                  className={`hm-retro-btn justify-start whitespace-nowrap ${wardrobe.equipped === k ? "!bg-[#c2ff2e]" : ""}`}
+                >
+                  {HAT_NAMES[(k ?? "basic") as HatKey]}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         )}
       />
@@ -570,12 +597,14 @@ export default function JaeriAssistant({
           // (예전엔 놀이마다 새로 붙여 걷기·그루밍·꼬리가 끝날 때 나타나는 움직임이 다시 돌아 반짝였다, 사용자 보고 2026-11-27)
           key={pose}
           data-dock-body // 범례가 겹침을 잴 때 빈 자리 말고 실제 그림 크기로(lib/dockLayout)
-          src={sprite ? `/assistant/${sprite}.webp` : poseSrc(pose)}
+          src={look.src}
           alt={antic ? "혼자 노는 재리" : fat && pose === "sit" ? "통통해진 재리" : POSE_ALT[pose]}
           draggable={false}
           // 크기는 창 크기 배율로 직접(zoom은 브라우저마다 달라 2026-11-26 크기가 안 바뀐다는 의견 → 너비·높이를 계산해 지정)
           style={{
-            ...(spriteSize
+            ...(look.size
+              ? { width: look.size[0] * scale, height: look.size[1] * scale }
+              : spriteSize
               ? { width: spriteSize[0] * SPRITE_SCALE * scale, height: spriteSize[1] * SPRITE_SCALE * scale }
               : pose === "sleep"
                 ? { width: 150 * scale, height: 62 * scale }

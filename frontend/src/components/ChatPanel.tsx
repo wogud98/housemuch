@@ -6,6 +6,7 @@ import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import ChatRating from "@/components/ChatRating";
 import ConsultSurvey from "@/components/ConsultSurvey";
+import JaeriImg from "@/components/JaeriImg";
 import LoanCompare from "@/components/LoanCompare";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import {
@@ -17,7 +18,7 @@ import {
   type LoanValues,
   postChatStream,
 } from "@/lib/api";
-import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
+import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
 import { confirmUnchanged, editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
 import { answersWithValues, chatProfileOf, isComplete, type SurveyAnswers } from "@/lib/consultSurvey";
 import { changedKeys, parseQuestion } from "@/lib/questionValues";
@@ -253,8 +254,7 @@ export default function ChatPanel({
         )}
         {me !== null && !ready && (
           <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-            <img src={poseSrc("wave")} alt={POSE_ALT.wave} className="h-[84px] w-auto self-center" />
+            <JaeriImg pose="wave" alt={POSE_ALT.wave} className="h-[84px] w-auto self-center" />
             <p className="font-semibold">{me.logged_in ? "첫 로그인 동의를 마쳐 주세요" : "상담은 로그인한 뒤 이용할 수 있습니다"}</p>
             <p className="flex flex-col text-[13px] text-[#6e6e73]">
               {(me.logged_in
@@ -281,8 +281,7 @@ export default function ChatPanel({
         {ready && !askRecheck && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
             <div className="flex items-end gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-              <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="h-[72px] w-auto" />
+              <JaeriImg pose="sit" alt={POSE_ALT.sit} className="h-[72px] w-auto" />
               <p className="flex flex-col pb-1">
                 <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
                 <span>대출 한도나 전월세 규정을 물어보세요.</span>
@@ -337,8 +336,7 @@ export default function ChatPanel({
         )}
         {busy && (
           <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
-          {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-          <img key={poseForStage(stage)} src={poseSrc(poseForStage(stage))} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
+          <JaeriImg key={poseForStage(stage)} pose={poseForStage(stage)} alt={POSE_ALT[poseForStage(stage)]} className="hm-jaeri h-[52px] w-auto" />
           <p className="flex items-center gap-2 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-2.5 text-[14px] text-[#6e6e73]" role="status">
             <span className="inline-flex gap-1" aria-hidden="true">
               <span className="size-1.5 motion-safe:animate-bounce rounded-full bg-[#8e8e93] [animation-delay:-0.2s]" />
@@ -414,8 +412,7 @@ function Answer({
   const pose = poseForReply(reply.kind);
   return (
     <div className="hm-sheet-enter flex items-end gap-1.5 self-start">
-    {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-    <img src={poseSrc(pose)} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
+    <JaeriImg pose={pose} alt={POSE_ALT[pose]} className="mb-1 h-[48px] w-auto flex-none" />
     <div className="flex max-w-[86%] flex-col gap-2.5 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-relaxed">
       <p className="whitespace-pre-wrap">
         {parseAnswer(reply.answer).map((p, i) =>
@@ -531,8 +528,7 @@ function CalcCard({ c }: { c: ChatCalc }) {
 function JaeriBubble({ children }: { children: React.ReactNode }) {
   return (
     <div className="hm-sheet-enter flex items-end gap-1.5 self-start pt-2">
-      {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-      <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="mb-1 h-[56px] w-auto flex-none" />
+      <JaeriImg pose="sit" alt={POSE_ALT.sit} className="mb-1 h-[56px] w-auto flex-none" />
       <div className="flex max-w-[86%] flex-col gap-1 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[14px] text-[#3a3a3c]">
         {children}
       </div>
