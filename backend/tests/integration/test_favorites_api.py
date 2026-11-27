@@ -215,3 +215,18 @@ async def test_new_and_record_high_badges(
     await session.flush()
     after = (await client.get("/me/favorites")).json()["items"]
     assert badges(after) == {"complex": (1, True), "region": (1, True)}
+    # 그 거래도 보여 준다(누르면 그 단지를 연다): 단지 이름·면적·층·가격, NEW·신고가 표시
+    news = next(i for i in after if i["complex_id"])["news"]
+    assert [
+        (
+            n["complex_id"],
+            n["complex_name"],
+            n["price_krw"],
+            n["area_m2"],
+            n["floor"],
+            n["is_new"],
+            n["is_high"],
+        )
+        for n in news
+    ] == [(apt_id, "봉명아파트", 700_000_000, 84.0, 5, True, True)]
+    assert next(i for i in after if i["region_code"])["news"] == news  # 지역(봉명동)도 같은 거래
