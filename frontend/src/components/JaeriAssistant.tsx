@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import Presence from "@/components/Presence";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import HatTile from "@/components/HatTile";
 import { HAT_NAMES, type HatKey, jaeriSprite } from "@/lib/jaeriLook";
 import { equipHat, useWardrobe } from "@/lib/wardrobe";
 
@@ -17,7 +18,6 @@ import {
   markChatActivity,
   POSE_ALT,
   poseForStage,
-  poseSrc,
   formatHm,
   jaeriScale,
   nextQuotaReset,
@@ -324,8 +324,9 @@ export default function JaeriAssistant({
         title="재리 부르기"
         className="hm-glass hm-sheet-enter absolute bottom-0 right-0 grid size-11 place-items-center overflow-hidden rounded-full"
       >
+        {/* 숨긴 재리도 쓴 모자 그대로(사용자 요청 2026-11-28): 모자마다 있는 인사 그림 */}
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
-        <img src={poseSrc("sit")} alt="" className="mt-3 h-[44px] w-auto" />
+        <img src={jaeriSprite(hat, "wave").src} alt="" className="mt-3 h-[44px] w-auto" />
       </button>
       </div>
     );
@@ -506,23 +507,32 @@ export default function JaeriAssistant({
           })}
           {/* 옷 입히기(옷장, specs/002 AC-4.1): 얻은 모자와 벗기기 */}
           {wardrobe && wardrobe.hats.some((h) => h.owned) && (
+            // 모자마다 단추 한 줄은 너무 길어(사용자 의견 2026-11-28) 작은 그림 칸 격자로, 이름은 마우스를 올리면
             <div role="group" aria-label="옷 입히기" className="mt-1 flex flex-col gap-1 border-t border-dashed border-[#1d1d1f]/25 pt-1.5">
               <span className="px-1 text-[11px] font-bold text-[#6e6e73]">옷 입히기</span>
-              {[null, ...wardrobe.hats.filter((h) => h.owned).map((h) => h.key)].map((k) => (
-                <button
-                  key={k ?? "basic"}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={wardrobe.equipped === k}
-                  onClick={() => {
-                    setMenu(false);
-                    void equipHat(k);
-                  }}
-                  className={`hm-retro-btn justify-start whitespace-nowrap ${wardrobe.equipped === k ? "!bg-[#c2ff2e]" : ""}`}
-                >
-                  {HAT_NAMES[(k ?? "basic") as HatKey]}
-                </button>
-              ))}
+              <span className="grid grid-cols-5 gap-1">
+                {[null, ...wardrobe.hats.filter((h) => h.owned)].map((h) => {
+                  const k = h?.key ?? null;
+                  const on = wardrobe.equipped === k;
+                  return (
+                    <button
+                      key={k ?? "basic"}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={on}
+                      aria-label={HAT_NAMES[(k ?? "basic") as HatKey]}
+                      title={HAT_NAMES[(k ?? "basic") as HatKey]}
+                      onClick={() => {
+                        setMenu(false);
+                        void equipHat(k);
+                      }}
+                      className={`rounded-[2px] ${on ? "outline outline-[2px] outline-offset-1 outline-[#c2ff2e]" : ""}`}
+                    >
+                      <HatTile hat={k ?? "basic"} tier={h?.tier ?? "stray"} size={22} />
+                    </button>
+                  );
+                })}
+              </span>
             </div>
           )}
         </div>

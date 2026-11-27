@@ -1019,14 +1019,25 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 }
 
 /* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·열림, 첫 로그인 수박 폭죽 */
+/* 묘신급 황금 바탕 + 빛줄기: 빛줄기가 카드 밖에서 들어와 밖으로 나가서 이어지는 자리가 보이지 않는다
+   (예전엔 바탕 그러데이션을 옮기다 처음으로 돌아가며 뚝 끊겼다, 사용자 보고 2026-11-28) */
 .hm-divine {
-  background: linear-gradient(115deg, #ffe08a 0%, #f5b700 40%, #fff3b8 50%, #f5b700 60%, #ffd25e 100%);
-  background-size: 250% 100%;
-  animation: hm-divine 2.4s linear infinite;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffe08a 0%, #f5b700 55%, #ffd25e 100%);
+}
+.hm-divine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: hm-divine 2.6s ease-in-out infinite;
 }
 @keyframes hm-divine {
-  from { background-position: 100% 0; }
-  to { background-position: -150% 0; }
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(120%); }
 }
 .hm-chest-shake { animation: hm-chest-shake 0.5s ease-in-out 2; }
 @keyframes hm-chest-shake {
@@ -1050,5 +1061,5 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hm-divine, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
+  .hm-divine::after, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
 }

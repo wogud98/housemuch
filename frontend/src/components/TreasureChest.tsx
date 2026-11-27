@@ -70,6 +70,18 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
     };
   }, [map]);
 
+  // 상자만 눌리게: 상자 표시는 지도 틀 안에 있어 누르기가 지도까지 올라가면 아래 지역도 함께 골라진다
+  // (사용자 보고 2026-11-28). 상자 안 단추의 누르기(React)는 이 요소에서 먼저 처리되고, 지도로는 올라가지 않는다
+  useEffect(() => {
+    if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    const types = ["mousedown", "mouseup", "click", "dblclick", "pointerdown", "pointerup", "touchstart", "touchend", "contextmenu"];
+    for (const t of types) el.addEventListener(t, stop);
+    return () => {
+      for (const t of types) el.removeEventListener(t, stop);
+    };
+  }, [el]);
+
   // 지도에 붙이기 + 60초 뒤·화면 밖이면 사라짐
   useEffect(() => {
     if (!map || !el || !spot) return;
