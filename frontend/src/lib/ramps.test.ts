@@ -9,6 +9,10 @@ const luminance = (hex: string) => {
 };
 
 describe("시세 색 체계", () => {
+  it("테마 창 순서는 기본 색 체계가 맨 앞", () => {
+    expect(RAMP_KEYS[0]).toBe(DEFAULT_RAMP);
+  });
+
   it.each(RAMP_KEYS)("%s: 7단계, 옅은 것부터 진한 것까지 밝기가 차례로 낮아진다", (key) => {
     const ramp = RAMPS[key];
     expect(ramp).toHaveLength(7);

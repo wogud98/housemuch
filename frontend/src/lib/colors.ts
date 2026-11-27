@@ -15,19 +15,20 @@
  *   옅은 노랑 → 진한 남색, 밝기가 차례로 바뀌어 색을 못 가려도 밝기로 순서가 읽힌다.
  */
 export const RAMPS = {
+  // 순서 = 테마 창에 보이는 순서. 기본(그라파이트)이 맨 앞(사용자 결정 2026-11-27)
+  graphite: ["#eeeaea", "#d0c8c8", "#b1a8a8", "#908686", "#716665", "#534747", "#362a2a"],
   amber: ["#f3efe9", "#e2d6c4", "#d4b98f", "#c99a55", "#b5792e", "#8a5620", "#5a3818"],
   // 단계 차이를 넓힘(비슷해 보인다는 지적, 2026-11-23): 아주 옅은 하늘 → 거의 남흑
   cobalt: ["#eef5ff", "#c2dafb", "#8bb8f2", "#5592e6", "#2b6ed6", "#1849a6", "#0a2766"],
-  graphite: ["#eeeaea", "#d0c8c8", "#b1a8a8", "#908686", "#716665", "#534747", "#362a2a"],
   cvd: ["#fee838", "#d4c15b", "#aea371", "#8a8678", "#666970", "#3f4c6b", "#00224e"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type RampKey = keyof typeof RAMPS;
 export const RAMP_KEYS = Object.keys(RAMPS) as RampKey[];
 export const RAMP_LABEL: Record<RampKey, string> = {
+  graphite: "그라파이트",
   amber: "앰버",
   cobalt: "코발트",
-  graphite: "그라파이트",
   cvd: "색각 친화",
 };
 export const DEFAULT_RAMP: RampKey = "graphite";
