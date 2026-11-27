@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { COMPLEX_MIN_ZOOM } from "./zoomScale";
 import { clampZoomToLevel, DONG_VIEW_ZOOM, LEVEL_ZOOM, levelForZoom, levelOfCode, regionViewZoom } from "./levels";
 
 // backend app/domain/boundaries.py ZOOM_RANGE와 같은 값이어야 한다(타일에 도형이 들어 있는 범위).
@@ -41,7 +42,7 @@ describe("지역으로 이동할 때 확대", () => {
   it("동은 크기와 상관없이 같은 확대(마커가 보이는 단계), 시·군·구는 경계에 맞춘 확대", () => {
     expect(regionViewZoom("1165010600", 16.8)).toBe(DONG_VIEW_ZOOM); // 작은 동
     expect(regionViewZoom("4182025000", 12.1)).toBe(DONG_VIEW_ZOOM); // 큰 면
-    expect(DONG_VIEW_ZOOM).toBeGreaterThanOrEqual(14);
+    expect(DONG_VIEW_ZOOM).toBeGreaterThanOrEqual(COMPLEX_MIN_ZOOM); // 단지 마커·시설이 보이는 단계
     expect(regionViewZoom("1165000000", 11.2)).toBe(11.2);
     expect(regionViewZoom("1100000000", 17)).toBe(16);
   });

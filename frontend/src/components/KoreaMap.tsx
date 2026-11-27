@@ -22,6 +22,7 @@ import SegIndicator from "@/components/SegIndicator";
 import SlidePresence from "@/components/SlidePresence";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
+import ZoomScale from "@/components/ZoomScale";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MorphBox from "@/components/MorphBox";
@@ -67,6 +68,7 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
+import { COMPLEX_MIN_ZOOM } from "@/lib/zoomScale";
 import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
@@ -147,7 +149,8 @@ const REGION_LABELS: { level: RegionLevel; from: number; to: number; size: [numb
 ];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
-const MARKER_MIN_ZOOM = 14;
+// 단지 마커·생활 시설이 보이는 확대: 확대 단계 눈금과 같은 값(lib/zoomScale)
+const MARKER_MIN_ZOOM = COMPLEX_MIN_ZOOM;
 
 /** 첫 화면(한반도 전체, 북쪽이 위)으로 부드럽게 */
 function resetCamera(map: MapLibreMap) {
@@ -1774,6 +1777,11 @@ export default function KoreaMap() {
             setView(next);
           }}
         />
+      </div>
+      {/* 확대 단계 눈금: 화면 가장 왼쪽 가운데(다른 패널과 겹쳐도 됨, 사용자 결정 2026-11-27). 지금은 보기만 한다.
+          휴대폰은 왼쪽에 예산 패널·범례가 차지해 숨긴다 */}
+      <div className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 max-sm:hidden">
+        <ZoomScale map={mapInstance} />
       </div>
       {/* 마커가 너무 많아 일부만 보일 때: 위쪽 막대 아래 가운데 작은 안내(서버 truncated) */}
       <Presence
