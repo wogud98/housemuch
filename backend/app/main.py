@@ -49,8 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=[
             "GET",
             "POST",
+            "PUT",
             "DELETE",
-        ],  # POST: 대출 계산·상담·로그인 동의/로그아웃, DELETE: 탈퇴
+        ],  # POST: 대출 계산·상담·로그인 동의/로그아웃, PUT: 상담 전 설문 저장, DELETE: 탈퇴
         # X-Requested-With: 상태를 바꾸는 로그인 요청의 CSRF 확인 헤더(다른 사이트의 폼 전송으로는 붙일 수 없다)
         allow_headers=["Content-Type", "X-Requested-With"],
         allow_credentials=True,  # 세션 쿠키(ADR-0006). 허용 출처는 cors_origins 목록만

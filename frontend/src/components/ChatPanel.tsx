@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import ChatRating from "@/components/ChatRating";
+import ConsultSurvey from "@/components/ConsultSurvey";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
 import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
+import { confirmUnchanged, useConsultProfile } from "@/lib/consultProfile";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -70,6 +72,13 @@ export default function ChatPanel({
   const me = useMe() ?? null;
   const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
+  // 상담 전 설문(사용자 결정 2026-11-27): 마치기 전에는 질문할 수 없다. 90일이 지났으면 업데이트할지 먼저 묻는다
+  const profile = useConsultProfile();
+  const [surveyOpen, setSurveyOpen] = useState<null | "fill" | "recheck">(null);
+  const [recheckDone, setRecheckDone] = useState(false);
+  const needSurvey = ready && profile.loaded && !profile.complete;
+  const askRecheck = ready && profile.complete && profile.needsRecheck && !recheckDone;
+  const canAsk = ready && profile.loaded && profile.complete && !askRecheck && surveyOpen === null;
 
   // 입력 칸·고치기는 마지막 답에서만(지난 답의 값은 이미 바뀌었을 수 있음)
   const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
@@ -126,12 +135,14 @@ export default function ChatPanel({
     const t = window.setTimeout(() => {
       if (handled.current === askRequest.id) return;
       handled.current = askRequest.id;
-      void send(askRequest.text);
+      // 설문을 마치기 전이면 보내지 않고 입력 칸에 넣어 둔다(설문 뒤 그대로 보낼 수 있게)
+      if (canAsk) void send(askRequest.text);
+      else setInput(askRequest.text);
     }, 0);
     return () => window.clearTimeout(t);
     // send는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askRequest, ready]);
+  }, [askRequest, ready, canAsk]);
 
   return (
     <section
@@ -172,7 +183,42 @@ export default function ChatPanel({
         </div>
       </header>
 
+      {surveyOpen !== null ? (
+        <ConsultSurvey
+          recheck={surveyOpen === "recheck"}
+          onDone={() => {
+            setSurveyOpen(null);
+            setRecheckDone(true);
+          }}
+        />
+      ) : (
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
+        {needSurvey && (
+          <JaeriBubble>
+            <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
+            <span>상담 전에 내 상황을 한 번만 알려 주세요.</span>
+            <SurveyButton onClick={() => setSurveyOpen("fill")}>상담을 위한 정보 입력하기</SurveyButton>
+          </JaeriBubble>
+        )}
+        {askRecheck && (
+          <JaeriBubble>
+            <b className="text-[#1d1d1f]">정보를 입력한 지 90일이 지났어요.</b>
+            <span>업데이트할 정보가 있나요?</span>
+            <span className="text-[12px] text-[#6e6e73]">*자산, 소득, 신혼·출산 여부 등</span>
+            <span className="mt-1 grid grid-cols-2 gap-1.5">
+              <SurveyButton onClick={() => setSurveyOpen("recheck")}>업데이트할게요</SurveyButton>
+              <SurveyButton
+                ghost
+                onClick={() => {
+                  setRecheckDone(true);
+                  void confirmUnchanged(); // 확인한 때만 새로(같은 값)
+                }}
+              >
+                그대로 할게요
+              </SurveyButton>
+            </span>
+          </JaeriBubble>
+        )}
         {me !== null && !ready && (
           <div className="flex flex-col gap-2.5 rounded-[14px] bg-white px-4 py-4 text-[14px] text-[#1d1d1f]">
             {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
@@ -200,7 +246,7 @@ export default function ChatPanel({
             )}
           </div>
         )}
-        {ready && messages.length === 0 && (
+        {canAsk && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
             <div className="flex items-end gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
@@ -208,6 +254,9 @@ export default function ChatPanel({
               <p className="flex flex-col pb-1">
                 <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
                 <span>대출 한도나 전월세 규정을 물어보세요.</span>
+                <button type="button" onClick={() => setSurveyOpen("fill")} className="self-start text-[12px] font-semibold text-[#0066cc] hover:underline">
+                  내 상황 고치기
+                </button>
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -260,8 +309,11 @@ export default function ChatPanel({
           </div>
         )}
       </div>
+      )}
 
+      {/* 설문이 열려 있으면 질문 칸을 숨긴다(설문 아래 "상담 시작"과 겹쳐 보여서) */}
       <form
+        hidden={surveyOpen !== null}
         className="border-t border-[rgba(60,60,67,0.18)] px-3 pb-3 pt-2.5"
         onSubmit={(e) => {
           e.preventDefault();
@@ -273,14 +325,16 @@ export default function ChatPanel({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={500}
-            placeholder={ready ? "대출, 전세, 임대차법 등을 물어보세요" : "로그인하면 물어볼 수 있습니다"}
-            disabled={!ready}
+            placeholder={
+              !ready ? "로그인하면 물어볼 수 있습니다" : canAsk ? "대출, 전세, 임대차법 등을 물어보세요" : "정보를 입력하면 물어볼 수 있어요"
+            }
+            disabled={!canAsk}
             aria-label="질문 입력"
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           />
           <button
             type="submit"
-            disabled={!ready || busy || !input.trim() || remaining === 0}
+            disabled={!canAsk || busy || !input.trim() || remaining === 0}
             aria-label="보내기"
             className="grid size-9 flex-none place-items-center rounded-full bg-[#0071e3] text-white disabled:bg-[#c7c7cc]"
           >
@@ -295,7 +349,7 @@ export default function ChatPanel({
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          소득·자산은 저장하지 않으며, 대화는 1시간 뒤 지워집니다.
+          자산·소득은 동의할 때만 암호화해 저장하고, 대화는 1시간 뒤 지워집니다.
         </p>
       </form>
     </section>
@@ -416,5 +470,32 @@ function CalcCard({ c }: { c: ChatCalc }) {
         </>
       )}
     </dl>
+  );
+}
+
+/** 재리가 먼저 말을 거는 말풍선(설문 안내·90일 재확인) */
+function JaeriBubble({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="hm-sheet-enter flex items-end gap-1.5 self-start pt-2">
+      {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
+      <img src={poseSrc("sit")} alt={POSE_ALT.sit} className="mb-1 h-[56px] w-auto flex-none" />
+      <div className="flex max-w-[86%] flex-col gap-1 rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[14px] text-[#3a3a3c]">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SurveyButton({ onClick, ghost = false, children }: { onClick: () => void; ghost?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`mt-1.5 h-10 rounded-xl border-2 border-[#1d1d1f] px-3 text-[13.5px] font-extrabold shadow-[2px_2px_0_#2c2c2e] ${
+        ghost ? "bg-white text-[#1d1d1f]" : "bg-[#0a84ff] text-white"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

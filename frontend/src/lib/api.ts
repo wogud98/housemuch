@@ -400,7 +400,7 @@ export async function fetchMe(init?: RequestInit): Promise<Me> {
 }
 
 /** 로그인 쿠키를 싣는 요청(공통). 바꾸는 요청(POST·DELETE)에는 CSRF 헤더를. 실패하면 서버가 준 안내(detail)를 담은 ApiError */
-async function memberRequest(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<Response> {
+async function memberRequest(path: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown): Promise<Response> {
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     method,
     credentials: "include",
@@ -571,3 +571,57 @@ export async function fetchAffordable(url: string, init?: RequestInit): Promise<
   if (!res.ok) throw new ApiError(res.status, `살 수 있는 곳을 계산하지 못했습니다 (HTTP ${res.status})`);
   return (await res.json()) as AffordableStats;
 }
+
+
+// ── 상담 전 설문 "내 상황"(specs/003 6-1) ─────────────────────────────
+export type HomeStatus = "no_home" | "disposal_one" | "one_home" | "multi";
+/** 민감하지 않은 상황. null = 모름 */
+export interface ConsultSituation {
+  home: HomeStatus;
+  household_head: boolean | null;
+  first_home: boolean | null;
+  newlywed: boolean;
+  newborn: boolean;
+  children: number;
+  single_parent: boolean;
+  fraud_victim: boolean;
+  youth_dream: boolean;
+  dual_income: boolean | null;
+  net_assets_ok: boolean | null;
+  under30_single_head: boolean | null;
+}
+export interface ConsultSensitive {
+  disabled: boolean;
+  multicultural: boolean;
+}
+/** 자산·소득(원) */
+export interface ConsultAmounts {
+  savings: number | null;
+  annual_income: number | null;
+  applicant_income: number | null;
+  spouse_income: number | null;
+  other_monthly_payment: number | null;
+}
+export interface ConsultProfileBody {
+  situation: ConsultSituation;
+  sensitive: ConsultSensitive;
+  amounts: ConsultAmounts;
+  save_situation: boolean;
+  save_amounts: boolean;
+  save_sensitive: boolean;
+}
+export interface ConsultProfile {
+  saved: boolean;
+  situation: ConsultSituation | null;
+  sensitive: ConsultSensitive | null;
+  amounts: ConsultAmounts | null;
+  confirmed_at: string | null;
+  needs_recheck: boolean;
+  amounts_saving_available: boolean;
+  recheck_days: number;
+  inactive_delete_days: number;
+}
+export const fetchConsultProfile = async (): Promise<ConsultProfile> =>
+  (await (await memberRequest("/me/consult-profile", "GET")).json()) as ConsultProfile;
+export const putConsultProfile = async (body: ConsultProfileBody): Promise<ConsultProfile> =>
+  (await (await memberRequest("/me/consult-profile", "PUT", body)).json()) as ConsultProfile;

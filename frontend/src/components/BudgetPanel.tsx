@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import InfoNote from "@/components/InfoNote";
 import PanelIconButton from "@/components/PanelIconButton";
 import MorphBox from "@/components/MorphBox";
-import SegIndicator from "@/components/SegIndicator";
+import Segment from "@/components/Segment";
 import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
@@ -394,37 +394,6 @@ function MoneyRow({
         <span className="text-[#6e6e73]">만원</span>
       </span>
     </label>
-  );
-}
-
-function Segment<T extends string | number>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: { key: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="hm-seg hm-seg-slide flex text-[12px]">
-      <SegIndicator watch={value} />
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="radio"
-          aria-checked={value === o.key}
-          onClick={() => onChange(o.key)}
-          data-label={o.label}
-          className="hm-seg-item px-2.5 py-1"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

@@ -153,3 +153,18 @@ async def test_delete_and_account_deletion(ctx: tuple[AsyncClient, AsyncSession,
     await client.put("/me/consult-profile", json={**BODY, "save_situation": True}, headers=CSRF)
     assert (await client.delete("/auth/account", headers=CSRF)).status_code == 204
     assert await _row(session, user_id) is None
+
+
+async def test_browser_preflight_allows_put(ctx: tuple[AsyncClient, AsyncSession, int]) -> None:
+    # 프론트엔드(다른 출처)에서 설문을 PUT으로 저장하려면 사전 요청이 통과해야 한다(빠져 있어 저장이 막혔던 문제)
+    client, _, _ = ctx
+    r = await client.options(
+        "/me/consult-profile",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type,x-requested-with",
+        },
+    )
+    assert r.status_code == 200
+    assert "PUT" in r.headers["access-control-allow-methods"]
