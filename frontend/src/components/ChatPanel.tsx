@@ -7,9 +7,24 @@ import ProviderLogo from "@/components/ProviderLogo";
 import ChatRating from "@/components/ChatRating";
 import ConsultSurvey from "@/components/ConsultSurvey";
 import LoanValuesBox from "@/components/LoanValuesBox";
-import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
+import {
+  ApiError,
+  type ChatCalc,
+  type ChatProfile,
+  type ChatReply,
+  type ChatStage,
+  type LoanValues,
+  postChatStream,
+} from "@/lib/api";
 import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
-import { confirmUnchanged, useConsultProfile } from "@/lib/consultProfile";
+import { confirmUnchanged, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { chatProfileOf, isComplete, type SurveyAnswers } from "@/lib/consultSurvey";
+import { changedKeys, parseQuestion } from "@/lib/questionValues";
+
+/** 입력창을 띄운 이유: 질문을 받아서(값을 채우고 확인) 또는 내 상황 고치기 */
+type SurveyFor =
+  | { kind: "ask"; text: string; answers: SurveyAnswers; changed: (keyof SurveyAnswers)[]; recheck: boolean }
+  | { kind: "edit"; recheck: boolean };
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -72,13 +87,28 @@ export default function ChatPanel({
   const me = useMe() ?? null;
   const ready = isReady(me);
   const listRef = useRef<HTMLDivElement>(null);
-  // 상담 전 설문(사용자 결정 2026-11-27): 마치기 전에는 질문할 수 없다. 90일이 지났으면 업데이트할지 먼저 묻는다
+  // 입력창(상담 전 설문, 사용자 결정 2026-11-27): 질문을 먼저 받고, 필요하면 입력창을 띄운 뒤 입력창 값으로 답한다.
+  // 입력창을 띄우는 때: 아직 안 적었을 때, 90일이 지났을 때, 질문에 적은 값이 입력창과 다를 때(자동으로 채우고 확인)
   const profile = useConsultProfile();
-  const [surveyOpen, setSurveyOpen] = useState<null | "fill" | "recheck">(null);
+  const [surveyFor, setSurveyFor] = useState<SurveyFor | null>(null);
   const [recheckDone, setRecheckDone] = useState(false);
-  const needSurvey = ready && profile.loaded && !profile.complete;
-  const askRecheck = ready && profile.complete && profile.needsRecheck && !recheckDone;
-  const canAsk = ready && profile.loaded && profile.complete && !askRecheck && surveyOpen === null;
+  const askRecheck = ready && profile.loaded && profile.complete && profile.needsRecheck && !recheckDone;
+  const canType = ready && surveyFor === null;
+
+  const ask = (text: string) => {
+    const q = text.trim();
+    if (!q || busy) return;
+    const parsed = parseQuestion(q);
+    const answers = { ...profile.answers, ...parsed };
+    const changed = changedKeys(parsed, profile.answers);
+    const recheck = profile.needsRecheck && !recheckDone;
+    if (!isComplete(answers) || recheck || changed.length > 0) {
+      setInput("");
+      setSurveyFor({ kind: "ask", text: q, answers, changed, recheck });
+      return;
+    }
+    void send(q, undefined, chatProfileOf(profile.answers));
+  };
 
   // 입력 칸·고치기는 마지막 답에서만(지난 답의 값은 이미 바뀌었을 수 있음)
   const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
@@ -90,7 +120,7 @@ export default function ChatPanel({
   }, [messages, busy]);
 
   // values: 입력 칸·고치기로 보낸 값(서버가 AI로 읽지 않고 그대로 계산). text는 대화창에 남길 글
-  const send = async (text: string, values?: LoanValues) => {
+  const send = async (text: string, values?: LoanValues, chatProfile?: ChatProfile) => {
     const q = text.trim();
     if (!q || busy) return;
     setInput("");
@@ -102,7 +132,7 @@ export default function ChatPanel({
     const abort = new AbortController();
     const timer = window.setTimeout(() => abort.abort(), CLIENT_TIMEOUT_MS);
     try {
-      const reply = await postChatStream(q, conversationId, setStage, abort.signal, values);
+      const reply = await postChatStream(q, conversationId, setStage, abort.signal, values, chatProfile);
       setConversationId(reply.conversation_id);
       setRemaining(reply.remaining);
       setDailyLimit(reply.daily_limit);
@@ -135,14 +165,12 @@ export default function ChatPanel({
     const t = window.setTimeout(() => {
       if (handled.current === askRequest.id) return;
       handled.current = askRequest.id;
-      // 설문을 마치기 전이면 보내지 않고 입력 칸에 넣어 둔다(설문 뒤 그대로 보낼 수 있게)
-      if (canAsk) void send(askRequest.text);
-      else setInput(askRequest.text);
+      ask(askRequest.text); // 필요하면 입력창을 먼저 띄운다
     }, 0);
     return () => window.clearTimeout(t);
-    // send는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
+    // ask는 매 렌더 새로 만들어지지만 질문 하나에 한 번만 보내면 된다(id로 막음)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askRequest, ready, canAsk]);
+  }, [askRequest, ready, profile.loaded]);
 
   return (
     <section
@@ -183,30 +211,32 @@ export default function ChatPanel({
         </div>
       </header>
 
-      {surveyOpen !== null ? (
+      {surveyFor !== null ? (
         <ConsultSurvey
-          recheck={surveyOpen === "recheck"}
-          onDone={() => {
-            setSurveyOpen(null);
+          initial={{ answers: surveyFor.kind === "ask" ? surveyFor.answers : profile.answers, consent: profile.consent }}
+          autoFilled={surveyFor.kind === "ask" ? surveyFor.changed : []}
+          recheck={surveyFor.recheck}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel={surveyFor.kind === "ask" ? "이 정보로 답 받기" : "저장"}
+          onSubmit={async (a, c) => {
+            const msg = await submitSurvey(a, c); // 입력창 값이 최종(이 브라우저에 남기고, 동의한 만큼 서버에)
+            const pending = surveyFor;
+            setSurveyFor(null);
             setRecheckDone(true);
+            if (msg) setMessages((m) => [...m, { role: "system", text: msg }]);
+            if (pending.kind === "ask") void send(pending.text, undefined, chatProfileOf(a));
+            return null;
           }}
         />
       ) : (
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" aria-live="polite">
-        {needSurvey && (
-          <JaeriBubble>
-            <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
-            <span>상담 전에 내 상황을 한 번만 알려 주세요.</span>
-            <SurveyButton onClick={() => setSurveyOpen("fill")}>상담을 위한 정보 입력하기</SurveyButton>
-          </JaeriBubble>
-        )}
         {askRecheck && (
           <JaeriBubble>
             <b className="text-[#1d1d1f]">정보를 입력한 지 90일이 지났어요.</b>
             <span>업데이트할 정보가 있나요?</span>
             <span className="text-[12px] text-[#6e6e73]">*자산, 소득, 신혼·출산 여부 등</span>
             <span className="mt-1 grid grid-cols-2 gap-1.5">
-              <SurveyButton onClick={() => setSurveyOpen("recheck")}>업데이트할게요</SurveyButton>
+              <SurveyButton onClick={() => setSurveyFor({ kind: "edit", recheck: true })}>업데이트할게요</SurveyButton>
               <SurveyButton
                 ghost
                 onClick={() => {
@@ -246,7 +276,7 @@ export default function ChatPanel({
             )}
           </div>
         )}
-        {canAsk && messages.length === 0 && (
+        {ready && !askRecheck && messages.length === 0 && (
           <div className="flex flex-col gap-2 pt-2 text-[14px] text-[#3a3a3c]">
             <div className="flex items-end gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기 */}
@@ -254,8 +284,13 @@ export default function ChatPanel({
               <p className="flex flex-col pb-1">
                 <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
                 <span>대출 한도나 전월세 규정을 물어보세요.</span>
-                <button type="button" onClick={() => setSurveyOpen("fill")} className="self-start text-[12px] font-semibold text-[#0066cc] hover:underline">
-                  내 상황 고치기
+                {!profile.complete && <span className="text-[12px] text-[#6e6e73]">질문하면 내 상황을 한 번 물어볼게요.</span>}
+                <button
+                  type="button"
+                  onClick={() => setSurveyFor({ kind: "edit", recheck: false })}
+                  className="self-start text-[12px] font-semibold text-[#0066cc] hover:underline"
+                >
+                  {profile.complete ? "내 상황 고치기" : "내 상황 먼저 적기"}
                 </button>
               </p>
             </div>
@@ -264,7 +299,7 @@ export default function ChatPanel({
                 <button
                   key={s}
                   type="button"
-                  onClick={() => void send(s)}
+                  onClick={() => ask(s)}
                   className="rounded-full bg-[rgba(118,118,128,0.12)] px-3 py-1.5 text-left text-[13px] text-[#1d1d1f] hover:bg-[rgba(118,118,128,0.2)]"
                 >
                   {s}
@@ -313,11 +348,11 @@ export default function ChatPanel({
 
       {/* 설문이 열려 있으면 질문 칸을 숨긴다(설문 아래 "상담 시작"과 겹쳐 보여서) */}
       <form
-        hidden={surveyOpen !== null}
+        hidden={surveyFor !== null}
         className="border-t border-[rgba(60,60,67,0.18)] px-3 pb-3 pt-2.5"
         onSubmit={(e) => {
           e.preventDefault();
-          void send(input);
+          ask(input);
         }}
       >
         <label className="flex min-h-11 items-center gap-2 rounded-[22px] bg-white py-1 pl-3.5 pr-1 shadow-[0_0_0_0.5px_rgba(0,0,0,0.1)]">
@@ -326,15 +361,15 @@ export default function ChatPanel({
             onChange={(e) => setInput(e.target.value)}
             maxLength={500}
             placeholder={
-              !ready ? "로그인하면 물어볼 수 있습니다" : canAsk ? "대출, 전세, 임대차법 등을 물어보세요" : "정보를 입력하면 물어볼 수 있어요"
+              ready ? "대출, 전세, 임대차법 등을 물어보세요" : "로그인하면 물어볼 수 있습니다"
             }
-            disabled={!canAsk}
+            disabled={!canType}
             aria-label="질문 입력"
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           />
           <button
             type="submit"
-            disabled={!canAsk || busy || !input.trim() || remaining === 0}
+            disabled={!canType || busy || !input.trim() || remaining === 0}
             aria-label="보내기"
             className="grid size-9 flex-none place-items-center rounded-full bg-[#0071e3] text-white disabled:bg-[#c7c7cc]"
           >

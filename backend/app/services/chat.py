@@ -26,6 +26,7 @@ from app.db.redis import KV, incr_with_ttl
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
 from app.domain.pii import scrub
+from app.domain.policy_loans import HomeStatus
 from app.domain.quota import Counter, Limits, counters, window_reset
 from app.domain.slot_display import describe
 from app.repositories import chat_log as chat_log_repo
@@ -236,6 +237,25 @@ async def rate(session: AsyncSession, kv: KV, user_id: int, req: ChatRatingReque
     await session.commit()
 
 
+def profile_slots(req: ChatRequest) -> dict[str, Any] | None:
+    """상담 전 설문(입력창) → 계산 값. 적은 금액만 넘긴다(빈 칸은 질문에서 읽은 값이나 되물음으로).
+    생애최초·집 없는 세대주는 '예'일 때만 참(모름은 거짓 = 낮은 LTV, 부풀리지 않음)."""
+    p = req.profile
+    if p is None:
+        return None
+    s, a = p.situation, p.amounts
+    no_home = s.home is HomeStatus.NO_HOME
+    out: dict[str, Any] = {
+        "first_home": s.first_home is True and no_home,
+        "no_home_household_head": no_home and s.household_head is True,
+    }
+    for key in ("savings", "annual_income", "other_monthly_payment"):
+        v = getattr(a, key)
+        if v is not None:
+            out[key] = v
+    return out
+
+
 def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
     """화면 입력 칸 값. 지역 칸도 질문 글처럼 개인 식별 정보를 지운 뒤 쓴다(전화번호 등을 적는 경우, 2026-11-26 검토)."""
     if req.values is None:
@@ -279,6 +299,7 @@ async def _ask(
         state.get("slots", {}),
         on_stage=on_stage,
         form=_scrubbed_values(req),
+        profile=profile_slots(req),
     )
     kind, answer, slots = out.kind, out.answer, out.slots
 

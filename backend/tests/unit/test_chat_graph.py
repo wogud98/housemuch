@@ -473,3 +473,31 @@ async def test_implausible_form_amount_is_asked_again() -> None:
         form={"savings": 5_000},
     )
     assert out.kind == "ask" and "savings" in out.missing
+
+
+async def test_profile_values_win_over_question_values() -> None:
+    """질문에서 읽은 값(모은 돈 1억)과 상담 전 설문(3억)이 다르면 설문이 최종(사용자 결정 2026-11-27)."""
+    seen_args: list[LoanCalcArgs] = []
+    d = deps(
+        Classification(
+            category=LOAN, region_name="서울", savings=100_000_000, annual_income=50_000_000
+        ),
+        ["{{집값1}}까지 살 수 있어요."],
+    )
+    base_calc = d.calc
+
+    async def calc(args: LoanCalcArgs) -> Receipt:
+        seen_args.append(args)
+        return await base_calc(args)
+
+    d = ChatDeps(d.classify, calc, d.attest, d.retrieve, d.write)
+    profile = {
+        "savings": 300_000_000,
+        "annual_income": 80_000_000,
+        "first_home": True,
+        "no_home_household_head": True,
+    }
+    out = await run_chat(d, "서울 1억 모았는데 얼마?", [], {}, profile=profile)
+    assert out.kind != "ask"
+    assert seen_args[0].savings == 300_000_000 and seen_args[0].annual_income == 80_000_000
+    assert seen_args[0].first_home and seen_args[0].no_home_household_head

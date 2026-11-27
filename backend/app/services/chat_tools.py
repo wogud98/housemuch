@@ -78,6 +78,7 @@ async def _run(inputs: dict[str, Any]) -> tuple[dict[str, Any], str]:
         annual_income=inputs["annual_income"],
         other_monthly_payment=inputs["other_monthly_payment"],
         buyer=Buyer.FIRST_HOME if inputs["first_home"] else Buyer.NO_HOME,
+        no_home_household_head=inputs.get("no_home_household_head", False),
         rate=inputs["rate"],
         product=inputs["product"],
         years=inputs["years"],

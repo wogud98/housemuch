@@ -4,6 +4,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.consult_profile import ConsultAmounts
+from app.schemas.loan import SituationIn
+
 
 class LoanCalcArgs(BaseModel):
     """대출 한도로 살 수 있는 최대 집값 계산(loan_calc). LLM은 값만 채우고 계산식은 바꿀 수 없다."""
@@ -17,6 +20,9 @@ class LoanCalcArgs(BaseModel):
         0, ge=0, le=10**10, description="매달 갚는 다른 대출 원리금(원). 모르면 0"
     )
     first_home: bool = Field(False, description="생애최초 주택 구입이면 true")
+    no_home_household_head: bool = Field(
+        False, description="집 없는 세대주(서민·실수요자 단계 요건). 상담 전 설문에서만 채운다"
+    )
     rate: float | None = Field(
         None,
         ge=0,
@@ -40,6 +46,17 @@ class ChatRequest(BaseModel):
         None,
         description="화면 입력 칸·고치기로 보낸 대출 계산 값. 있으면 질문 글을 AI로 읽지 않고 이 값으로 계산한다",
     )
+    profile: "ChatProfile | None" = Field(
+        None,
+        description="상담 전 설문(입력창) 값. 질문 글에서 읽은 값과 다르면 이 값이 최종(사용자 결정 2026-11-27)",
+    )
+
+
+class ChatProfile(BaseModel):
+    """상담 전 설문(입력창). 저장 여부와 상관없이 이 질문에만 쓴다(대화 상태와 함께 1시간)."""
+
+    situation: "SituationIn"
+    amounts: "ConsultAmounts"
 
 
 class LoanValues(BaseModel):

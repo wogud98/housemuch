@@ -485,12 +485,18 @@ export async function postChatStream(
   onStage: (stage: ChatStage) => void,
   signal?: AbortSignal,
   values?: LoanValues,
+  profile?: ChatProfile,
 ): Promise<ChatReply> {
   const res = await fetch(`${getApiBaseUrl()}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversation_id: conversationId, ...(values ? { values } : {}) }),
+    body: JSON.stringify({
+      question,
+      conversation_id: conversationId,
+      ...(values ? { values } : {}),
+      ...(profile ? { profile } : {}),
+    }),
     signal,
   });
   if (!res.ok || !res.body) {
@@ -625,3 +631,10 @@ export const fetchConsultProfile = async (): Promise<ConsultProfile> =>
   (await (await memberRequest("/me/consult-profile", "GET")).json()) as ConsultProfile;
 export const putConsultProfile = async (body: ConsultProfileBody): Promise<ConsultProfile> =>
   (await (await memberRequest("/me/consult-profile", "PUT", body)).json()) as ConsultProfile;
+
+/** 상담 질문과 함께 보내는 입력창 값(질문에서 읽은 값보다 우선, 사용자 결정 2026-11-27) */
+export interface ChatProfile {
+  situation: ConsultSituation &
+    ConsultSensitive & { applicant_income: number | null; spouse_income: number | null };
+  amounts: ConsultAmounts;
+}

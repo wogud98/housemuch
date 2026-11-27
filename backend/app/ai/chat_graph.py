@@ -111,6 +111,7 @@ class ChatDeps:
 
 class ChatState(TypedDict, total=False):
     form: dict[str, Any] | None
+    profile: dict[str, Any] | None  # 상담 전 설문 값(질문에서 읽은 값보다 우선)
     missing: list[str]
     unknown_slots: list[str]
     question: str  # 개인정보를 지운 뒤
@@ -266,6 +267,8 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         for k, v in s["classification"].model_dump(exclude={"category", "search_query"}).items():
             if v is not None:
                 merged[k] = v
+        # 상담 전 설문(입력창) 값이 최종: 질문 글에서 읽은 값과 달라도 입력창 값으로(사용자 결정 2026-11-27)
+        merged.update(s.get("profile") or {})
         return {"slots": merged}
 
     def need_more(s: ChatState) -> str:
@@ -461,13 +464,15 @@ async def run_chat(
     slots: dict[str, Any],
     on_stage: Stage | None = None,
     form: dict[str, Any] | None = None,
+    profile: dict[str, Any] | None = None,
 ) -> ChatOutcome:
     """question은 개인정보를 이미 지운 글이어야 한다(services.chat이 지운다).
 
-    form: 화면 입력 칸·고치기로 보낸 값(있으면 질문 이해 LLM을 건너뛴다)."""
+    form: 화면 입력 칸·고치기로 보낸 값(있으면 질문 이해 LLM을 건너뛴다).
+    profile: 상담 전 설문에서 온 계산 값(모은 돈·소득·생애최초 등). 질문에서 읽은 값보다 우선한다."""
     graph = build_graph(deps, on_stage or _no_stage)
     s: ChatState = await graph.ainvoke(
-        {"question": question, "history": history, "slots": slots, "form": form}
+        {"question": question, "history": history, "slots": slots, "form": form, "profile": profile}
     )
     receipts = s.get("receipts", [])
     return ChatOutcome(

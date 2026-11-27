@@ -2,7 +2,7 @@
  * 상담 전 설문 "내 상황"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
  * 화면은 "예/아니오/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
  */
-import type { ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus } from "@/lib/api";
+import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus } from "@/lib/api";
 
 export type Tri = "yes" | "no" | "unknown";
 
@@ -172,4 +172,18 @@ export function summaryOf(a: SurveyAnswers): string | null {
   if (a.fraud) parts.push("전세사기 피해");
   if (a.youth) parts.push("청년주택드림");
   return parts.join(" · ");
+}
+
+/** 상담 질문에 함께 보낼 입력창 값(POST /chat의 profile). 저장 동의와 상관없이 이 질문에만 쓴다 */
+export function chatProfileOf(a: SurveyAnswers): ChatProfile {
+  const body = toBody(a, NO_CONSENT);
+  return {
+    situation: {
+      ...body.situation,
+      ...body.sensitive,
+      applicant_income: body.amounts.applicant_income,
+      spouse_income: body.amounts.spouse_income,
+    },
+    amounts: body.amounts,
+  };
 }

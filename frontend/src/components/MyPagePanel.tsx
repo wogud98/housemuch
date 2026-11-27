@@ -97,7 +97,16 @@ export default function MyPagePanel({
         <PanelCloseButton onClick={onClose} />
       </header>
       {editing ? (
-        <ConsultSurvey onDone={() => setEditing(false)} />
+        <ConsultSurvey
+          initial={{ answers: profile.answers, consent: profile.consent }}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel="저장"
+          onSubmit={async (a, c) => {
+            const msg = await submitSurvey(a, c);
+            if (!msg) setEditing(false);
+            return msg;
+          }}
+        />
       ) : (
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         <section className="flex flex-col gap-1.5 rounded-[14px] bg-white px-4 py-3 shadow-[0_0_0_0.5px_rgba(0,0,0,0.06)]">
