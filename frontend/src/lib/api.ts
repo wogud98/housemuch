@@ -444,8 +444,6 @@ export interface FavoriteItem {
   last_deal_date: string | null; // 단지만: 가장 최근 거래(취소 제외)
   last_price_krw: number | null;
   created_at: string;
-  new_trades: number; // 마지막으로 본 뒤 들어온 거래 수(사용자 승인 2026-11-27)
-  new_highs: number; // 그중 같은 단지·전용면적 신고가 수
 }
 export interface FavoritesResponse {
   items: FavoriteItem[];
@@ -473,9 +471,6 @@ export const postFeedback = async (body: { message: string; contact?: string; pa
 
 export const removeFavorite = async (id: number): Promise<FavoritesResponse> =>
   (await (await memberRequest(`/me/favorites/${id}`, "DELETE")).json()) as FavoritesResponse;
-/** 즐겨찾기를 "지금 봄"으로(새 거래·신고가 표시를 지움) → 새 목록 */
-export const markFavoriteSeen = async (id: number): Promise<FavoritesResponse> =>
-  (await (await memberRequest(`/me/favorites/${id}/seen`, "POST")).json()) as FavoritesResponse;
 
 /** 상담 진행 단계(서버가 각 단계를 시작할 때 보낸다). */
 export type ChatStage = "classify" | "calc" | "retrieve" | "write";

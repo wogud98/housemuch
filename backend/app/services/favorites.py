@@ -42,14 +42,6 @@ async def add_favorite(
     return await list_favorites(session, user_id)
 
 
-async def mark_seen(session: AsyncSession, user_id: int, favorite_id: int) -> FavoritesResponse:
-    """즐겨찾기를 "지금 봄"으로 바꾸고 새 목록을 돌려준다(새 거래·신고가 표시가 사라짐).
-    남의 것이거나 없는 id는 아무것도 하지 않는다(있는지 알려 주지 않음)."""
-    await repo.mark_seen(session, user_id, favorite_id)
-    await session.commit()
-    return await list_favorites(session, user_id)
-
-
 async def remove_favorite(
     session: AsyncSession, user_id: int, favorite_id: int
 ) -> FavoritesResponse:

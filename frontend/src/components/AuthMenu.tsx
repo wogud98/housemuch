@@ -12,7 +12,6 @@ import SlidePresence from "@/components/SlidePresence";
 import AccountDeleteButton from "@/components/AccountDeleteButton";
 import { logout, type Me, postConsent } from "@/lib/api";
 import { onLoginResult } from "@/lib/loginPopup";
-import { hasFavoriteNews, useFavorites } from "@/lib/favorites";
 import { showNotice, useNotice } from "@/lib/notice";
 import { refreshMe, useMe } from "@/lib/session";
 
@@ -29,8 +28,6 @@ const LOGIN_RESULT: Record<string, string> = {
 export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPage?: () => void; onOpenFeedback?: () => void }) {
   const me = useMe() ?? null;
   const notice = useNotice();
-  // 즐겨찾기에 새 거래가 있으면 계정 단추·마이페이지 항목에 표시
-  const news = hasFavoriteNews(useFavorites()?.items);
 
   const refresh = useCallback(() => void refreshMe(), []);
 
@@ -81,14 +78,8 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
           label="내 계정"
           trigger={
             <span className="flex items-center gap-1.5">
-              <span aria-label={me.nickname ?? "내 계정"} className="relative grid size-6 place-items-center rounded-full bg-[#0071e3] text-[12px] font-semibold text-white">
+              <span aria-label={me.nickname ?? "내 계정"} className="grid size-6 place-items-center rounded-full bg-[#0071e3] text-[12px] font-semibold text-white">
                 {me.nickname?.slice(0, 1) ?? "?"}
-                {news && (
-                  <span
-                    aria-label="즐겨찾기에 새 거래"
-                    className="absolute -right-1 -top-1 size-2.5 border border-[#1d1d1f] bg-[#c2ff2e] shadow-[1px_1px_0_#2c2c2e]"
-                  />
-                )}
               </span>
               {/* 좁은 화면(1280px 미만)은 닉네임 없이 동그라미만(사용자 결정 2026-11-26). 이름은 메뉴 안에 */}
               <span className="max-xl:hidden">{me.nickname}</span>
@@ -106,9 +97,6 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
                 onOpenMyPage();
               }} className="mt-2 block w-full rounded-lg px-2 py-1.5 text-left font-semibold text-[#0066cc] hover:bg-[#f2f2f7]">
               마이페이지 · 즐겨찾기
-              {news && (
-                <span className="ml-1.5 border border-[#1d1d1f] bg-[#c2ff2e] px-1 text-[10px] font-extrabold text-[#1d1d1f]">NEW</span>
-              )}
             </button>
           )}
               {onOpenFeedback && (

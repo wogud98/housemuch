@@ -1,6 +1,6 @@
 import Popover from "@/components/Popover";
 import { formatKrw, formatKrwExact } from "@/lib/colors";
-import { gapLabel, priceChange } from "@/lib/priceChange";
+import { gapLabel, type PriceChange, priceChange } from "@/lib/priceChange";
 import { cellsPath } from "@/lib/pixelArt";
 
 /**
@@ -25,9 +25,8 @@ const FILL_PATH = cellsPath(ARROW, "o");
 // 칸에 꼭 맞게(거래 줄 오른쪽 3.6rem): 모두 14px, 큰 변화(10%+)는 두 겹으로 강조(2026-11-26)
 const SIZE = { flat: 14, small: 14, mid: 14, big: 14 } as const;
 
-/** 픽셀 화살표(로고 테마). 오르내림 칩과 즐겨찾기 신고가 표시가 함께 쓴다 */
-export function PixelArrow({ dir, px, muted = false }: { dir: "up" | "down"; px: number; muted?: boolean }) {
-  const fill = muted ? "#aeaeb2" : dir === "up" ? "#ff3b30" : "#0a84ff";
+function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; muted?: boolean }) {
+  const fill = muted ? "#aeaeb2" : c.dir === "up" ? "#ff3b30" : "#0a84ff";
   return (
     <svg
       width={px}
@@ -35,7 +34,7 @@ export function PixelArrow({ dir, px, muted = false }: { dir: "up" | "down"; px:
       viewBox="0 0 9 8"
       shapeRendering="crispEdges"
       aria-hidden="true"
-      className={`hm-arrow-3d flex-none ${dir === "down" ? "rotate-180" : ""}`}
+      className={`hm-arrow-3d flex-none ${c.dir === "down" ? "rotate-180" : ""}`}
     >
       <path d={OUTLINE_PATH} fill="#1d1d1f" />
       <path d={FILL_PATH} fill={fill} />
@@ -78,10 +77,10 @@ export default function PriceArrow({
     <span className={`flex items-center rounded ${compact ? "gap-px px-0.5 py-px" : "gap-0.5 rounded-md py-0.5 pl-0.5 pr-1"} ${color}`}>
       {/* 화살표는 늘 같은 폭(14px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
       <span className={`flex ${compact ? "w-[10px]" : "w-[14px]"} flex-none flex-col items-center leading-none ${c.tier === "big" && !muted ? "hm-arrow-hop" : ""}`}>
-        <PixelArrow dir={c.dir === "down" ? "down" : "up"} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
+        <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
         {c.tier === "big" && (
           <span className={compact ? "-mt-1" : "-mt-1.5"}>
-            <PixelArrow dir={c.dir === "down" ? "down" : "up"} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
+            <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
           </span>
         )}
       </span>
