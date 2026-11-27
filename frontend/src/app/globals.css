@@ -1060,6 +1060,36 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   0% { opacity: 1; transform: translate(0, 0) scale(0.4); }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
 }
+/* 보물상자 여는 연출(ChestOpening): 위에서 내리꽂는 원뿔 빛, 회전 빛줄기, 흩날렸다 떨어지는 픽셀, 카드 주변 반짝임 */
+.hm-spotlight { clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); filter: blur(2px); }
+.hm-beams {
+  -webkit-mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 68%);
+  animation: hm-beams 9s linear infinite;
+}
+@keyframes hm-beams { to { transform: rotate(360deg); } }
+.hm-glow { animation: hm-glow 1.6s ease-in-out infinite; }
+@keyframes hm-glow {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+.hm-pixel-burst { opacity: 0; animation: hm-pixel-burst 1.5s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; }
+@keyframes hm-pixel-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
+  55% { opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 90px)) rotate(calc(var(--spin) * 2)); }
+}
+.hm-twinkle { animation: hm-twinkle 1.4s ease-in-out infinite; }
+@keyframes hm-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.4); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+.hm-chest-shake-loop { animation: hm-chest-shake 0.45s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-beams, .hm-glow, .hm-pixel-burst, .hm-twinkle, .hm-chest-shake-loop { animation: none; }
+  .hm-pixel-burst { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hm-divine::after, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
 }

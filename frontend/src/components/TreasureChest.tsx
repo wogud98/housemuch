@@ -4,10 +4,9 @@ import { type Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import HatReveal from "@/components/HatReveal";
+import ChestOpening, { type ChestOutcome } from "@/components/ChestOpening";
 import PixelChest from "@/components/PixelChest";
-import Presence from "@/components/Presence";
-import type { ChestResult, HatTier } from "@/lib/api";
+import type { HatTier } from "@/lib/api";
 import { CHANCE, canOpen, FRESH, LIFETIME_MS, tick } from "@/lib/chestSpawn";
 import { equipHat, openChest, useWardrobe } from "@/lib/wardrobe";
 import { oddsText } from "@/lib/wardrobeOdds";
@@ -31,9 +30,9 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
     spotRef.current = spot;
   }, [spot]);
   const [el] = useState(() => (typeof document === "undefined" ? null : document.createElement("div")));
-  const [opening, setOpening] = useState(false);
-  const [result, setResult] = useState<ChestResult | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  // 여는 중: 누른 상자의 화면 자리(연출이 거기서 시작), 서버 결과(null = 기다리는 중)
+  const [opening, setOpening] = useState<{ x: number; y: number } | null>(null);
+  const [outcome, setOutcome] = useState<ChestOutcome | null>(null);
 
   // 둘러본 시간 세기(5초마다) → 2분마다 30%로 나타남
   useEffect(() => {
@@ -98,21 +97,25 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
     };
   }, [map, el, spot]);
 
-  // 안내(오늘 다 엶·10분 대기 등)는 3초 뒤 저절로 닫는다
-  useEffect(() => {
-    if (!message) return;
-    const t = window.setTimeout(() => setMessage(null), 3_000);
-    return () => window.clearTimeout(t);
-  }, [message]);
-
+  // 누르면 상자가 그 자리에서 연출로 이어진다(지도 위 상자는 치우고, 같은 자리에서 가운데로 날아감)
   const open = async () => {
-    if (opening) return;
-    setOpening(true);
-    const [r] = await Promise.all([openChest(), new Promise((res) => window.setTimeout(res, 1000))]); // 흔들림을 보여 준 뒤
-    setOpening(false);
+    if (opening || !el) return;
+    const r = el.getBoundingClientRect();
+    setOpening({ x: r.left + r.width / 2, y: r.top + r.height / 2 - 8 });
+    setOutcome(null);
     setSpot(null);
-    if (typeof r === "string") setMessage(r);
-    else setResult(r);
+    const got = await openChest();
+    setOutcome(
+      typeof got === "string"
+        ? { error: got }
+        : got.hat && got.tier
+          ? { hat: got.hat, tier: got.tier as HatTier }
+          : { miss: true },
+    );
+  };
+  const close = () => {
+    setOpening(null);
+    setOutcome(null);
   };
 
   return (
@@ -126,9 +129,7 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
             aria-label="보물상자 열기"
             className="hm-chest-bob flex cursor-pointer flex-col items-center gap-0.5"
           >
-            <span className={opening ? "hm-chest-shake" : ""}>
-              <PixelChest size={46} open={opening} />
-            </span>
+            <PixelChest size={46} />
             {w && (
               <span className="whitespace-nowrap border border-[#1d1d1f] bg-white/95 px-1 text-[10px] font-bold tabular-nums text-[#1d1d1f]">
                 {oddsText(w.odds)}
@@ -137,30 +138,18 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
           </button>,
           el,
         )}
-      {result && (
-        <HatReveal
-          hat={result.hat}
-          tier={result.tier as HatTier | null}
+      {opening && (
+        <ChestOpening
+          from={opening}
+          result={outcome}
           title="보물상자를 열었어요!"
-          onWear={() => {
-            if (result.hat) void equipHat(result.hat);
-            setResult(null);
+          onWear={(hat) => {
+            void equipHat(hat);
+            close();
           }}
-          onClose={() => setResult(null)}
+          onClose={close}
         />
       )}
-      <Presence
-        value={message}
-        render={(m, cls) => (
-          <div
-            role="status"
-            className={`${cls} hm-retro-bubble fixed left-1/2 top-24 z-[60] -translate-x-1/2`}
-            onClick={() => setMessage(null)}
-          >
-            {m}
-          </div>
-        )}
-      />
     </>
   );
 }
