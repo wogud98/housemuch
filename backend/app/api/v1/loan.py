@@ -6,8 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
-from app.schemas.loan import LoanEstimateRequest, LoanEstimateResponse, RegulatedAreasResponse
-from app.services.loan import RuleError, estimate, regulated_areas
+from app.schemas.loan import (
+    LoanEstimateRequest,
+    LoanEstimateResponse,
+    LoanOptionsRequest,
+    LoanOptionsResponse,
+    RegulatedAreasResponse,
+)
+from app.services.loan import RuleError, estimate, options, regulated_areas
 
 router = APIRouter(tags=["loan"])
 
@@ -22,6 +28,19 @@ async def loan_estimate(req: LoanEstimateRequest, response: Response) -> LoanEst
             status_code=503, detail="대출 규정 확인이 필요해 지금은 계산할 수 없습니다"
         ) from e
     response.headers["Cache-Control"] = "no-store"  # 개인 입력이 담긴 결과는 캐시하지 않는다
+    return result
+
+
+@router.post("/loan/options", response_model=LoanOptionsResponse)
+async def loan_options(req: LoanOptionsRequest, response: Response) -> LoanOptionsResponse:
+    """은행 주담대와 상황에 맞는 정책대출(디딤돌 계열·보금자리론)을 함께. 상황은 저장하지 않는다."""
+    try:
+        result = await options(req)
+    except RuleError as e:
+        raise HTTPException(
+            status_code=503, detail="대출 규정 확인이 필요해 지금은 계산할 수 없습니다"
+        ) from e
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 

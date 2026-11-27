@@ -14,11 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.ecos import MORTGAGE_RATE, EcosError, latest_monthly
 from app.core.clock import KST
 from app.core.config import get_settings
-from app.domain.loan_calc import LoanInput, RuleError, calculate
+from app.domain.loan_calc import Buyer, LoanInput, RuleError, calculate
+from app.domain.policy_loans import HomeStatus, Situation, Status, evaluate
 from app.repositories import regions as region_repo
 from app.schemas.loan import (
     LoanEstimateRequest,
     LoanEstimateResponse,
+    LoanOptionsRequest,
+    LoanOptionsResponse,
+    PolicyOption,
     RegulatedArea,
     RegulatedAreasResponse,
     SourceItem,
@@ -30,7 +34,7 @@ logger = logging.getLogger(__name__)
 _RATE_TTL_S = 12 * 3600
 _rate_cache: dict[str, tuple[float, float, str]] = {}  # "rate" → (받은 시각, 금리, 근거 문구)
 
-__all__ = ["RuleError", "estimate", "load_rules", "regulated_areas"]
+__all__ = ["RuleError", "estimate", "load_rules", "options", "regulated_areas"]
 
 # 바깥선 단순화(m). 시군구를 합친 바깥선이라 20m면 충분히 정확하다
 _OUTLINE_TOL_M = 20.0
@@ -121,6 +125,72 @@ async def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
         as_of=on.isoformat(),
         notes=r.notes,
         sources=[SourceItem(title=s.title, url=s.url) for s in r.sources],
+    )
+
+
+async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
+    """은행 주담대 + 상황에 맞는 정책대출(specs/003). 은행 계산의 차주 유형은 상황에서 한 곳에서만 끌어낸다."""
+    rules = load_rules()
+    s = req.situation
+    on = datetime.now(KST).date()
+    common = req.model_dump(exclude={"situation"})
+    bank: LoanEstimateResponse | None = None
+    bank_note: str | None = None
+    if s.home in (HomeStatus.ONE_HOME, HomeStatus.MULTI):
+        # 계산기는 무주택·처분조건부 1주택만 다룬다. 틀린 숫자를 내지 않고 이유를 알린다
+        bank_note = "집을 유지한 채 추가로 사면 수도권·규제지역은 주택담보대출이 막혀 있어(LTV 0%) 계산하지 않았습니다."
+    else:
+        no_home = s.home is HomeStatus.NO_HOME
+        bank = await estimate(
+            LoanEstimateRequest(
+                **common,
+                buyer=Buyer.FIRST_HOME if s.first_home and no_home else Buyer.NO_HOME,
+                no_home_household_head=no_home and s.household_head is True,
+            )
+        )
+    years = req.years or int(rules["defaults"]["years"])
+    results = evaluate(
+        LoanInput(
+            region_code=req.region_code,
+            savings=req.savings,
+            annual_income=req.annual_income,
+            other_monthly_payment=req.other_monthly_payment,
+            years=years,
+        ),
+        Situation(**s.model_dump()),
+        rules,
+        on,
+    )
+    policy = [
+        PolicyOption(
+            key=r.key,
+            name=r.name,
+            family="didimdol" if r.family == "didimdol" else "bogeumjari",
+            status=r.status,
+            reasons=r.reasons,
+            max_price=r.max_price,
+            loan=r.loan,
+            binding=r.binding,
+            ltv_rate=r.ltv_rate,
+            limit=r.limit,
+            rate=r.rate,
+            years=r.years,
+            monthly_payment=r.monthly_payment,
+            notes=r.notes,
+            sources=[SourceItem(title=x.title, url=x.url) for x in r.sources],
+        )
+        for r in results
+    ]
+    candidates = [("bank", bank.max_price)] if bank else []
+    candidates += [(p.key, p.max_price or 0) for p in policy if p.status is Status.OK]
+    best = max(candidates, key=lambda c: c[1])[0] if candidates else None
+    return LoanOptionsResponse(
+        bank=bank,
+        bank_note=bank_note,
+        policy=policy,
+        best=best,
+        as_of=on.isoformat(),
+        rules_version=str(rules["version"]),
     )
 
 
