@@ -53,12 +53,14 @@ export default function BudgetPanel({
   mapCount,
   collapsed,
   onCollapsedChange,
+  steps,
 }: {
   regionCode: string;
   regionLabel: string;
   // 밀어 넣음(접힘). 지도 쪽이 가진다: 휴대폰 폭에서 접혀 있을 때만 범례를 보여 주려고(사용자 보고 2026-11-27)
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
+  steps: readonly string[]; // 살 수 있는 곳 테마의 4단계 색(휴대폰 색 설명용, lib/mapTheme budgetSteps)
   onAffordability?: (a: Affordability | null) => void; // 지도 색칠용: 구분별 최대 집값 + 면적
   mapCount?: { inside: number; total: number; level: string } | null; // 지도에서 예산 안 지역 수
 }) {
@@ -341,9 +343,9 @@ export default function BudgetPanel({
               <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: OVER_BUDGET_COLOR }} />
               없음
             </span>
-            {SHARE_STEPS.map((st) => (
+            {SHARE_STEPS.map((st, i) => (
               <span key={st.label} className="flex items-center gap-1">
-                <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: st.color }} />
+                <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: steps[i] }} />
                 {st.label}
               </span>
             ))}

@@ -69,7 +69,16 @@ import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
 import { COMPLEX_MIN_ZOOM, stageEntryZoom, type ZoomStage } from "@/lib/zoomScale";
-import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
+import {
+  budgetSteps,
+  DEFAULT_BUDGET_THEME,
+  DEFAULT_THEME,
+  loadTheme,
+  sameTheme,
+  saveTheme,
+  themeRamp,
+  themeSelectionColor,
+} from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
 import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom, regionViewZoom } from "@/lib/levels";
@@ -188,7 +197,16 @@ function initMapLibre() {
 
 /** 매물 알약 위 커서: globals.css의 집 배지 화살표(터치 기기는 영향 없음). 지역 면·정비구역 위는 지도 기본 커서 */
 const MAP_POINTER_CURSOR = "var(--hm-cursor-pointer)";
-const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, theme: DEFAULT_THEME, regulated: true, subway: true, redevelopment: false };
+const INITIAL_VIEW: MapView = {
+  priceStrength: 1,
+  cursorScale: 1,
+  facilities: {},
+  theme: DEFAULT_THEME,
+  budgetTheme: DEFAULT_BUDGET_THEME,
+  regulated: true,
+  subway: true,
+  redevelopment: false,
+};
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -359,10 +377,14 @@ export default function KoreaMap() {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {
       if (loggedIn) {
-        const savedTheme = loadTheme(); // 저장해 둔 지도 테마·커서 크기(이 브라우저에만 기억)
+        // 저장해 둔 지도 테마(시세·살 수 있는 곳 따로)·커서 크기(이 브라우저에만 기억)
+        const savedTheme = loadTheme("price");
+        const savedBudgetTheme = loadTheme("budget");
         const savedCursor = loadCursorScale();
         setView((v) =>
-          sameTheme(v.theme, savedTheme) && v.cursorScale === savedCursor ? v : { ...v, theme: savedTheme, cursorScale: savedCursor },
+          sameTheme(v.theme, savedTheme) && sameTheme(v.budgetTheme, savedBudgetTheme) && v.cursorScale === savedCursor
+            ? v
+            : { ...v, theme: savedTheme, budgetTheme: savedBudgetTheme, cursorScale: savedCursor },
         );
       } else {
         setView(INITIAL_VIEW);
@@ -374,7 +396,11 @@ export default function KoreaMap() {
   // 칠할 7단계 색은 테마에서 한 곳(lib/mapTheme themeRamp)으로 만든다
   const ramp = useMemo(() => themeRamp(view.theme), [view.theme]);
   const rampRef = useRef<readonly string[]>(ramp);
-  const selColor = themeSelectionColor(ramp);
+  // 살 수 있는 곳 4단계 색(테마가 따로, 사용자 결정 2026-11-27)
+  const budgetRamp = useMemo(() => themeRamp(view.budgetTheme), [view.budgetTheme]);
+  const budgetStepColors = useMemo(() => budgetSteps(view.budgetTheme), [view.budgetTheme]);
+  // 선택 테두리 색은 지금 보는 모드의 지도 색에 맞춘다(파랑 계열이면 오렌지)
+  const selColor = themeSelectionColor(mode === "budget" ? budgetRamp : ramp);
   const selColorRef = useRef(selColor);
   useEffect(() => {
     rampRef.current = ramp;
@@ -422,10 +448,10 @@ export default function KoreaMap() {
     const out: ByLevel<ReturnType<typeof buildShareExpression>> = {};
     for (const lv of LEVELS) {
       const a = budgetData.data[lv];
-      if (a) out[lv] = buildShareExpression(a);
+      if (a) out[lv] = buildShareExpression(a, budgetStepColors);
     }
     return out;
-  }, [budgetData.data]);
+  }, [budgetData.data, budgetStepColors]);
   const budgetColoring = budgetByLevel[level] ?? null;
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
@@ -1725,6 +1751,7 @@ export default function KoreaMap() {
             onAffordability={setAffordability}
             collapsed={budgetCollapsed}
             onCollapsedChange={setBudgetCollapsed}
+            steps={budgetStepColors}
             mapCount={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1749,6 +1776,7 @@ export default function KoreaMap() {
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend
             {...legendProps}
+            steps={budgetStepColors}
             count={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1804,9 +1832,11 @@ export default function KoreaMap() {
           locked={!loggedIn}
           onLocked={() => setLoginFor("지도 설정")}
           value={view}
+          themeKind={mode}
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
-            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme);
+            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme, "price");
+            if (!sameTheme(next.budgetTheme, view.budgetTheme)) saveTheme(next.budgetTheme, "budget");
             if (next.cursorScale !== view.cursorScale) saveCursorScale(next.cursorScale);
             setView(next);
           }}

@@ -9,7 +9,7 @@
  * - 채도는 밝기·색상은 그대로 두고 선명함(chroma)만 곱한다. 화면에 못 그리는 색이 되면 선명함만 줄여 맞춘다
  */
 
-import { DEFAULT_RAMP, RAMPS, type RampKey } from "@/lib/colors";
+import { BUDGET_RAMP_KEYS, DEFAULT_RAMP, PRICE_RAMP_KEYS, RAMPS, type RampKey } from "@/lib/colors";
 import { SELECTION_COLOR, SELECTION_COLOR_ON_BLUE } from "@/lib/mapStyle";
 
 export type ThemePreset = RampKey | "custom";
@@ -25,6 +25,16 @@ export const DEFAULT_THEME: MapTheme = {
   high: "#0a2766",
   saturation: 1,
 };
+
+/**
+ * 테마는 모드마다 따로(사용자 결정 2026-11-27). 시세는 진할수록 비싼 곳, 살 수 있는 곳은 진할수록 예산 안 거래가 많은 곳이라
+ * 뜻이 반대여서 같은 색을 쓰면 헷갈린다. 테마 창은 지금 보는 모드의 테마를 고친다.
+ */
+export type ThemeKind = "price" | "budget";
+export const DEFAULT_BUDGET_THEME: MapTheme = { ...DEFAULT_THEME, preset: "green" };
+const DEFAULTS: Record<ThemeKind, MapTheme> = { price: DEFAULT_THEME, budget: DEFAULT_BUDGET_THEME };
+/** 테마 창에 보이는 색 체계(맨 앞이 기본) */
+export const THEME_PRESETS: Record<ThemeKind, readonly RampKey[]> = { price: PRICE_RAMP_KEYS, budget: BUDGET_RAMP_KEYS };
 
 // ── 색 변환(sRGB hex ↔ OKLab) ───────────────────────────────────────────
 type Lab = [number, number, number];
@@ -107,10 +117,29 @@ export function interpolate(low: string, high: string, n = STEPS): string[] {
 }
 
 // ── 테마 → 칠할 색 ──────────────────────────────────────────────────────
-/** 테마의 7단계 색(옅음=싼 곳 → 진함=비싼 곳). 지도·범례·단추 막대가 모두 이것만 쓴다 */
+/** 테마의 7단계 색(옅음=낮은 값 → 진함=높은 값). 지도·범례·단추 막대가 모두 이것만 쓴다 */
 export function themeRamp(t: MapTheme): string[] {
   const base = t.preset === "custom" ? interpolate(t.low, t.high) : [...RAMPS[t.preset]];
   return base.map((c) => withSaturation(c, t.saturation));
+}
+
+/**
+ * 살 수 있는 곳 4단계 색(예산 안 거래 비율 25% 미만·25%~·50%~·75%~, lib/budgetMap SHARE_STEPS): 테마 7단계의 1·3·4·6번째.
+ * 가장 옅은 0번째는 쓰지 않는다(배경 지도와 붙어 보임). 기본 초록이면 2026-11-24부터 쓰던 4색과 같다
+ */
+export const BUDGET_STEP_INDEX = [1, 3, 4, 6] as const;
+export function budgetSteps(t: MapTheme): string[] {
+  const ramp = themeRamp(t);
+  return BUDGET_STEP_INDEX.map((i) => ramp[i]);
+}
+
+/** 살 수 있는 곳 테마 안내(없으면 null): 색이 회색에 가까우면 "예산 안 거래 없음(회색)"과 구분이 안 된다 */
+export function budgetThemeHint(t: MapTheme): string | null {
+  const vivid = budgetSteps(t).some((c) => {
+    const [, a, b] = hexToOklab(c);
+    return Math.hypot(a, b) >= 0.04;
+  });
+  return vivid ? null : "회색에 가까워 '예산 안 거래 없음(회색)'과 구분이 어려워요.";
 }
 
 /** 선택 테두리 색: 지도 색이 파랑 계열이면 파란 테두리가 묻혀서 오렌지로(가장 진한 단계의 색상으로 판단) */
@@ -128,44 +157,46 @@ export function customThemeHint(t: MapTheme): string | null {
   const p = hexToOklab(t.low);
   const q = hexToOklab(t.high);
   if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.12) return "두 색이 비슷해 단계가 잘 구분되지 않아요.";
-  if (p[0] < q[0]) return "낮은 값 색이 더 진해요. 비싼 곳이 옅게 보입니다.";
+  if (p[0] < q[0]) return "낮은 값 색이 더 진해요. 값이 높은 곳이 옅게 보입니다.";
   return null;
 }
 
 // ── 저장(이 브라우저에만) ────────────────────────────────────────────────
-const STORAGE_KEY = "hm.theme";
-const OLD_RAMP_KEY = "hm.ramp"; // 예전엔 색 체계 이름만 저장했다
+const STORAGE_KEY: Record<ThemeKind, string> = { price: "hm.theme", budget: "hm.theme.budget" };
+const OLD_RAMP_KEY = "hm.ramp"; // 예전엔 시세 색 체계 이름만 저장했다
 
-/** 저장된 값을 믿지 않고 하나하나 확인해 테마로(이상한 값은 기본값으로) */
-export function parseTheme(raw: unknown): MapTheme {
+/** 저장된 값을 믿지 않고 하나하나 확인해 테마로(이상한 값·그 모드에 없는 색 체계는 그 모드의 기본값으로) */
+export function parseTheme(raw: unknown, kind: ThemeKind = "price"): MapTheme {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const fallback = DEFAULTS[kind];
   const preset =
-    o.preset === "custom" || (typeof o.preset === "string" && o.preset in RAMPS)
+    o.preset === "custom" || (typeof o.preset === "string" && o.preset in RAMPS && THEME_PRESETS[kind].includes(o.preset as RampKey))
       ? (o.preset as ThemePreset)
-      : DEFAULT_THEME.preset;
+      : fallback.preset;
   const sat = typeof o.saturation === "number" && Number.isFinite(o.saturation) ? o.saturation : 1;
   return {
     preset,
-    low: isHex(o.low) ? o.low : DEFAULT_THEME.low,
-    high: isHex(o.high) ? o.high : DEFAULT_THEME.high,
+    low: isHex(o.low) ? o.low : fallback.low,
+    high: isHex(o.high) ? o.high : fallback.high,
     saturation: Math.min(SATURATION.max, Math.max(SATURATION.min, sat)),
   };
 }
 
-export function loadTheme(): MapTheme {
+export function loadTheme(kind: ThemeKind = "price"): MapTheme {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved) return parseTheme(JSON.parse(saved));
+    const saved = window.localStorage.getItem(STORAGE_KEY[kind]);
+    if (saved) return parseTheme(JSON.parse(saved), kind);
+    if (kind === "budget") return DEFAULT_BUDGET_THEME;
     const old = window.localStorage.getItem(OLD_RAMP_KEY);
-    return parseTheme({ preset: old });
+    return parseTheme({ preset: old }, kind);
   } catch {
-    return DEFAULT_THEME;
+    return DEFAULTS[kind];
   }
 }
 
-export function saveTheme(t: MapTheme): void {
+export function saveTheme(t: MapTheme, kind: ThemeKind = "price"): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(t));
+    window.localStorage.setItem(STORAGE_KEY[kind], JSON.stringify(t));
   } catch {
     // 개인정보 보호 모드 등으로 저장이 막혀 있으면 이번 화면에서만 쓴다
   }

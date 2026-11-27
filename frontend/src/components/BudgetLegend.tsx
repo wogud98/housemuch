@@ -4,19 +4,21 @@ import { OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
 import { NO_DATA_STRIPE } from "@/lib/colors";
 
 /**
- * '살 수 있는 곳' 지도 범례(사용자 요청 2026-11-26): 초록이 무엇을 뜻하는지 지도 옆에서 바로 보이게.
+ * '살 수 있는 곳' 지도 범례(사용자 요청 2026-11-26): 색이 무엇을 뜻하는지 지도 옆에서 바로 보이게(색은 살 수 있는 곳 테마).
  * 색 = 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율(lib/budgetMap). 시세 범례처럼 접고 펼 수 있다.
  */
 export default function BudgetLegend({
   collapsed,
   onCollapsedChange,
   count,
+  steps,
 }: {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   count: { inside: number; total: number; level: string } | null;
+  steps: readonly string[]; // 살 수 있는 곳 테마의 4단계 색(lib/mapTheme budgetSteps)
 }) {
-  const colors = [OVER_BUDGET_COLOR, ...SHARE_STEPS.map((s) => s.color)];
+  const colors = [OVER_BUDGET_COLOR, ...steps];
 
   if (collapsed) {
     return (
@@ -24,7 +26,7 @@ export default function BudgetLegend({
         type="button"
         onClick={() => onCollapsedChange(false)}
         aria-expanded={false}
-        aria-label="살 수 있는 곳 범례 펼치기(초록이 진할수록 예산 안 거래가 많음)"
+        aria-label="살 수 있는 곳 범례 펼치기(색이 진할수록 예산 안 거래가 많음)"
         title="범례 펼치기"
         className="hm-glass flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
       >

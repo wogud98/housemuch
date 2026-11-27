@@ -10,12 +10,15 @@ export type AreaClass = "regulated" | "capital" | "local";
 
 export const OVER_BUDGET_COLOR = "#c7c7cc"; // 예산 안 거래 없음(회색)
 
-/** 예산 안 거래 비율 단계(이상 → 색). 연한 초록에서 진한 초록으로 */
-export const SHARE_STEPS: readonly { from: number; color: string; label: string }[] = [
-  { from: 0.0001, color: "#c4e8d1", label: "25% 미만" },
-  { from: 0.25, color: "#86cfa2", label: "25%~" },
-  { from: 0.5, color: "#3fae6f", label: "50%~" },
-  { from: 0.75, color: "#1d8a52", label: "75%~" },
+/**
+ * 예산 안 거래 비율 단계(이상). 색은 살 수 있는 곳 테마에서 받는다(lib/mapTheme budgetSteps, 단계마다 한 색, 옅음 → 진함).
+ * 기본 테마(초록)는 연한 초록에서 진한 초록
+ */
+export const SHARE_STEPS: readonly { from: number; label: string }[] = [
+  { from: 0.0001, label: "25% 미만" },
+  { from: 0.25, label: "25%~" },
+  { from: 0.5, label: "50%~" },
+  { from: 0.75, label: "75%~" },
 ];
 /** 구분별 대표 지역 코드(최대 집값을 구분마다 한 번씩 계산할 때 쓴다). 인천·부산은 규제지역이 아니다(규칙 파일 기준) */
 export const CLASS_SAMPLE_CODE: Record<AreaClass, string> = {
@@ -38,23 +41,28 @@ export interface Affordability {
   minAreaM2: number | null; // 이 면적 이상 거래만(null = 전체)
 }
 
-/** 비율 → 색. 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로) */
-export function shareColor(share: number | null): string {
+/** 비율 → 색(steps: SHARE_STEPS 단계마다 한 색). 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로) */
+export function shareColor(share: number | null, steps: readonly string[]): string {
   if (share === null) return NO_DATA_COLOR;
   let color = OVER_BUDGET_COLOR;
-  for (const step of SHARE_STEPS) if (share >= step.from) color = step.color;
+  SHARE_STEPS.forEach((step, i) => {
+    if (share >= step.from) color = steps[i];
+  });
   return color;
 }
 
 /** MapLibre fill-color 식 + 예산 안 거래가 있는 지역 수(범례용) */
-export function buildShareExpression(stats: Pick<AffordableStats, "items">): { expression: unknown[]; inside: number; total: number } {
+export function buildShareExpression(
+  stats: Pick<AffordableStats, "items">,
+  steps: readonly string[],
+): { expression: unknown[]; inside: number; total: number } {
   let inside = 0;
   let total = 0;
   const pairs = stats.items.flatMap((item) => {
     if (item.share === null) return [];
     total += 1;
     if (item.share > 0) inside += 1;
-    return [item.code, shareColor(item.share)];
+    return [item.code, shareColor(item.share, steps)];
   });
   if (pairs.length === 0) return { expression: ["literal", NO_DATA_COLOR], inside, total };
   return { expression: ["match", ["get", "code"], ...pairs, NO_DATA_COLOR], inside, total };

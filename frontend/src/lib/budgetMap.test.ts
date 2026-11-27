@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { areaClassOf, buildShareExpression, OVER_BUDGET_COLOR, SHARE_STEPS, shareColor } from "./budgetMap";
+import { budgetSteps, budgetThemeHint, DEFAULT_BUDGET_THEME } from "./mapTheme";
+
+const G = budgetSteps(DEFAULT_BUDGET_THEME); // 기본(초록) 4단계
 
 const regulated = [{ prefix: "11" }, { prefix: "41290" }];
 
@@ -12,24 +15,44 @@ describe("살 수 있는 곳 히트맵", () => {
     expect(areaClassOf("2611010100", regulated)).toBe("local");
   });
 
-  it("비율 단계: 0%는 회색, 조금이라도 있으면 가장 연한 초록, 많을수록 진하게", () => {
-    expect(shareColor(0)).toBe(OVER_BUDGET_COLOR);
-    expect(shareColor(0.03)).toBe(SHARE_STEPS[0].color);
-    expect(shareColor(0.25)).toBe(SHARE_STEPS[1].color);
-    expect(shareColor(0.6)).toBe(SHARE_STEPS[2].color);
-    expect(shareColor(1)).toBe(SHARE_STEPS[3].color);
-    expect(shareColor(null)).toBe("rgba(0,0,0,0)");
+  it("기본 테마(초록)는 예전부터 쓰던 4색 그대로, 단계 수와 색 수가 같다", () => {
+    expect(G).toEqual(["#c4e8d1", "#86cfa2", "#3fae6f", "#1d8a52"]);
+    expect(G).toHaveLength(SHARE_STEPS.length);
+  });
+
+  it("비율 단계: 0%는 회색, 조금이라도 있으면 가장 연한 색, 많을수록 진하게", () => {
+    expect(shareColor(0, G)).toBe(OVER_BUDGET_COLOR);
+    expect(shareColor(0.03, G)).toBe(G[0]);
+    expect(shareColor(0.25, G)).toBe(G[1]);
+    expect(shareColor(0.6, G)).toBe(G[2]);
+    expect(shareColor(1, G)).toBe(G[3]);
+    expect(shareColor(null, G)).toBe("rgba(0,0,0,0)");
+  });
+
+  it("다른 테마를 고르면 그 테마의 색으로 칠한다(살 수 있는 곳 테마, 2026-11-27)", () => {
+    const cobalt = budgetSteps({ ...DEFAULT_BUDGET_THEME, preset: "cobalt" });
+    expect(cobalt).not.toEqual(G);
+    expect(shareColor(1, cobalt)).toBe(cobalt[3]);
+  });
+
+  it("회색에 가까운 테마는 '예산 안 거래 없음(회색)'과 헷갈린다고 알린다", () => {
+    expect(budgetThemeHint(DEFAULT_BUDGET_THEME)).toBeNull();
+    expect(budgetThemeHint({ ...DEFAULT_BUDGET_THEME, saturation: 0 })).not.toBeNull();
+    expect(budgetThemeHint({ ...DEFAULT_BUDGET_THEME, preset: "custom", low: "#eeeeee", high: "#333333" })).not.toBeNull();
   });
 
   it("거래가 적은 지역(share null)은 칠하지 않고 수에서도 뺀다", () => {
-    const r = buildShareExpression({
-      items: [
-        { code: "4131000000", n: 100, inside: 38, share: 0.38 },
-        { code: "1117000000", n: 50, inside: 0, share: 0 },
-        { code: "4136000000", n: 2, inside: 1, share: null },
-      ],
-    });
-    expect(r.expression.slice(2)).toEqual(["4131000000", SHARE_STEPS[1].color, "1117000000", OVER_BUDGET_COLOR, "rgba(0,0,0,0)"]);
+    const r = buildShareExpression(
+      {
+        items: [
+          { code: "4131000000", n: 100, inside: 38, share: 0.38 },
+          { code: "1117000000", n: 50, inside: 0, share: 0 },
+          { code: "4136000000", n: 2, inside: 1, share: null },
+        ],
+      },
+      G,
+    );
+    expect(r.expression.slice(2)).toEqual(["4131000000", G[1], "1117000000", OVER_BUDGET_COLOR, "rgba(0,0,0,0)"]);
     expect([r.inside, r.total]).toEqual([1, 2]);
   });
 });

@@ -48,7 +48,7 @@ export default function BudgetHint({ active }: { active: boolean }) {
               <b className="font-semibold text-[#1d1d1f]">내 예산</b> 모은 돈·연소득·생애최초 여부를 넣으면 살 수 있는 최대 집값을 계산합니다.
             </li>
             <li>
-              <b className="font-semibold text-[#1d1d1f]">초록색</b> 최근 1년 거래 중 그 집값 이하로 팔린 비율입니다.
+              <b className="font-semibold text-[#1d1d1f]">지도 색</b> 최근 1년 거래 중 그 집값 이하로 팔린 비율입니다.
             </li>
             <li>진할수록 예산 안 거래가 많은 동네입니다.</li>
             <li>
