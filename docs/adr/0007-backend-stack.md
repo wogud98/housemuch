@@ -19,7 +19,7 @@
 - Raw SQL을 쓸 때는 반드시 바인딩 파라미터를 쓴다.
 
 ### Redis + arq
-- Redis가 맡는 일: arq 작업 큐, 챗봇 질문 수 제한 카운터, 짧은 캐시, 챗봇 대화 상태(TTL 30분).
+- Redis가 맡는 일: arq 작업 큐, 챗봇 질문 수 제한 카운터, 짧은 캐시, 챗봇 대화 상태(TTL 1시간, 2026-11-25 변경).
 - `maxmemory`를 걸고, 캐시 키에는 만료 시간을 둔다.
 - 배치(수집·집계·색인)는 arq의 정기 작업(cron)으로 worker 컨테이너에서 실행한다. 실패하면 재시도하고 로그를 남긴다.
 - 2차의 요청형 작업(AI 리포트 등)은 API가 큐에 작업을 넣고 작업 ID를 돌려준다. 화면은 그 ID로 상태를 조회한다.
@@ -29,7 +29,7 @@
 - LangGraph + LangChain으로 챗봇 흐름을 그래프로 만든다.
   - 흐름: `pii_scrub → 분류 → (필요 정보 확인 → 되묻기 | loan_calc) → 근거 검색 → 답변 생성 → 구조 검증`
 - 답변은 Pydantic 모델로 검증한다. 실패하면 한 번 다시 생성하고, 그래도 실패하면 정해진 오류 응답을 돌려준다.
-- 대화 상태는 Redis에 TTL 30분으로만 둔다. 소득·자산은 DB에 저장하지 않는다.
+- 대화 상태는 Redis에 TTL 1시간으로만 둔다(2026-11-25 30분 → 1시간, 처리방침 같음). 소득·자산은 DB에 저장하지 않는다.
 
 ### 인증·보안
 - 소셜 로그인은 Authlib(OAuth 2.0/OIDC, PKCE). 비밀번호 로그인이 없으므로 Argon2·JWT 라이브러리는 쓰지 않는다.
@@ -72,6 +72,6 @@ backend/migrations/   backend/tests/{unit,integration}/
   - LangChain·LangGraph는 버전이 자주 바뀌므로 버전을 고정한다.
 
 ## 검증과 후속
-- [ ] import-linter로 `domain/` 의존 금지 규칙을 CI에서 검사한다
+- [x] import-linter로 `domain/` 의존 금지 규칙을 CI에서 검사한다(scripts/verify.sh)
 - [ ] Sentry로 보내는 이벤트에 챗봇 입력이 없는지 테스트한다
 - [x] 메모리 측정(2026-11-18, 빈 상태): api 47MB, worker 39MB, redis 19MB, db 25MB, 합계 ≈ 130MB. 데이터를 넣은 뒤 다시 측정한다
