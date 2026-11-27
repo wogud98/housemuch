@@ -11,9 +11,27 @@ def test_production_with_free_llm_tier_is_rejected() -> None:
         Settings(env=Environment.PRODUCTION, llm_tier=LlmTier.FREE)
 
 
+# 운영에서 함께 꼭 있어야 하는 값(진짜 접속 IP 계산·IP 해시 비밀값)
+PROD_REQUIRED = {"forwarded_client_hops": 2, "quota_hash_secret": "test-secret"}
+
+
 def test_production_with_paid_llm_tier_is_allowed() -> None:
-    settings = Settings(env=Environment.PRODUCTION, llm_tier=LlmTier.PAID)
+    settings = Settings.model_validate({"env": "production", "llm_tier": "paid", **PROD_REQUIRED})
     assert settings.llm_tier is LlmTier.PAID
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"forwarded_client_hops": 0}, "FORWARDED_CLIENT_HOPS"),
+        ({"quota_hash_secret": None}, "QUOTA_HASH_SECRET"),
+    ],
+)
+def test_production_requires_client_ip_settings(override: dict[str, object], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Settings.model_validate(
+            {"env": "production", "llm_tier": "paid", **PROD_REQUIRED, **override}
+        )
 
 
 def test_development_with_free_llm_tier_is_allowed() -> None:

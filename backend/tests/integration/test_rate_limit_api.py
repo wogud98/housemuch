@@ -56,4 +56,10 @@ async def test_redis_failure_lets_requests_through() -> None:
 
 async def test_off_by_default_outside_production() -> None:
     assert Settings().rate_limit_on is False
-    assert Settings(env="production", llm_tier="paid").rate_limit_on is True
+    prod = {
+        "env": "production",
+        "llm_tier": "paid",
+        "forwarded_client_hops": 2,
+        "quota_hash_secret": "t",
+    }
+    assert Settings.model_validate(prod).rate_limit_on is True

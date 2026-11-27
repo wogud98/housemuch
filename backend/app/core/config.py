@@ -130,6 +130,25 @@ class Settings(BaseSettings):
             raise ValueError("ENV=production 에서는 LLM_TIER=paid 여야 합니다 (ADR-0005).")
         return self
 
+    @model_validator(mode="after")
+    def _require_real_client_ip_settings_in_production(self) -> Self:
+        """운영에서는 진짜 접속 IP 계산(FORWARDED_CLIENT_HOPS ≥ 1)과 IP 해시 비밀값(QUOTA_HASH_SECRET)이 꼭 있어야 한다.
+
+        없으면 모든 사용자가 CloudFront·Caddy 주소 하나로 묶여 요청 제한·질문 수가 함께 소진되고, IP 해시는 누구나 아는
+        개발용 값으로 만들어진다. 배포 절차에서 빠뜨려도 서버가 시작하지 않게 코드로 막는다(2026-11-27 공통 영역 검토).
+        """
+        if self.env is not Environment.PRODUCTION:
+            return self
+        if self.forwarded_client_hops < 1:
+            raise ValueError(
+                "ENV=production 에서는 FORWARDED_CLIENT_HOPS가 1 이상이어야 합니다(운영 2, docs/runbook.md)."
+            )
+        if self.quota_hash_secret is None or not self.quota_hash_secret.get_secret_value().strip():
+            raise ValueError(
+                "ENV=production 에서는 QUOTA_HASH_SECRET이 필요합니다(docs/runbook.md)."
+            )
+        return self
+
 
 @lru_cache
 def get_settings() -> Settings:
