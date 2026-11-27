@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import AccountDeleteButton from "@/components/AccountDeleteButton";
 import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
@@ -11,7 +12,7 @@ import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
 /**
- * 마이페이지(사용자 결정 2026-11-26: 페이지 이동 없이 오른쪽 패널). 계정 정보와 즐겨찾기 목록.
+ * 마이페이지(사용자 결정 2026-11-26: 페이지 이동 없이 오른쪽 패널). 계정 정보와 즐겨찾기 목록, 맨 아래 탈퇴(2026-11-27).
  * 즐겨찾기를 누르면 그 단지·지역으로 이동한다(되돌아가기 "‹ 이전"으로 이 패널에 돌아옴, KoreaMap).
  * 목록은 lib/favorites 한 곳에서 받는다(별표 단추와 같은 목록).
  */
@@ -116,6 +117,10 @@ export default function MyPagePanel({
         )}
         {section("단지", complexes)}
         {section("지역", regions)}
+        {/* 계정: 맨 아래에 작게(실수로 누르지 않게 두 번 확인) */}
+        <div className="mt-2 border-t border-[#e5e5ea] px-1 pt-3">
+          <AccountDeleteButton />
+        </div>
       </div>
     </section>
   );
