@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { LEVEL_ZOOM } from "./levels";
-import { COMPLEX_MIN_ZOOM, stageAt, stageCenterZoom, ZOOM_SCALE, ZOOM_STAGES, zoomFraction } from "./zoomScale";
+import { COMPLEX_MIN_ZOOM, stageAt, stageEntryZoom, ZOOM_SCALE, ZOOM_STAGES, zoomFraction } from "./zoomScale";
 
 describe("확대 단계 눈금", () => {
   it("단계 경계는 지도가 쓰는 값과 같고 빈틈없이 이어진다", () => {
@@ -27,6 +27,14 @@ describe("확대 단계 눈금", () => {
     expect(zoomFraction(ZOOM_SCALE.max)).toBe(1);
     expect(zoomFraction(1)).toBe(0);
     expect(zoomFraction(30)).toBe(1);
-    expect(stageCenterZoom(ZOOM_STAGES[3])).toBeGreaterThan(COMPLEX_MIN_ZOOM);
+  });
+
+  it("단계 이름을 누르면 그 단계에서 가장 축소된 확대로(그 단계로 읽힘)", () => {
+    for (const s of ZOOM_STAGES) {
+      const z = stageEntryZoom(s);
+      expect(stageAt(z).key).toBe(s.key);
+      expect(z - s.from).toBeLessThan(0.05);
+    }
+    expect(stageEntryZoom(ZOOM_STAGES[3])).toBeGreaterThanOrEqual(COMPLEX_MIN_ZOOM); // 단지 마커·3D가 보이기 시작
   });
 });

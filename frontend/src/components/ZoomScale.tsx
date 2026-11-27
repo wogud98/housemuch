@@ -20,12 +20,12 @@ const POINTER_H = POINTER.length * CELL;
  * 확대 단계 눈금(사용자 요청 2026-11-27): 화면 가장 왼쪽에 세로로, 지금 확대가 어느 단계인지 보여 준다.
  * 로고 테마(픽셀): 진한 테두리·블록 그림자의 막대, 단계가 바뀌는 곳은 파란 칸 선, 지금 위치는 형광 연두 픽셀 포인터.
  * 바탕 판은 두지 않고 글자 뒤에만 바탕을 둔다(사용자 의견 2026-11-27: 흰 판이 너무 눈에 띔).
- * 지금은 보기만 한다(누르거나 끌어도 지도는 그대로). 나중에 조작을 붙이려면 onStage를 넘기면 된다:
- * 단계 이름이 단추가 되어 누르면 그 단계로 간다.
+ * 단계 이름은 단추: 누르면 그 단계에서 가장 축소된 확대로 간다(사용자 결정 2026-11-27, onStage).
+ * 막대·포인터는 눌리지 않고 아래 지도로 통과한다(지도 끌기를 막지 않게). 다른 패널이 덮어도 된다(겹침 순서 가장 아래).
  *
  * 나침반처럼 지도의 확대 변화를 직접 듣고, 표시만 바꾼다(지도 부품 전체를 다시 그리지 않음).
  */
-export default function ZoomScale({ map, onStage }: { map: MapLibreMap | null; onStage?: (stage: ZoomStage) => void }) {
+export default function ZoomScale({ map, onStage }: { map: MapLibreMap | null; onStage: (stage: ZoomStage) => void }) {
   const pointerRef = useRef<SVGSVGElement>(null);
   const [stage, setStage] = useState<ZoomStageKey>("sido");
 
@@ -51,11 +51,7 @@ export default function ZoomScale({ map, onStage }: { map: MapLibreMap | null; o
   }, [map]);
 
   return (
-    <div
-      role="img"
-      aria-label={`지금 확대 단계: ${ZOOM_STAGES.find((s) => s.key === stage)?.label}`}
-      className={`flex select-none items-stretch gap-1.5 text-[11px] ${onStage ? "pointer-events-auto" : "pointer-events-none"}`}
-    >
+    <div role="group" aria-label="확대 단계" className="pointer-events-none flex select-none items-stretch gap-1.5 text-[11px]">
       {/* 포인터 자리 + 막대: 아래가 축소(시·도), 위가 확대(단지·3D) */}
       <span className="relative flex gap-0.5" style={{ height: HEIGHT }}>
         <span className="relative" style={{ width: POINTER_W }}>
@@ -95,14 +91,18 @@ export default function ZoomScale({ map, onStage }: { map: MapLibreMap | null; o
               ? "border-[1.5px] border-[#1d1d1f] bg-white font-bold text-[#1d1d1f] shadow-[2px_2px_0_#2c2c2e]"
               : "bg-white/70 text-[#3a3a3c]"
           }`;
-          return onStage ? (
-            <button key={s.key} type="button" title={s.hint} onClick={() => onStage(s)} className={`${cls} hover:text-[#0058b0]`} style={{ bottom: `${mid * HEIGHT}px` }}>
+          return (
+            <button
+              key={s.key}
+              type="button"
+              aria-current={on ? "step" : undefined}
+              title={`${s.label} 단계로(${s.hint})`}
+              onClick={() => onStage(s)}
+              className={`${cls} pointer-events-auto cursor-pointer hover:text-[#0058b0] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0a84ff]`}
+              style={{ bottom: `${mid * HEIGHT}px` }}
+            >
               {s.label}
             </button>
-          ) : (
-            <span key={s.key} className={cls} style={{ bottom: `${mid * HEIGHT}px` }}>
-              {s.label}
-            </span>
           );
         })}
       </span>

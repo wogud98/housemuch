@@ -38,7 +38,10 @@ export function stageAt(zoom: number): ZoomStage {
   return ZOOM_STAGES.find((s) => zoom < s.to) ?? ZOOM_STAGES[ZOOM_STAGES.length - 1];
 }
 
-/** 단계를 눌러 이동할 때의 확대(나중에 눈금을 조작할 수 있게 할 때 쓴다): 단계의 가운데 */
-export function stageCenterZoom(stage: ZoomStage): number {
-  return (stage.from + stage.to) / 2;
+/**
+ * 단계 이름을 눌러 이동할 때의 확대: 그 단계에서 가장 축소된 확대(사용자 결정 2026-11-27).
+ * 경계에 딱 붙으면 아래 단계로 읽힐 수 있어 조금 안쪽으로(lib/levels clampZoomToLevel과 같은 0.01)
+ */
+export function stageEntryZoom(stage: ZoomStage): number {
+  return stage.from + 0.01;
 }
