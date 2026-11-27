@@ -57,7 +57,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
 | `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득과 민감정보(별도 동의)는 `PROFILE_ENC_KEY`로 암호화(키가 없으면 둘 다 저장 거절, 409), 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
-| `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 항목마다 `new_trades`(최근 하루 안에 올라온 거래 수, NEW)·`new_high`(거래일 최근 5주 안 + 같은 단지·같은 전용면적의 그 전 최고가 초과, 앞 거래 3건 이상, `domain/favorite_news`). 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
+| `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 항목마다 `new_trades`(최근 하루 안에 올라온 거래 수, NEW)·`new_high`(최근 5주 안 거래끼리 비교: 같은 단지·같은 전용면적에서 5주 안 앞 거래보다 비싼 거래가 있음, `domain/favorite_news`). 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |

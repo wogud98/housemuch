@@ -167,8 +167,8 @@ async def recent_trades_for(
     """즐겨찾기 대상(단지·지역 앞자리)의 최근 거래(해제 제외, domain/favorite_news).
 
     두 번 나눠 읽는다(각자 맞는 색인): 올라온 지 하루 안(ix_trades_first_seen_at),
-    거래일 5주 안 + 같은 단지·같은 전용면적에서 그 전의 최고가(ix_trades_complex_area_date, 색인만 읽음).
-    그 전 = 거래일이 앞이거나, 같은 날이면 먼저 넣은 것."""
+    거래일 5주 안 + 같은 단지·같은 전용면적에서 5주 안의 그 전 최고가(ix_trades_complex_area_date, 색인만 읽음).
+    그 전 = 거래일이 앞이거나, 같은 날이면 먼저 넣은 것. 5주 밖 거래와는 비교하지 않는다(사용자 결정 2026-11-28)."""
 
     def targets(t: type[Trade]) -> list[Any]:
         conds: list[Any] = [
@@ -195,6 +195,7 @@ async def recent_trades_for(
             before.complex_id == Trade.complex_id,
             before.area_m2 == Trade.area_m2,
             before.deal_date <= Trade.deal_date,
+            before.deal_date >= deal_since,
             before.canceled.is_(False),
             or_(before.deal_date < Trade.deal_date, before.id < Trade.id),
         )

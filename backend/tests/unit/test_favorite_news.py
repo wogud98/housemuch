@@ -46,7 +46,8 @@ def test_record_needs_enough_prior_trades_and_a_higher_price() -> None:
     assert is_record(trade())
     assert not is_record(trade(price=600))  # 같은 값은 신고가가 아니다
     assert not is_record(trade(prev_max=None, prev_count=0))  # 첫 거래
-    assert not is_record(trade(prev_count=MIN_PRIOR_TRADES - 1))  # 앞 거래가 너무 적음(연립 등)
+    assert not is_record(trade(prev_count=MIN_PRIOR_TRADES - 1))  # 5주 안 앞 거래가 없음
+    assert MIN_PRIOR_TRADES == 1
 
 
 def test_news_per_complex_and_region() -> None:

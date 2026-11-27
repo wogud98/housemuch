@@ -2,10 +2,9 @@
 
 - NEW: 우리 사이트에 처음 올라온 지 하루(24시간) 안의 거래가 있다. 기준은 trades.first_seen_at(매일 재수집이 채움).
   거래일로는 언제 올라왔는지 알 수 없다(3주 전 계약이 오늘 신고될 수 있음).
-- 신고가: 거래일이 한국 날짜로 최근 5주 안이고, 같은 단지·같은 전용면적에서 그 전 최고가를 넘은 거래가 있다.
-  신고는 계약 뒤 30일 안에 하므로 5주면 늦게 올라온 신고가도 잡는다(사용자 제안).
-  앞 거래가 MIN_PRIOR_TRADES건 미만이면 신고가로 치지 않는다: 연립·다세대는 같은 단지·면적 거래가 1~2건뿐이라
-  한 번 비싸게 팔려도 '신고가'가 돼 서울 최근 5주 연립 거래의 39%가 신고가로 나왔다(앞 거래 5건 이상이면 3%, 로컬 2026-11-28).
+- 신고가: 최근 5주(한국 날짜, 거래일 기준) 안 거래끼리만 비교한다(사용자 결정 2026-11-28). 같은 단지·같은 전용면적에서
+  5주 안의 앞 거래보다 비싼 거래가 있으면 신고가. 5주 안에 그런 거래가 없으면 표시하지 않는다.
+  신고는 계약 뒤 30일 안에 하므로 5주면 늦게 올라온 거래도 잡는다. 5주 안 앞 거래가 없으면(첫 거래) 갱신이 아니다.
 - 해제된 거래는 둘 다 세지 않는다(가져오는 쪽에서 뺌).
 """
 
@@ -15,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 NEW_WINDOW = timedelta(hours=24)
 HIGH_WINDOW_DAYS = 35  # 5주
-MIN_PRIOR_TRADES = 3
+MIN_PRIOR_TRADES = 1  # 5주 안 앞 거래가 이만큼은 있어야 "갱신"
 
 
 @dataclass(frozen=True)
@@ -25,8 +24,8 @@ class RecentTrade:
     first_seen_at: datetime | None
     deal_date: date
     price_krw: int
-    prev_max_krw: int | None  # 같은 단지·같은 전용면적에서 이 거래 전의 최고가(없으면 None)
-    prev_count: int = 0  # 그 전 거래 수
+    prev_max_krw: int | None  # 같은 단지·같은 전용면적에서 5주 안, 이 거래 전의 최고가(없으면 None)
+    prev_count: int = 0  # 5주 안 그 전 거래 수
 
 
 @dataclass(frozen=True)

@@ -166,7 +166,7 @@ async def test_deleting_account_removes_favorites(
 async def test_new_and_record_high_badges(
     ctx: tuple[AsyncClient, AsyncSession, int, str, str],
 ) -> None:
-    """NEW = 최근 하루 안에 올라온 거래, 신고가 = 최근 5주 거래일 + 같은 단지·면적의 그 전 최고가 초과(앞 거래 3건 이상)."""
+    """NEW = 최근 하루 안에 올라온 거래, 신고가 = 최근 5주 안 거래끼리 비교해 같은 단지·면적의 앞 거래보다 비쌈."""
     from datetime import UTC, datetime
 
     client, session, apt_id, mine, _ = ctx
@@ -180,15 +180,20 @@ async def test_new_and_record_high_badges(
             for i in items
         }
 
-    # 앞 거래가 2건(40일·10일 전)뿐이라 10일 전 6억 2천은 신고가가 아니고, 올라온 때가 없어 NEW도 아니다
+    # 10일 전 6억 2천: 5주 안 앞 거래가 없다(40일 전은 5주 밖) → 신고가 아님. 올라온 때가 없어 NEW도 아님
     first = (await client.get("/me/favorites")).json()["items"]
     assert badges(first) == {"complex": (0, False), "region": (0, False)}
 
     now = datetime.now(UTC)
     for n, (days, price, seen, canceled) in enumerate(
         [
-            (300, 400_000_000, None, False),
-            (3, 700_000_000, now, False),  # 오늘 올라온 신고가(앞 거래 3건: 300·40·10일 전)
+            (300, 900_000_000, None, False),  # 5주 밖의 더 비싼 거래는 비교하지 않는다
+            (
+                3,
+                700_000_000,
+                now,
+                False,
+            ),  # 오늘 올라온 신고가(5주 안 앞 거래 10일 전 6억 2천보다 비쌈)
             (2, 9_000_000_000, now, True),  # 해제된 거래는 NEW·신고가 모두 아님
         ]
     ):
