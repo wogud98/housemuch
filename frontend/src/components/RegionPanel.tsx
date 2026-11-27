@@ -6,6 +6,7 @@ import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
 import FavoriteButton from "@/components/FavoriteButton";
+import PanelIconButton, { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
@@ -133,10 +134,9 @@ export default function RegionPanel({
           <AreaUnitSwitch />
           <FavoriteButton target={{ region_code: code }} onLocked={() => onLocked?.("즐겨찾기")} />
           {onFitRegion && (
-            <button
-              type="button"
+            <PanelIconButton
               onClick={onFitRegion}
-              className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#0066cc] hover:bg-[rgba(0,113,227,0.12)]"
+              className="text-[#0066cc] hover:bg-[rgba(0,113,227,0.12)]"
               aria-label="지도에서 이 지역으로 이동"
               title="지도에서 이 지역으로 이동 · 지도 더블클릭과 같음"
             >
@@ -146,18 +146,9 @@ export default function RegionPanel({
                 <path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" />
                 <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
               </svg>
-            </button>
+            </PanelIconButton>
           )}
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
-          aria-label="닫기"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
+        <PanelCloseButton onClick={onClose} />
         </div>
       </header>
 
