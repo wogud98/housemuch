@@ -3,6 +3,7 @@
 GET    /me/favorites        내 즐겨찾기 목록(최근에 넣은 것부터)
 POST   /me/favorites        {complex_id} 또는 {region_code} 넣기 → 새 목록
 DELETE /me/favorites/{id}   지우기 → 새 목록
+POST   /me/favorites/{id}/seen  "지금 봄"(새 거래·신고가 표시 지우기) → 새 목록
 """
 
 from typing import Annotated
@@ -42,6 +43,21 @@ async def add_favorite(
 ) -> FavoritesResponse:
     response.headers["Cache-Control"] = "no-store"
     return await svc.add_favorite(session, user.id, target)
+
+
+@router.post(
+    "/me/favorites/{favorite_id}/seen",
+    response_model=FavoritesResponse,
+    dependencies=[Depends(require_csrf_header)],
+)
+async def mark_favorite_seen(
+    favorite_id: int,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(require_member)],
+) -> FavoritesResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return await svc.mark_seen(session, user.id, favorite_id)
 
 
 @router.delete(

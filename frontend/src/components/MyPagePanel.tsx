@@ -3,12 +3,13 @@
 import { useState } from "react";
 
 import AccountDeleteButton from "@/components/AccountDeleteButton";
+import FavoriteNews from "@/components/FavoriteNews";
 import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import type { FavoriteItem, HousingType, Me } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
-import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
+import { deleteFavorite, markSeen, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
 /**
@@ -32,8 +33,12 @@ export default function MyPagePanel({
   const complexes = favorites?.items.filter((f) => f.complex_id != null) ?? [];
   const regions = favorites?.items.filter((f) => f.region_code != null) ?? [];
 
-  const open = (f: FavoriteItem) =>
-    f.complex_id != null ? onOpenComplex(f.complex_id, f.housing_type) : f.region_code && onOpenRegion(f.region_code, f.name);
+  // 열면 "봤음"으로(새 거래·신고가 표시가 사라짐)
+  const open = (f: FavoriteItem) => {
+    void markSeen(f);
+    if (f.complex_id != null) onOpenComplex(f.complex_id, f.housing_type);
+    else if (f.region_code) onOpenRegion(f.region_code, f.name);
+  };
   const remove = async (f: FavoriteItem) => setError(await deleteFavorite(f.id));
 
   const section = (title: string, items: FavoriteItem[]) =>
@@ -46,7 +51,10 @@ export default function MyPagePanel({
           {items.map((f) => (
             <li key={f.id} className="flex items-center gap-2 pr-2 transition-colors hover:bg-[rgba(0,113,227,0.07)]">
               <button type="button" onClick={() => open(f)} className="min-w-0 flex-1 px-4 py-2.5 text-left">
-                <span className="block truncate text-[15px] font-semibold">{f.name}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[15px] font-semibold">{f.name}</span>
+                  <FavoriteNews newTrades={f.new_trades} newHighs={f.new_highs} />
+                </span>
                 <span className="block truncate text-[12px] text-[#6e6e73]">
                   {f.level ? `${LEVEL_LABEL[f.level]} · ` : ""}
                   {f.place}

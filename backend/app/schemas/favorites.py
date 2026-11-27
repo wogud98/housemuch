@@ -31,6 +31,8 @@ class FavoriteItem(BaseModel):
     last_deal_date: date | None
     last_price_krw: int | None
     created_at: datetime
+    new_trades: int = 0  # 마지막으로 본 뒤 들어온 거래 수(domain/trade_news)
+    new_highs: int = 0  # 그중 같은 단지·전용면적 신고가 수
 
 
 class FavoritesResponse(BaseModel):

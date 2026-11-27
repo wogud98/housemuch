@@ -14,6 +14,7 @@ import {
   type FavoritesResponse,
   type FavoriteTarget,
   fetchFavorites,
+  markFavoriteSeen,
   removeFavorite,
 } from "@/lib/api";
 import { onLoginResult } from "@/lib/loginPopup";
@@ -82,6 +83,23 @@ export async function deleteFavorite(id: number): Promise<string | null> {
     return null;
   } catch (e) {
     return e instanceof ApiError ? e.message : "즐겨찾기를 지우지 못했습니다";
+  }
+}
+
+/** 새 거래·신고가가 있는 즐겨찾기가 하나라도 있는지(계정 메뉴 표시). 순수 함수 */
+export function hasFavoriteNews(items: readonly FavoriteItem[] | undefined): boolean {
+  return !!items?.some((i) => i.new_trades > 0);
+}
+
+/** 즐겨찾기를 열었을 때 "봤음"으로(새 거래 표시가 사라짐). 표시할 것이 없으면 요청하지 않는다. 실패해도 조용히(다음에 다시) */
+export async function markSeen(item: FavoriteItem): Promise<void> {
+  if (item.new_trades === 0) return;
+  const gen = generation;
+  try {
+    const next = await markFavoriteSeen(item.id);
+    if (gen === generation) set(next);
+  } catch {
+    // 표시가 남을 뿐이라 알리지 않는다
   }
 }
 
