@@ -36,3 +36,22 @@ export function clampZoomToLevel(level: RegionLevel, zoom: number): number {
   const upper = level === "dong" ? 13.4 : max - 0.01;
   return Math.min(Math.max(zoom, min + 0.01), upper);
 }
+
+
+/** 법정동 코드 10자리 → 단계(서버 domain/housing.level_of와 같은 규칙). 시·도 XX00000000, 시·군·구 XXXXX00000, 읍·면·동 XXXXXXXX00 */
+export function levelOfCode(code: string): RegionLevel | "ri" {
+  if (code.endsWith("00000000")) return "sido";
+  if (code.endsWith("00000")) return "sigungu";
+  if (code.endsWith("00")) return "dong";
+  return "ri";
+}
+
+/**
+ * 읍·면·동으로 이동할 때의 확대(사용자 결정 2026-11-27: 동마다 확대가 달라 들쭉날쭉 → 일관되게).
+ * 단지 마커·생활 시설이 보이는 단계(14 이상)로 고정하고, 동이 크면 그 가운데를 보여 준다. 시·도·시·군·구는 경계 전체에 맞춘다.
+ */
+export const DONG_VIEW_ZOOM = 14.5;
+
+export function regionViewZoom(code: string, fittedZoom: number): number {
+  return levelOfCode(code) === "dong" ? DONG_VIEW_ZOOM : Math.min(fittedZoom, 16);
+}

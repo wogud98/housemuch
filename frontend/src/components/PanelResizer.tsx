@@ -75,16 +75,22 @@ export default function PanelResizer() {
         const move = (ev: PointerEvent) => {
           last = set(window.innerWidth - ev.clientX - RIGHT_GAP);
         };
-        const up = () => {
+        // 끌기가 끝나는 모든 경우에 정리한다: 손 뗌·취소·포인터를 잃음(창 밖에서 뗌, 패널이 다시 그려짐)·창 전환.
+        // 예전엔 손 뗌·취소만 봐서, 다른 식으로 끝나면 화면 전체 커서가 ↔로 남았다(사용자 보고 2026-11-27)
+        const end = () => {
           el.removeEventListener("pointermove", move);
-          el.removeEventListener("pointerup", up);
-          el.removeEventListener("pointercancel", up);
+          el.removeEventListener("pointerup", end);
+          el.removeEventListener("pointercancel", end);
+          el.removeEventListener("lostpointercapture", end);
+          window.removeEventListener("blur", end);
           document.body.style.cursor = "";
           save(last);
         };
         el.addEventListener("pointermove", move);
-        el.addEventListener("pointerup", up);
-        el.addEventListener("pointercancel", up);
+        el.addEventListener("pointerup", end);
+        el.addEventListener("pointercancel", end);
+        el.addEventListener("lostpointercapture", end);
+        window.addEventListener("blur", end);
       }}
       onDoubleClick={() => {
         apply(null);

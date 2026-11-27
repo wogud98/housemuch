@@ -112,22 +112,6 @@ export default function RegionPanel({
           {onBack && <BackButton onBack={onBack} />}
           <h2 className="truncate text-[26px] font-bold leading-tight tracking-[-0.03em]">{detail?.name ?? "불러오는 중"}</h2>
           {detail && <p className="mt-0.5 truncate text-[13px] text-[#6e6e73]">{detail.full_name}</p>}
-          {regulated && (
-            <p className="mt-1.5 flex items-center text-[12px] font-medium text-[#3634a3]">
-              <span className="rounded-full bg-[#5856d6]/12 px-2 py-0.5">
-                <Term k="regulated">대출 규제지역</Term> · {regulated.name}
-              </span>
-              <InfoNote
-                title={`대출 규제지역 · ${regulated.name}`}
-                lines={[
-                  `${regulated.designations.join(", ")} (${regulated.since}부터)`,
-                  regulatedNote,
-                  "자세한 한도는 상단 '살 수 있는 곳'에서 계산할 수 있습니다.",
-                ]}
-                sources={[regulated.source]}
-              />
-            </p>
-          )}
         </div>
         {/* 면적 단위 [㎡ | 평] + 닫기 */}
         <div className="flex shrink-0 items-center gap-2">
@@ -151,6 +135,24 @@ export default function RegionPanel({
         <PanelCloseButton onClick={onClose} />
         </div>
       </header>
+      {/* 대출 규제지역: 머리 단추들과 같은 줄에 두면 좁아져 두 줄로 넘어가서(사용자 보고 2026-11-27) 머리 아래 한 줄을 통째로 쓴다.
+          패널이 아주 좁을 때만 이름 끝을 줄인다 */}
+      {regulated && (
+        <p className="-mt-1 flex min-w-0 items-center px-5 pb-3 text-[12px] font-medium text-[#3634a3]">
+          <span className="min-w-0 truncate whitespace-nowrap rounded-full bg-[#5856d6]/12 px-2 py-0.5">
+            <Term k="regulated">대출 규제지역</Term> · {regulated.name}
+          </span>
+          <InfoNote
+            title={`대출 규제지역 · ${regulated.name}`}
+            lines={[
+              `${regulated.designations.join(", ")} (${regulated.since}부터)`,
+              regulatedNote,
+              "자세한 한도는 상단 '살 수 있는 곳'에서 계산할 수 있습니다.",
+            ]}
+            sources={[regulated.source]}
+          />
+        </p>
+      )}
 
       {/* 본문만 스크롤. min-h-0: 패널 높이 안에서 줄어들어 스크롤이 생기게.
           [&>*]:shrink-0: overflow-hidden인 묶음(최근 거래 등)은 flex에서 0까지 줄어들 수 있어서, 줄지 말고 스크롤되게(2026-11-26 거래가 1건·0건만 보이던 문제) */}

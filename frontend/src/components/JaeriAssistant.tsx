@@ -564,8 +564,9 @@ export default function JaeriAssistant({
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 내보내기라 이미지 최적화 서버가 없다 */}
         <img
-          // 놀이 중에는 그림만 바꾸고 다시 붙이지 않는다(붙일 때마다 나타나는 움직임이 다시 돌지 않게)
-          key={antic ? `antic-${antic.start}` : pose}
+          // 자세(앉음·잠·생각 등)가 바뀔 때만 새로 붙인다. 놀이의 시작·끝·그림 바꿈은 같은 요소에서 그림만 바꾼다
+          // (예전엔 놀이마다 새로 붙여 걷기·그루밍·꼬리가 끝날 때 나타나는 움직임이 다시 돌아 반짝였다, 사용자 보고 2026-11-27)
+          key={pose}
           data-dock-body // 범례가 겹침을 잴 때 빈 자리 말고 실제 그림 크기로(lib/dockLayout)
           src={sprite ? `/assistant/${sprite}.webp` : poseSrc(pose)}
           alt={antic ? "혼자 노는 재리" : fat && pose === "sit" ? "통통해진 재리" : POSE_ALT[pose]}

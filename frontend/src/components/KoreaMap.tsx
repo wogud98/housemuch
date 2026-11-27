@@ -70,11 +70,13 @@ import { type ExprCache, fillFor } from "@/lib/fillPaint";
 import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
-import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom, regionViewZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
   fillOpacity,
+  BASEMAP_PLACE_LABEL_MINZOOM,
+  BASEMAP_PLACE_LABELS,
   HIDDEN_BASEMAP_LAYERS,
   ISLAND_LABELS,
   KOREAN_NAME,
@@ -889,6 +891,10 @@ export default function KoreaMap() {
       for (const id of HIDDEN_BASEMAP_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
       }
+      // 배경 지도의 도시·읍·마을 이름은 우리 시·군·구 이름이 끝나는 확대부터(lib/mapStyle)
+      for (const id of BASEMAP_PLACE_LABELS) {
+        if (map.getLayer(id)) map.setLayerZoomRange(id, BASEMAP_PLACE_LABEL_MINZOOM, 24);
+      }
       // 에메랄드빛 바다(물 색만 바꿈)
       if (!map.hasImage(SEA_PATTERN_ID)) map.addImage(SEA_PATTERN_ID, seaPattern());
       for (const id of WATER_FILL_LAYERS) {
@@ -1479,12 +1485,18 @@ export default function KoreaMap() {
         const box = map.getContainer().getBoundingClientRect();
         const cover = map.getContainer().parentElement?.querySelector("[data-map-cover]")?.getBoundingClientRect();
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        map.fitBounds(b, {
-          padding: paddingAvoiding(
-            { width: box.width, height: box.height },
-            cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
-          ),
-          maxZoom: 16,
+        const padding = paddingAvoiding(
+          { width: box.width, height: box.height },
+          cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
+        );
+        // 확대는 단계 규칙으로(동은 늘 같은 확대, lib/levels regionViewZoom). 가운데는 경계의 가운데를
+        // 패널에 가리지 않은 영역의 가운데에 둔다
+        const fittedZoom = map.cameraForBounds(b, { padding })?.zoom ?? map.getZoom();
+        map.easeTo({
+          center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+          zoom: regionViewZoom(code, fittedZoom),
+          // 가린 쪽만큼 가운데를 옮긴다(padding 옵션은 지도에 남아 이후 이동까지 밀어서 쓰지 않는다)
+          offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
           duration: reduce ? 0 : MOTION.moveMs,
           easing: easeInOutCubic,
         });

@@ -14,7 +14,15 @@ export const BASEMAP_URL = "https://tiles.openfreemap.org/styles/liberty";
  * 지명·도로 이름·물 이름은 남긴다.
  * boundary_3(시·군·구 경계 점선)도 숨긴다: 행정 경계는 우리 레이어가 그리고, 선택 테두리 안쪽에 흰 점선이 겹쳐 보였다(사용자 지적, 2026-11-23).
  */
-export const HIDDEN_BASEMAP_LAYERS = ["poi_r1", "poi_r7", "poi_r20", "poi_transit", "boundary_3"] as const;
+export const HIDDEN_BASEMAP_LAYERS = ["poi_r1", "poi_r7", "poi_r20", "poi_transit", "boundary_3", "label_state"] as const;
+
+/**
+ * 배경 지도의 도시·읍·마을 이름은 이 확대부터만(사용자 결정 2026-11-27: 가장 축소한 화면에 포항시·전주시·광주 같은
+ * 배경 지도 도시 이름이 시·도 이름과 섞여 보임). 행정구역 이름은 우리 레이어가 시·도(4–7)·시·군·구(7–10)·읍·면·동(12–16)으로
+ * 그리므로, 배경 지명은 시·군·구 이름이 끝나는 10부터 보인다. label_state(영문·한글 도 이름)는 우리 시·도 이름과 겹쳐 숨긴다.
+ */
+export const BASEMAP_PLACE_LABEL_MINZOOM = 10;
+export const BASEMAP_PLACE_LABELS = ["label_city", "label_city_capital", "label_town", "label_village"] as const;
 
 /** 배경 지도의 OpenMapTiles 벡터 소스 이름. 역 표시가 이 소스를 쓴다. */
 export const BASEMAP_VECTOR_SOURCE = "openmaptiles";
