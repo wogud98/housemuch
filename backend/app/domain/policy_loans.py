@@ -146,10 +146,16 @@ def _room_amount(rd: dict[str, Any], region_code: str, area: Area) -> tuple[int,
     a = rd["amounts"]
     if any(region_code.startswith(p) for p in rd["seoul_prefixes"]):
         return int(a["seoul"]), False
-    if area is not Area.LOCAL:  # 서울 밖 수도권: 과밀억제권역 목록 대조 전이라 가장 큰 금액(보수적)
+    if area is not Area.LOCAL:
+        # 법령에 이름이 적힌 수도권 도시(평택·안산·파주·이천·광주)는 광역시 등 금액
+        if any(region_code.startswith(p) for p in rd["capital_metro_prefixes"]):
+            return int(a["metro"]), False
+        # 그 밖의 서울 밖 수도권: 과밀억제권역 목록 대조 전이라 가장 큰 금액(보수적)
         return int(a[rd["capital_non_seoul"]]), True
     if any(region_code.startswith(p) for p in rd["sejong_prefixes"]):
         return int(a["overcrowded"]), False
+    if any(region_code.startswith(p) for p in rd["metro_county_prefixes"]):  # 광역시의 군
+        return int(a["other"]), False
     if any(region_code.startswith(p) for p in rd["metro_prefixes"]):
         return int(a["metro"]), False
     return int(a["other"]), False
@@ -213,10 +219,15 @@ def _table_rate(rows: list[dict[str, Any]], income: int, years: int) -> tuple[fl
     return float(rows[-1]["rates"][str(years)]), True
 
 
-def _didimdol_preference(fam: dict[str, Any], s: Situation, income: int) -> float:
-    """우대금리 ①~⑥은 서로 겹치지 않아 가장 큰 하나(한부모·장애인·다문화·신혼·생애최초·자녀 수), 상한 0.5%p(다자녀 0.7%p).
+def _didimdol_preference(fam: dict[str, Any], s: Situation, income: int, kind: str) -> float:
+    """우대금리. kind "didimdol": ①~⑥(한부모·장애인·다문화·신혼·생애최초·자녀 수)은 서로 겹치지 않아 가장 큰 하나,
+    kind "children": 자녀 수 우대만(신혼부부전용). 상한 0.5%p(다자녀 0.7%p).
     청약저축 등 추가 우대는 묻지 않으므로 넣지 않는다(답에 안내)."""
     p = fam["preference"]
+    cap = float(p["cap_multi_child"] if s.children >= 3 else p["cap"])
+    child = float(p["children"][str(min(s.children, 3))]) if s.children > 0 else 0.0
+    if kind == "children":
+        return min(child, cap)
     items = []
     if s.single_parent and income <= int(p["single_parent_income_max"]):
         items.append(float(p["single_parent"]))
@@ -229,8 +240,7 @@ def _didimdol_preference(fam: dict[str, Any], s: Situation, income: int) -> floa
     if s.first_home:
         items.append(float(p["first_home"]))
     if s.children > 0:
-        items.append(float(p["children"][str(min(s.children, 3))]))
-    cap = float(p["cap_multi_child"] if s.children >= 3 else p["cap"])
+        items.append(child)
     return min(max(items, default=0.0), cap)
 
 
@@ -352,7 +362,7 @@ def _didimdol(inp: LoanInput, s: Situation, rules: dict[str, Any], on: date) -> 
         if single_special or over_top:
             rate += float(fam["single_income_rate_add"])
         if prod.get("preference"):
-            rate -= _didimdol_preference(fam, s, income)
+            rate -= _didimdol_preference(fam, s, income, str(prod["preference"]))
         if "rate_floor" in prod:
             rate = max(rate, float(prod["rate_floor"]))
         # DTI는 금리 방식에 따른 가산(최대 0.3%p)까지 더한 금리로(어느 방식이 기준인지 원문에 없음, 보수적)
@@ -529,6 +539,9 @@ def _bogeumjari(
             "주택 유형을 몰라 아파트가 아닌 집으로 계산했습니다(LTV가 낮고 방공제가 있음). 아파트면 한도가 더 큽니다."
         )
     dti = float(b["dti_regulated"] if regulated and not exempt else b["dti"])
+    if s.fraud_victim:  # 제14장: 특례구입자금보증 이용 시 주택 유형과 관계없이 LTV 80%(규제지역 차감 없음), DTI 100%
+        ltv = max(ltv, float(b["fraud_victim_ltv"]))
+        dti = float(b["fraud_victim_dti"])
 
     years = inp.years if inp.years in b["terms"] else 30
     if inp.years > 30:
@@ -546,7 +559,8 @@ def _bogeumjari(
     # 방공제: 아파트는 빼지 않고, 연립·다세대는 방 1개. 단독·다가구는 방 수를 몰라 확인 필요
     room, widest = _room_amount(rd, inp.region_code, area)
     # 유형을 모르면 LTV와 같이 아파트가 아닌 집으로 본다(보수적)
-    deduct = s.house_type in (None, HouseType.ROWHOUSE, HouseType.DETACHED)
+    # 전세사기피해자는 지역별 소액보증금까지 특례구입자금보증으로 메워 공제하지 않는다(제14장 7 2)(2))
+    deduct = not s.fraud_victim and s.house_type in (None, HouseType.ROWHOUSE, HouseType.DETACHED)
     if s.house_type is HouseType.DETACHED:
         check.append("임대차 없는 방 수(단독·다가구는 방마다 소액임차보증금을 뺍니다)")
 

@@ -169,3 +169,37 @@ def test_rules_data_is_consistent() -> None:
         > rd["amounts"]["metro"]
         > rd["amounts"]["other"]
     )
+
+
+# ── 교차 대조(research/F) 반영 ────────────────────────────────────────────
+def test_newlywed_exclusive_preference_is_children_only() -> None:
+    # 신혼부부전용 금리우대는 자녀 수뿐: 자녀 없으면 표 금리 그대로(4천만~7천만 30년 3.50%), 2자녀면 0.5%p
+    s = replace(KNOWN, newlywed=True, first_home=True)
+    assert _run(BUSAN, EOK, 5_000 * MAN, s)["newlywed_exclusive"].rate == pytest.approx(0.035)
+    s2 = replace(s, children=2)
+    assert _run(BUSAN, EOK, 5_000 * MAN, s2)["newlywed_exclusive"].rate == pytest.approx(0.030)
+
+
+def test_fraud_victim_products() -> None:
+    s = replace(KNOWN, fraud_victim=True)
+    # 전세사기 전용 디딤돌: 표 금리 2.70%(4천만~7천만 30년), 생애최초면 우대 0.2%p
+    assert _run(BUSAN, EOK, 5_000 * MAN, s)["fraud_victim_didimdol"].rate == pytest.approx(0.027)
+    assert _run(BUSAN, EOK, 5_000 * MAN, replace(s, first_home=True))[
+        "fraud_victim_didimdol"
+    ].rate == pytest.approx(0.025)
+    # 보금자리론 전세사기피해자(서울): LTV 80%·DTI 100%·규제지역 가산 없음, 우대 1.0%p → 4.20%. 한도 4억 → P ≤ 6억
+    bg = _run(SEOUL, 2 * EOK, 5_000 * MAN, s)["bogeumjari"]
+    assert (bg.ltv_rate, bg.max_price, bg.binding) == (0.8, 6 * EOK, "limit")
+    assert bg.rate == pytest.approx(0.042)
+    assert not any("방공제" in n for n in bg.notes)  # 소액보증금까지 특례보증으로
+
+
+def test_room_deduction_amounts_by_named_region() -> None:
+    # 평택(법령에 이름이 적힌 수도권 도시) 아파트 디딤돌: 광역시 등 금액 2,800만원
+    s = replace(KNOWN, newborn=True, dual_income=False)
+    pt = _run("4122010100", 2 * EOK, EOK, s)["newborn"]
+    assert any("2,800만원" in n for n in pt.notes)
+    # 기장군(광역시의 군) 연립·다세대 보금자리론: 그 밖의 지역 2,500만원
+    row = replace(KNOWN, house_type=HouseType.ROWHOUSE)
+    gj = _run("2671025000", EOK, 5_000 * MAN, row)["bogeumjari"]
+    assert any("2,500만원" in n for n in gj.notes)
