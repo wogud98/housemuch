@@ -10,21 +10,24 @@ from app.models.favorites import Favorite
 from app.models.feedback import Feedback
 from app.models.knowledge import KnowledgeChunk
 from app.models.real_estate import Complex, Facility, PriceStat, RawTrade, Region, Trade
+from app.models.wardrobe import Wardrobe, WardrobeItem
 
 __all__ = [
     "AuthIdentity",
     "ChatEvent",
     "ChatRating",
-    "ConsultProfile",
     "Complex",
+    "ConsultProfile",
+    "Facility",
     "Favorite",
     "Feedback",
-    "Facility",
     "KnowledgeChunk",
-    "Session",
-    "User",
     "PriceStat",
     "RawTrade",
     "Region",
+    "Session",
     "Trade",
+    "User",
+    "Wardrobe",
+    "WardrobeItem",
 ]

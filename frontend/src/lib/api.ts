@@ -696,3 +696,34 @@ export async function fetchLoanOptions(req: LoanOptionsRequest, init?: RequestIn
   if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
   return (await res.json()) as LoanOptions;
 }
+
+
+// ── 재리 옷장(specs/002) ─────────────────────────────────────────────
+export type HatTier = "stray" | "house" | "divine" | "special";
+export interface HatItem {
+  key: string;
+  tier: HatTier;
+  owned: boolean;
+  obtained_at: string | null;
+}
+export interface Wardrobe {
+  hats: HatItem[];
+  equipped: string | null; // null = 모자 없음(기본 재리)
+  opens_left: number; // 오늘(한국 날짜) 더 열 수 있는 상자
+  next_open_at: string | null; // 10분 대기 중이면 다시 열 수 있는 때
+  odds: Record<string, number>; // stray·house·divine·miss. 다 모았으면 비어 있음
+  welcome_pending: boolean; // 첫 로그인 보상(수박)을 아직 안 받음
+}
+export interface ChestResult {
+  hat: string | null; // null = 꽝
+  tier: string | null;
+  wardrobe: Wardrobe;
+}
+export const fetchWardrobe = async (): Promise<Wardrobe> =>
+  (await (await memberRequest("/me/wardrobe", "GET")).json()) as Wardrobe;
+export const openChestRequest = async (): Promise<ChestResult> =>
+  (await (await memberRequest("/me/wardrobe/chests", "POST")).json()) as ChestResult;
+export const claimWelcomeRequest = async (): Promise<ChestResult> =>
+  (await (await memberRequest("/me/wardrobe/welcome", "POST")).json()) as ChestResult;
+export const putEquipped = async (key: string | null): Promise<Wardrobe> =>
+  (await (await memberRequest("/me/wardrobe/equipped", "PUT", { key })).json()) as Wardrobe;
