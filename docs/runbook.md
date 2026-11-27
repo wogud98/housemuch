@@ -126,6 +126,13 @@ AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만)
 - 메모리 확인: `free -h`, `docker stats --no-stream`. 스왑을 계속 많이 쓰면 `bundle_id = "small_3_0"`으로 바꾸고 `terraform apply`
   (Lightsail은 묶음 변경 시 서버를 새로 만든다 → 먼저 백업, 새 서버에 db-push 또는 백업 복구).
 
+## 과거 실거래 옮기기(로컬에서 받은 것 → 운영)
+- 로컬에서 하루 한도로 나눠 받은 과거 거래를 운영에 넣는다. 운영 DB를 덮어쓰지 않는다(`db-push.sh`와 다름): 운영에 이미 받은 달은 건너뛰고, 단지 번호는 이름·지번으로 다시 맞춰 운영 즐겨찾기가 깨지지 않는다(`services/history_transfer.py`).
+- 원본 응답 페이지를 옮겨 매일 수집과 같은 코드로 정제한다. 단지 좌표도 함께 옮긴다(운영에 좌표가 없는 단지만). 과거 거래라 '처음 본 때'는 비워 둔다(즐겨찾기 NEW 아님).
+- 순서: 백업(Actions → backup → Run workflow) → `SERVER_HOST=… FROM=202006 TO=202505 scripts/deploy/history-push.sh` → 서버 `import/import.log` 확인(끝에 `price_stats …` 줄이 이번 달까지) → 파일 지우기.
+- 넣은 첫 달부터 이번 달까지 시세를 다시 계산한다(시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로 운영에 이미 있던 달도 바뀔 수 있음).
+- 새벽 4시 매일 재수집·백업과 겹치지 않게 낮에 돌린다. 다시 돌려도 안전하다(넣은 달은 건너뜀).
+
 ## 복구(백업 → 서버)
 ```sh
 aws s3 cp s3://<BACKUP_BUCKET>/db/2026-12-01.dump /tmp/restore.dump

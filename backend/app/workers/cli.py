@@ -37,6 +37,7 @@ from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
 from app.domain.facilities import FacilitySource
 from app.domain.housing import HousingType
+from app.domain.price_stats import current_ym
 from app.repositories import chat_log as chat_log_repo
 from app.services import feedback as feedback_svc
 from app.services.backfill import backfill, recent_months
@@ -49,6 +50,7 @@ from app.services.boundaries import (
 from app.services.facilities_import import SOURCES as FACILITY_SOURCES
 from app.services.facilities_import import import_kindergartens, import_source
 from app.services.geocoding import geocode_complexes, geocode_facilities
+from app.services.history_transfer import export_history, import_history
 from app.services.ingest import ingest_month, sync_regions
 from app.services.knowledge_index import index_knowledge, knowledge_root
 from app.services.price_stats import recompute_price_stats
@@ -177,6 +179,27 @@ async def _run(args: argparse.Namespace) -> None:
         elif args.command == "geocode-complexes":
             geo = await geocode_complexes(session, _vworld_client(http), limit=args.limit)
             print("좌표 변환:", dict(geo))
+        elif args.command == "export-history":
+            ex = await export_history(
+                session, Path(args.out), from_ym=args.from_ym, to_ym=args.to_ym
+            )
+            print(f"내보냄: 원본 페이지 {ex.pages}, 단지 좌표 {ex.complexes} → {args.out}")
+        elif args.command == "import-history":
+            im = await import_history(session, Path(args.path))
+            print(
+                f"옮김: 넣음 {im.months_done}, 건너뜀 {im.months_skipped}, 거래 {im.trades}, "
+                f"단지 좌표 {im.complexes_located}"
+            )
+            if im.deal_yms:
+                # 시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로, 넣은 첫 달부터 이번 달까지 다시 계산한다
+                first = min(im.deal_yms)
+                now_ym = current_ym(datetime.now(KST).date())
+                count = (
+                    (int(now_ym[:4]) - int(first[:4])) * 12 + int(now_ym[4:]) - int(first[4:]) + 1
+                )
+                for ym in recent_months(now_ym, count):
+                    n = await recompute_price_stats(session, ym)
+                    print(f"  price_stats {ym}: {n}행")
         elif args.command == "refresh":
             rr = await refresh_recent(session, make_client(http), today=datetime.now(KST).date())
             print(
@@ -258,6 +281,17 @@ def main() -> None:
     g = sub.add_parser("geocode-complexes", help="단지 지번 → 좌표(거래 많은 단지부터, 이어 받기)")
     g.add_argument("--limit", type=int, default=1000)
     sub.add_parser("refresh", help="최근 3개월 재수집 후 시세 재계산(매일 새벽 정기 작업과 같음)")
+    eh = sub.add_parser(
+        "export-history", help="받아 둔 원본 응답 페이지·단지 좌표를 파일로(다른 DB로 옮기기)"
+    )
+    eh.add_argument("--from", dest="from_ym", required=True, help="계약 연월 YYYYMM부터")
+    eh.add_argument("--to", dest="to_ym", required=True, help="계약 연월 YYYYMM까지")
+    eh.add_argument("--out", required=True, help="저장할 파일(.jsonl.gz)")
+    ih = sub.add_parser(
+        "import-history",
+        help="export-history 파일을 매일 수집과 같은 길로 넣고 시세 재계산(이미 있는 달은 건너뜀)",
+    )
+    ih.add_argument("path")
     e = sub.add_parser("export-boundaries", help="브이월드 행정구역 경계를 GeoJSON 줄 파일로 저장")
     e.add_argument("--out", required=True)
     es = sub.add_parser(
