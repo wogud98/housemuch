@@ -9,6 +9,8 @@ import { formatKrwExact } from "@/lib/colors";
  * - 확인 필요: 조건을 확인하면 되는 값(가장 유리한 것으로 고르지 않음), 확인할 것
  * - 안 됨: 접어 두고 이유만
  * 줄을 누르면 대출 금액·금리·월 상환액·근거를 편다. 은행 줄의 자세한 계산은 부르는 쪽이 bankDetail로 준다.
+ * 항목마다 따로 떨어진 상자, 펼친 항목은 검은 테두리·흰 바탕(픽셀 테마)과 점선 아래 내용으로 다음 항목과 구분한다
+ * (사용자 보고 2026-11-27: 펼친 내용과 항목 사이 구분이 모호함).
  */
 const POLICY_BINDING: Record<string, string> = {
   ltv: "LTV 한도에 걸림",
@@ -20,13 +22,21 @@ const POLICY_BINDING: Record<string, string> = {
 
 const pct = (x: number) => `${(x * 100).toFixed(2).replace(/\.?0+$/, "")}%`;
 
-export default function LoanCompare({ options, bankDetail }: { options: LoanOptions; bankDetail?: React.ReactNode }) {
+export default function LoanCompare({
+  options,
+  bankDetail,
+  title = "대출별 최대 집값",
+}: {
+  options: LoanOptions;
+  bankDetail?: React.ReactNode;
+  title?: string;
+}) {
   const usable = options.policy.filter((p) => p.status !== "no");
   const blocked = options.policy.filter((p) => p.status === "no");
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[13px] font-semibold text-[#1d1d1f]">대출별 최대 집값</p>
-      <ul className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-[12px] bg-[rgba(118,118,128,0.08)]">
+      <p className="text-[13px] font-semibold text-[#1d1d1f]">{title}</p>
+      <ul className="flex flex-col gap-1.5">
         <li>
           <Row
             name="은행 주택담보대출"
@@ -101,11 +111,32 @@ function Row({
       </span>
     </span>
   );
-  if (!children) return head;
+  const box = "rounded-[12px] bg-[rgba(118,118,128,0.08)]";
+  if (!children) return <div className={box}>{head}</div>;
   return (
-    <details className="group">
-      <summary className="cursor-pointer list-none hover:bg-black/[0.03] [&::-webkit-details-marker]:hidden">{head}</summary>
-      <div className="flex flex-col gap-1.5 px-3 pb-3 text-[12.5px] text-[#3a3a3c]">{children}</div>
+    <details
+      className={`group ${box} transition-shadow open:bg-white open:shadow-[0_0_0_1.5px_#1d1d1f,3px_3px_0_#2c2c2e]`}
+    >
+      <summary className="flex cursor-pointer list-none items-center rounded-[12px] pr-2.5 hover:bg-black/[0.03] [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">{head}</span>
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className="flex-none text-[#8e8e93] transition-transform group-open:rotate-180 group-open:text-[#1d1d1f]"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="mx-3 flex flex-col gap-1.5 border-t border-dashed border-black/20 pb-3 pt-2.5 text-[12.5px] text-[#3a3a3c]">
+        {children}
+      </div>
     </details>
   );
 }
