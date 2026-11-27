@@ -125,6 +125,9 @@ class PolicyOption(BaseModel):
     monthly_payment: int | None
     notes: list[str]
     sources: list[SourceItem]
+    max_area_m2: float | None = Field(
+        description="살 집의 전용면적 상한(㎡). null이면 면적 제한 없음"
+    )
 
 
 class LoanOptionsResponse(BaseModel):

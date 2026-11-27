@@ -243,21 +243,8 @@ export async function fetchRegionOutline(code: string, lod?: string, init?: Requ
   return ((await res.json()) as { lods: OutlineLod[] }).lods;
 }
 
-/** 대출 한도 계산(POST /loan/estimate). 입력한 소득·자산은 서버가 저장하지 않는다. 금액은 원 단위. */
+/** 은행 주담대 계산 결과(/loan/options의 bank). 입력한 소득·자산은 서버가 저장하지 않는다. 금액은 원 단위. */
 export type LoanProduct = "variable" | "mixed_5y" | "periodic_5y";
-export type LoanBuyer = "no_home" | "first_home";
-
-export interface LoanEstimateRequest {
-  region_code: string;
-  savings: number;
-  annual_income: number;
-  other_monthly_payment: number;
-  buyer: LoanBuyer;
-  no_home_household_head?: boolean; // 집 없는 세대주(서민·실수요자 단계 요건)
-  rate?: number; // 없으면 서버 기본값
-  product?: LoanProduct;
-  years?: 30 | 40;
-}
 
 export interface LoanEstimate {
   max_price: number;
@@ -280,18 +267,6 @@ export interface LoanEstimate {
   as_of: string;
   notes: string[];
   sources: { title: string; url: string }[];
-}
-
-export async function estimateLoan(req: LoanEstimateRequest, init?: RequestInit): Promise<LoanEstimate> {
-  const res = await fetch(`${getApiBaseUrl()}/loan/estimate`, {
-    ...init,
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(req),
-  });
-  if (res.status === 503) throw new ApiError(503, "대출 규정 확인이 필요해 지금은 계산할 수 없습니다");
-  if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
-  return (await res.json()) as LoanEstimate;
 }
 
 /** 대출 규제지역(조정대상·투기과열 등) 목록과 합친 바깥 경계. 계산기와 같은 규칙 파일에서 온다. */
@@ -559,7 +534,14 @@ export interface AffordableStats {
 }
 
 export function affordableUrl(
-  p: { level: RegionLevel; type: HousingType; maxByClass: Record<"regulated" | "capital" | "local", number>; minAreaM2: number | null },
+  p: {
+    level: RegionLevel;
+    type: HousingType;
+    maxByClass: Record<"regulated" | "capital" | "local", number>;
+    minAreaM2: number | null;
+    // 면적 상한이 있는 대출(디딤돌 85㎡): 그 크기 이하 거래는 이 최대 집값까지(lib/budgetMap Affordability)
+    capped?: { maxByClass: Record<"regulated" | "capital" | "local", number>; areaM2: number } | null;
+  },
   base = getApiBaseUrl(),
 ): string {
   const q = new URLSearchParams({
@@ -570,6 +552,12 @@ export function affordableUrl(
     max_local: String(Math.floor(p.maxByClass.local)),
   });
   if (p.minAreaM2) q.set("min_area_m2", String(p.minAreaM2));
+  if (p.capped) {
+    q.set("capped_area_m2", String(Math.floor(p.capped.areaM2)));
+    q.set("capped_max_regulated", String(Math.floor(p.capped.maxByClass.regulated)));
+    q.set("capped_max_capital", String(Math.floor(p.capped.maxByClass.capital)));
+    q.set("capped_max_local", String(Math.floor(p.capped.maxByClass.local)));
+  }
   return `${base}/stats/affordable?${q.toString()}`;
 }
 
@@ -638,4 +626,54 @@ export interface ChatProfile {
   situation: ConsultSituation &
     ConsultSensitive & { applicant_income: number | null; spouse_income: number | null };
   amounts: ConsultAmounts;
+}
+
+// ── 은행 주담대 + 정책대출 비교(POST /loan/options, specs/003) ─────────────
+export type PolicyHouseType = "apartment" | "rowhouse" | "detached" | "officetel";
+export interface LoanOptionsRequest {
+  region_code: string;
+  savings: number;
+  annual_income: number;
+  other_monthly_payment: number;
+  rate?: number;
+  product?: LoanProduct;
+  years?: 30 | 40;
+  situation: ChatProfile["situation"] & { house_type?: PolicyHouseType | null };
+}
+export interface PolicyOption {
+  key: string;
+  name: string;
+  family: "didimdol" | "bogeumjari";
+  status: "ok" | "check" | "no"; // 가능 · 확인하면 가능 · 안 됨
+  reasons: string[];
+  max_price: number | null;
+  loan: number | null;
+  binding: string | null;
+  ltv_rate: number | null;
+  limit: number | null;
+  rate: number | null;
+  years: number | null;
+  monthly_payment: number | null;
+  notes: string[];
+  sources: { title: string; url: string }[];
+  max_area_m2: number | null; // 살 집의 전용면적 상한(㎡). null = 제한 없음
+}
+export interface LoanOptions {
+  bank: LoanEstimate | null;
+  bank_note: string | null;
+  policy: PolicyOption[];
+  best: string | null; // "bank" 또는 정책대출 key
+  as_of: string;
+  rules_version: string;
+}
+export async function fetchLoanOptions(req: LoanOptionsRequest, init?: RequestInit): Promise<LoanOptions> {
+  const res = await fetch(`${getApiBaseUrl()}/loan/options`, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (res.status === 503) throw new ApiError(503, "대출 규정 확인이 필요해 지금은 계산할 수 없습니다");
+  if (!res.ok) throw new ApiError(res.status, `계산하지 못했습니다 (HTTP ${res.status})`);
+  return (await res.json()) as LoanOptions;
 }

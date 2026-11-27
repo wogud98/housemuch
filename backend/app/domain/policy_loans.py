@@ -96,6 +96,9 @@ class PolicyResult:
     monthly_payment: int | None = None
     notes: list[str] = field(default_factory=list)
     sources: list[RuleRef] = field(default_factory=list)
+    # 살 집의 전용면적 상한(㎡). 없으면 면적 제한 없음. 지도는 이 크기 이하 거래에만 이 최대 집값을 쓴다
+    # (수도권 밖 읍·면의 더 넓은 상한은 지역마다 판정할 수 없어 좁은 쪽으로)
+    max_area_m2: float | None = None
 
 
 # ── 공통 ─────────────────────────────────────────────────────────────
@@ -282,7 +285,10 @@ def _didimdol(inp: LoanInput, s: Situation, rules: dict[str, Any], on: date) -> 
             check.append(f"부부합산 순자산이 {_won(int(fam['net_assets_max']))} 이하인지")
         src_keys.append(fam["net_assets_source"])
         if s.area_m2 is None:
-            check.append(f"전용면적 {fam['area_max_m2']}㎡ 이하인지")
+            # 면적은 사람의 자격이 아니라 살 집의 조건: 그 크기 이하 집일 때의 최대 집값으로 보고 알린다(2026-11-27)
+            notes.append(
+                f"전용면적 {fam['area_max_m2']}㎡ 이하 집만 됩니다(수도권 밖 읍·면은 {fam['area_max_m2_rural']}㎡)."
+            )
         elif s.area_m2 > float(fam["area_max_m2_rural"]) or (
             s.area_m2 > float(fam["area_max_m2"]) and area is not Area.LOCAL
         ):
@@ -430,6 +436,7 @@ def _didimdol(inp: LoanInput, s: Situation, rules: dict[str, Any], on: date) -> 
                 monthly_payment=int(round(monthly_payment(loan, rate, years))) if loan else 0,
                 notes=notes,
                 sources=_refs(rules, src_keys),
+                max_area_m2=float(fam["area_max_m2"]),
             )
         )
     return out

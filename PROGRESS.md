@@ -4,8 +4,8 @@
 
 ## 현재 상태
 - 마지막 갱신: 2026-11-27, Claude Code
-- 운영: PR #33(마이페이지·즐겨찾기·의견·약국·재리 움직임)까지 배포. #35(CloudFront 403·재리 크기·옷장 설계)·#36(👍/👎·이용 기록·AI 채점기)은 main 병합, 배포 전. CloudFront 설정은 terraform으로 운영 반영됨
-- 브랜치: `refactor/backend-common` — 코드 전체 분석(Sonnet 3개, 보고 scratchpad/refactor) 뒤 리팩터링 진행 중. 커밋마다 verify 통과
+- 운영: PR #39(패널·확대 단계·테마)까지 배포
+- 브랜치: `feat/user-loan-conditions`(올림, 병합 전) — 사용자 상황별 대출(specs/003): 정책대출 계산·`/loan/options`, 상담 전 입력창(동의 저장·암호화·30일 미접속 삭제), 질문 먼저 → 입력창 → 입력창 값으로 답, 예산 패널 연동·정책대출 비교·지도(가장 유리한 대출, 85㎡ 상한 반영). 커밋마다 verify 통과
 - 데이터: 과거 실거래 2020.06~2025.05 로컬 이어 받기 중(하루 한도), 운영 이관은 다 받은 뒤. 운영 약국 수집 완료
 - 대기: 어린이집 API(승인됐으나 견본 한 줄만 응답), AI 채점기 사람 표시 20개(`build/judge-labels.html`), 상담 평가 (나) 재실행(무료 키 한도), 안 쓰는 의존성 3개 정리 승인(lockfile)
 - 설계만: 재리 옷장(`specs/002-jaeri-wardrobe/spec.md`, 그림 대기)
@@ -50,6 +50,7 @@
   - 처리방침은 법률 검토 전 초안
 
 ## 다음 한 단계
+- specs/003 남은 것: 상담 답에 정책대출 비교(계산 결과만, LLM은 숫자 안 만듦) → 평가 사례 → PR·사용자 승인 뒤 병합·배포(처리방침 2026-11-28 판이라 모두 다시 동의, 마이그레이션 2개: consult_profiles·feedback.contact 삭제)
 0. 배포: 사용자가 aws·terraform 설치와 AWS 로그인 → docs/runbook.md 1~5단계(운영은 Gemini 유료 등급 필요, LLM_TIER=paid)
 1. 사용자가 knowledge/lease/ 7개 요지 최종 확인 → verified: human, status: stable → index-knowledge
 2. Gemini가 덜 붐빌 때 계산 턴까지 실제 확인(또는 유료 등급 전환 검토)

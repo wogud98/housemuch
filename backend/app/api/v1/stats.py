@@ -56,15 +56,46 @@ async def affordable(
     min_area_m2: Annotated[
         int | None, Query(ge=1, le=1000, description="이 면적(㎡) 이상 거래만. 비우면 전체")
     ] = None,
+    capped_area_m2: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=1000,
+            description="면적 상한이 있는 대출(디딤돌 85㎡)의 상한. capped_max_*와 함께",
+        ),
+    ] = None,
+    capped_max_regulated: Annotated[int | None, Query(ge=0, le=MAX_PRICE)] = None,
+    capped_max_capital: Annotated[int | None, Query(ge=0, le=MAX_PRICE)] = None,
+    capped_max_local: Annotated[int | None, Query(ge=0, le=MAX_PRICE)] = None,
 ) -> AffordableResponse:
-    """살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율. 개인 소득·자산은 받지 않는다(최대 집값만)."""
+    """살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율. 개인 소득·자산은 받지 않는다(최대 집값만).
+
+    capped_*: 면적 상한 이하 거래는 그 대출의 최대 집값까지 더 센다(넷 다 있어야 쓴다).
+    """
     _reject_ri(level)
+    capped = None
+    caps = (capped_max_regulated, capped_max_capital, capped_max_local)
+    if capped_area_m2 is not None or any(c is not None for c in caps):
+        if (
+            capped_area_m2 is None
+            or capped_max_regulated is None
+            or capped_max_capital is None
+            or capped_max_local is None
+        ):
+            raise InvalidRequestError("capped_area_m2와 capped_max_*는 함께 보내야 합니다.")
+        capped = {
+            "regulated": capped_max_regulated,
+            "capital": capped_max_capital,
+            "local": capped_max_local,
+        }
     result = await get_affordable(
         session,
         level=level,
         housing_type=type,
         max_price={"regulated": max_regulated, "capital": max_capital, "local": max_local},
         min_area_m2=min_area_m2,
+        capped_max_price=capped,
+        capped_area_m2=capped_area_m2,
         kv=kv,
     )
     response.headers["Cache-Control"] = "public, max-age=600"

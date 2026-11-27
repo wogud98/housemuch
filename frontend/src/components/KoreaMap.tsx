@@ -1748,6 +1748,7 @@ export default function KoreaMap() {
           <BudgetPanel
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
+            housingType={housingType}
             onAffordability={setAffordability}
             collapsed={budgetCollapsed}
             onCollapsedChange={setBudgetCollapsed}

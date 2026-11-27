@@ -9,7 +9,8 @@ import ConsultSurvey from "@/components/ConsultSurvey";
 import Segment from "@/components/Segment";
 import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
-import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
+import LoanCompare from "@/components/LoanCompare";
+import { fetchLoanOptions, type HousingType, type LoanEstimate, type LoanOptions, type LoanProduct } from "@/lib/api";
 import { editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
 import { summaryOf, type SurveyAnswers } from "@/lib/consultSurvey";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
@@ -17,6 +18,7 @@ import { loadBudgetInputs, saveBudgetInputs } from "@/lib/budgetInputs";
 import { formatKrwExact } from "@/lib/colors";
 import type { TermKey } from "@/lib/glossary";
 import { explainLoan, type LimitBar } from "@/lib/loanExplain";
+import { affordabilityOf, bestAreaCap, bestOf, optionsRequest } from "@/lib/loanOptions";
 
 const PRODUCTS: { key: LoanProduct; label: string }[] = [
   { key: "variable", label: "변동" },
@@ -52,6 +54,7 @@ const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits).replace(/\.0
 export default function BudgetPanel({
   regionCode,
   regionLabel,
+  housingType,
   onAffordability,
   mapCount,
   collapsed,
@@ -60,6 +63,7 @@ export default function BudgetPanel({
 }: {
   regionCode: string;
   regionLabel: string;
+  housingType: HousingType; // 지도에서 보는 주택 유형(정책대출 LTV·방공제가 아파트와 그 밖에서 다름)
   // 밀어 넣음(접힘). 지도 쪽이 가진다: 휴대폰 폭에서 접혀 있을 때만 범례를 보여 주려고(사용자 보고 2026-11-27)
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
@@ -80,9 +84,6 @@ export default function BudgetPanel({
   const setSavings = (v: string) => setA({ ...a, savings: v });
   const setIncome = (v: string) => setA({ ...a, income: v });
   const setOther = (v: string) => setA({ ...a, other: v });
-  // 은행 계산의 차주 유형은 조건에서 한 곳에서만: 생애최초·집 없는 세대주는 '예'일 때만(모름은 낮은 LTV)
-  const buyer: LoanBuyer = a.first === "yes" && a.home === "no_home" ? "first_home" : "no_home";
-  const householdHead = a.home === "no_home" && a.head === "yes";
   const areaUnit = useAreaUnit(); // 최소 면적 선택의 표기(㎡/평)
   const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>(initial.product);
@@ -93,7 +94,11 @@ export default function BudgetPanel({
     saveBudgetInputs({ linked, answers: own, rateInput, product, years, minArea });
   }, [linked, own, rateInput, product, years, minArea]);
   // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
-  const [result, setResult] = useState<LoanEstimate | null>(null);
+  // 은행 주담대 + 정책대출 비교(/loan/options). 차주 유형(생애최초·서민 실수요자)은 서버가 조건에서 한 곳에서만 정한다
+  const [options, setOptions] = useState<LoanOptions | null>(null);
+  const result = options?.bank ?? null;
+  const best = options ? bestOf(options) : null;
+  const bestCap = options ? bestAreaCap(options) : null;
   const [error, setError] = useState<string | null>(null);
 
   // 부모 콜백이 바뀌어도 다시 계산하지 않게 ref로 들고 있는다
@@ -105,38 +110,27 @@ export default function BudgetPanel({
   useEffect(() => () => onAffordabilityRef.current?.(null), []);
 
   // 입력이 바뀌면 0.3초 뒤 계산(타자 칠 때마다 요청하지 않게).
-  // 고른 지역 1번 + 지도 색칠용으로 규제지역·수도권·지방 대표 지역 3번(같은 입력, 지역 규정만 다름)
+  // 고른 지역 1번 + 지도 색칠용으로 규제지역·수도권·지방 대표 지역 3번(같은 입력, 지역 규정만 다름).
+  // 지도는 가장 유리한 대출로 칠한다: 디딤돌처럼 85㎡ 상한이 있으면 그 크기 이하 거래만 그 값까지(lib/loanOptions)
   useEffect(() => {
     const controller = new AbortController();
     const rate = rateInput.trim() === "" ? undefined : Number(rateInput) / 100;
     const t = window.setTimeout(() => {
+      const base = { rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined, product, years };
       const req = (region_code: string) =>
-        estimateLoan(
-          {
-            region_code,
-            savings: manToWon(savings),
-            annual_income: manToWon(income),
-            other_monthly_payment: manToWon(other),
-            buyer,
-            no_home_household_head: householdHead,
-            rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined,
-            product,
-            years,
-          },
-          { signal: controller.signal },
-        );
+        fetchLoanOptions(optionsRequest(a, { ...base, region_code }, housingType), { signal: controller.signal });
       const classes = Object.keys(CLASS_SAMPLE_CODE) as AreaClass[];
       Promise.all(classes.map((c) => req(CLASS_SAMPLE_CODE[c])))
         .then((rs) => {
-          const maxByClass = Object.fromEntries(classes.map((c, i) => [c, rs[i].max_price])) as Record<AreaClass, number>;
-          onAffordabilityRef.current?.({ maxByClass, minAreaM2: minArea || null });
+          const byClass = Object.fromEntries(classes.map((c, i) => [c, rs[i]])) as Record<AreaClass, LoanOptions>;
+          onAffordabilityRef.current?.(affordabilityOf(byClass, minArea || null));
         })
         .catch(() => {
           if (!controller.signal.aborted) onAffordabilityRef.current?.(null);
         });
       req(regionCode)
-        .then((r) => {
-          setResult(r);
+        .then((o) => {
+          setOptions(o);
           setError(null);
         })
         .catch((e: unknown) => {
@@ -148,7 +142,7 @@ export default function BudgetPanel({
       controller.abort();
       window.clearTimeout(t);
     };
-  }, [regionCode, savings, income, other, buyer, householdHead, rateInput, product, years, minArea]);
+  }, [regionCode, a, housingType, rateInput, product, years, minArea]);
 
   const provisional = result?.notes.filter((n) => n.includes("예고")) ?? [];
   const stressSources = result?.sources.filter((s) => s.title.includes("스트레스")) ?? [];
@@ -172,7 +166,7 @@ export default function BudgetPanel({
         }`}
       >
         내 예산
-        {result && <span className="tabular-nums text-[#0058b0]">{formatKrwExact(result.max_price)}</span>}
+        {best && <span className="tabular-nums text-[#0058b0]">{formatKrwExact(best.maxPrice)}</span>}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6e6e73" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M9 6l6 6-6 6" />
         </svg>
@@ -317,14 +311,25 @@ export default function BudgetPanel({
           </p>
           <p className="text-[13px] text-[#6e6e73]">살 수 있는 최대 집값</p>
           <p className="text-[30px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
-            {result ? `${formatKrwExact(result.max_price)}원` : "계산 중…"}
+            {!options ? "계산 중…" : best ? `${formatKrwExact(best.maxPrice)}원` : "–"}
           </p>
+          {best && (
+            <p className="text-[13px] font-semibold text-[#0058b0]">
+              {best.name}
+              {bestCap != null && ` · 전용 ${bestCap}㎡ 이하 집`}
+            </p>
+          )}
+          {options && !best && <p className="text-[13px] text-[#3a3a3c]">지금 조건으로 바로 되는 대출이 없어요.</p>}
           {error && (
             <p role="alert" className="text-[13px] text-[#c0392b]">
               {error}
             </p>
           )}
-          {result && (
+          {options && (
+            <LoanCompare
+              options={options}
+              bankDetail={
+                result && (
             <>
               <p className="text-[13px] font-semibold text-[#0058b0]">{BINDING_LABEL[result.binding]}</p>
               <WhyThisAmount result={result} savings={manToWon(savings)} />
@@ -371,10 +376,16 @@ export default function BudgetPanel({
                   규정 기준일 {result.as_of} · 규칙 버전 {result.rules_version}
                 </p>
               </details>
-              <p className="text-[12px] text-[#6e6e73]">
-                무주택·생애최초 기준 계산입니다. 실제 대출 한도는 금융기관 심사로 정해집니다.
-              </p>
             </>
+                )
+              }
+            />
+          )}
+          {options && (
+            <p className="flex flex-col text-[12px] text-[#6e6e73]">
+              <span>입력한 조건으로 계산했습니다.</span>
+              <span>실제 대출 한도는 금융기관 심사로 정해집니다.</span>
+            </p>
           )}
         </div>
         </MorphBox>

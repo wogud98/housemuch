@@ -178,6 +178,7 @@ async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
             monthly_payment=r.monthly_payment,
             notes=r.notes,
             sources=[SourceItem(title=x.title, url=x.url) for x in r.sources],
+            max_area_m2=r.max_area_m2,
         )
         for r in results
     ]

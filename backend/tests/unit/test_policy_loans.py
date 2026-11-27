@@ -139,6 +139,13 @@ def test_unknown_conditions_are_check_not_ok() -> None:
     assert any("주택 유형을 몰라" in n for n in bg.notes)  # 아파트가 아닌 집으로(낮은 LTV·방공제)
 
 
+def test_unknown_area_is_a_house_condition_not_a_check() -> None:
+    # 면적은 살 집의 조건: 모르면 "85㎡ 이하 집일 때" 최대 집값으로 계산하고 알린다(확인 필요로 빼지 않음)
+    r = _run(BUSAN, EOK, 5_000 * MAN, replace(KNOWN, area_m2=None))["didimdol"]
+    assert r.status is Status.OK and r.max_price == 3 * EOK
+    assert any("85㎡ 이하 집만" in n for n in r.notes)
+
+
 def test_owning_a_home_rules_out_policy_loans() -> None:
     s = replace(KNOWN, home=HomeStatus.ONE_HOME)
     by = _run(BUSAN, EOK, 5_000 * MAN, s)
