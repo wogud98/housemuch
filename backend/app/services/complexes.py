@@ -5,23 +5,18 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import today_kst
+from app.core.errors import NotFoundError
+from app.domain.bbox import check_bbox
 from app.domain.housing import HousingType
 from app.repositories import trades as repo
 from app.schemas.complexes import ComplexDetailResponse, ComplexMarker, ComplexMarkersResponse
 from app.schemas.regions import TradeRow
 
 MAX_MARKERS = 300  # 한 화면에 이보다 많으면 거래가 많은 순으로 자른다(지도가 마커로 덮이지 않게)
-MAX_BBOX_DEGREES = (
-    0.25  # 화면 범위 상한(경도·위도 각각 약 20~28km). 더 넓으면 단지 마커를 보여 주지 않는다
-)
 
 
-class ComplexNotFoundError(LookupError):
-    pass
-
-
-class BBoxTooLargeError(ValueError):
-    pass
+class ComplexNotFoundError(NotFoundError):
+    default_detail = "단지를 찾을 수 없습니다."
 
 
 def _today() -> date:
@@ -35,11 +30,7 @@ async def get_markers(
     housing_type: HousingType,
     today: date | None = None,
 ) -> ComplexMarkersResponse:
-    west, south, east, north = bbox
-    if not (west < east and south < north):
-        raise BBoxTooLargeError("범위가 올바르지 않습니다(서 < 동, 남 < 북).")
-    if east - west > MAX_BBOX_DEGREES or north - south > MAX_BBOX_DEGREES:
-        raise BBoxTooLargeError("범위가 너무 넓습니다. 지도를 더 확대해 주세요.")
+    check_bbox(bbox)
     rows = await repo.complex_markers(
         session, bbox=bbox, housing_type=housing_type, today=today or _today(), limit=MAX_MARKERS
     )
@@ -66,7 +57,7 @@ async def get_complex(
 ) -> ComplexDetailResponse:
     found = await repo.complex_detail(session, complex_id)
     if found is None:
-        raise ComplexNotFoundError(complex_id)
+        raise ComplexNotFoundError
     complex_, full_name, lng, lat = found
     trades = await repo.complex_trades(session, complex_id)
     prev = await repo.previous_same_unit(session, trades)  # 같은 면적·층 앞 거래(오르내림 표시)

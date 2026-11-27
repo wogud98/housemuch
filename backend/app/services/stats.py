@@ -6,6 +6,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import today_kst
+from app.core.errors import NotFoundError
 from app.db.redis import CacheKV
 from app.domain.affordability import count_affordable
 from app.domain.color_scale import quantile_breaks
@@ -19,7 +20,7 @@ from app.services.loan import load_rules
 MIN_TRADES = 5  # 이보다 거래가 적으면 비율을 보여 주지 않는다(한두 건으로 0%·100%가 되는 것을 막음)
 
 
-class NoStatsError(LookupError):
+class NoStatsError(NotFoundError):
     """요청한 조건의 시세가 아직 없다."""
 
 

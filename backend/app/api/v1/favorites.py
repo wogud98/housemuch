@@ -7,7 +7,7 @@ DELETE /me/favorites/{id}   지우기 → 새 목록
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import require_csrf_header, require_member
@@ -41,15 +41,7 @@ async def add_favorite(
     user: Annotated[User, Depends(require_member)],
 ) -> FavoritesResponse:
     response.headers["Cache-Control"] = "no-store"
-    try:
-        return await svc.add_favorite(session, user.id, target)
-    except svc.FavoriteTargetNotFoundError:
-        raise HTTPException(status_code=404, detail="없는 단지·지역입니다") from None
-    except svc.FavoriteLimitError:
-        raise HTTPException(
-            status_code=409,
-            detail=f"즐겨찾기는 {svc.MAX_FAVORITES}개까지예요. 안 보는 것을 지운 뒤 넣어 주세요.",
-        ) from None
+    return await svc.add_favorite(session, user.id, target)
 
 
 @router.delete(

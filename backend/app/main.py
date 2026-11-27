@@ -3,12 +3,14 @@
 실행: `uv run uvicorn app.main:app --reload`
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.rate_limit import RateLimitMiddleware
 from app.api.v1 import router as v1_router
 from app.core.config import Environment, Settings, get_settings
+from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.core.observability import init_sentry
 
@@ -54,6 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,  # 세션 쿠키(ADR-0006). 허용 출처는 cors_origins 목록만
     )
     app.include_router(v1_router)
+
+    # 서비스·도메인 오류(AppError) → {"detail": 안내 문구}와 그 오류의 상태 코드(라우트마다 바꾸지 않는다, 2026-11-27)
+    async def app_error(_: Request, exc: Exception) -> JSONResponse:
+        if not isinstance(exc, AppError):  # 등록한 종류만 오므로 실제로는 없음(타입 좁히기)
+            raise exc
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status)
+
+    app.add_exception_handler(AppError, app_error)
     return app
 
 

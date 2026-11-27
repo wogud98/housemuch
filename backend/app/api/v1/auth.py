@@ -60,7 +60,7 @@ async def login(
 ) -> RedirectResponse:
     try:
         start = await svc.start_login(kv, provider, popup=popup)
-    except svc.ProviderNotConfiguredError:
+    except svc.LoginProviderNotConfiguredError:
         # 브라우저가 직접 여는 주소라 오류 글자 대신 지도 화면으로 돌려보내 안내한다
         return RedirectResponse(_front("login=unavailable", popup), status_code=302)
     res = RedirectResponse(start.url, status_code=302)

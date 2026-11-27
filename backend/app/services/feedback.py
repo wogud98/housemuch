@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.smtp_mail import MailError, send_mail
 from app.core.clock import KST
 from app.core.config import Settings, get_settings
+from app.core.errors import TooManyError
 from app.db.redis import KV, incr_with_ttl
 from app.domain.feedback import DAILY_PER_IP, DigestItem, FeedbackDraft, build_digest, clean
 from app.domain.quota import ip_hash
@@ -28,11 +29,15 @@ SEND_TIMEOUT_S = 30
 Mailer = Callable[[EmailMessage], Awaitable[None]]
 
 
-class FeedbackLimitError(Exception):
+class FeedbackLimitError(TooManyError):
     """하루 횟수를 넘음. per_ip=True면 이 사람의 하루 5번, 아니면 서비스 전체 상한."""
 
     def __init__(self, per_ip: bool) -> None:
-        super().__init__()
+        super().__init__(
+            f"의견은 하루 {DAILY_PER_IP}번까지 보낼 수 있어요. 내일 다시 보내 주세요."
+            if per_ip
+            else "오늘은 의견을 더 받을 수 없어요. 내일 다시 보내 주세요."
+        )
         self.per_ip = per_ip
 
 

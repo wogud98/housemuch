@@ -21,6 +21,7 @@ from app.ai.chat_graph import ChatDeps, Evidence, Stage, run_chat
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError, embed_query
 from app.core.clock import now_kst, today_kst
 from app.core.config import get_settings
+from app.core.errors import NotFoundError
 from app.db.redis import KV, incr_with_ttl
 from app.domain.attest import Receipt
 from app.domain.chat_rules import smalltalk_reply
@@ -206,8 +207,10 @@ async def ask(
         raise ProviderUnavailableError from e
 
 
-class RatingTargetGoneError(Exception):
+class RatingTargetGoneError(NotFoundError):
     """평가하려는 답이 대화 상태에 없음(1시간이 지났거나 오래된 답)."""
+
+    default_detail = "시간이 지나 평가할 수 없는 답이에요."
 
 
 async def rate(session: AsyncSession, kv: KV, user_id: int, req: ChatRatingRequest) -> None:

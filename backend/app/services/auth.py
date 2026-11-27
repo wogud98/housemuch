@@ -44,7 +44,7 @@ class AuthError(Exception):
         self.popup = popup  # 실패해도 팝업 로그인이면 완료 페이지가 원래 창에 알리고 닫히게
 
 
-class ProviderNotConfiguredError(AuthError):
+class LoginProviderNotConfiguredError(AuthError):
     pass
 
 
@@ -65,7 +65,7 @@ def _creds(provider: str) -> tuple[str, str]:
     else:
         raise AuthError("알 수 없는 로그인 방식")
     if not cid or sec is None or not sec.get_secret_value():
-        raise ProviderNotConfiguredError(provider)
+        raise LoginProviderNotConfiguredError(provider)
     return cid, sec.get_secret_value()
 
 
