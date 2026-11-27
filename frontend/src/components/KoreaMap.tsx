@@ -130,6 +130,8 @@ const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
 const LABELS_TILES_PATH = "/tiles/region-labels.pmtiles"; // 지역마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
 const LEVELS = ALL_LEVELS;
+/** 지도를 계속 움직여 이전 요청을 취소한 것(실패가 아님) */
+const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 type Scale = { breaks: number[]; scope: ColorScope };
 /** 보이는 지역 기준 색을 다시 재기 전에 지도가 가만히 있어야 하는 시간(사용자 결정 2026-11-26: 1초) */
 const VIEW_SCALE_QUIET_MS = 1000;
@@ -259,6 +261,8 @@ export default function KoreaMap() {
   // 마이페이지(오른쪽 패널, 2026-11-26). 지역·단지를 고르면 그 패널이 자리를 넘겨받는다
   const [myPageOpen, setMyPageOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false); // 의견 보내기 창
+  // 화면 범위 마커가 너무 많아 서버가 일부만 보냈나(단지·시설 각각). 하나라도 그렇면 "더 확대" 안내
+  const [truncated, setTruncated] = useState({ complexes: false, facilities: false });
   if (myPageOpen && (selectedCode != null || selectedComplexId != null)) setMyPageOpen(false);
   // 오른쪽 패널(지역·단지·마이페이지)이 열려 있나: 좁은 창에서 아래 단추 줄을 숨기고 범례를 접는 기준(한 곳에서 판단,
   // 2026-11-26 점검: 마이페이지가 빠져 있어 좁은 창에서 단추 줄과 겹쳤다)
@@ -1017,16 +1021,23 @@ export default function KoreaMap() {
       const source = map.getSource("complexes") as { setData: (d: unknown) => void } | undefined;
       if (map.getZoom() < MARKER_MIN_ZOOM) {
         source?.setData(EMPTY_FC);
+        setTruncated((t) => ({ ...t, complexes: false }));
         return;
       }
       const b = map.getBounds();
       fetchComplexMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], housingType, { signal: controller.signal })
-        .then((markers) =>
+        .then((page) => {
           source?.setData(
-            markersToGeoJSON(markers, (m) => (m.median_per_m2 != null ? formatKrw(perPyeong(m.median_per_m2)) : null)),
-          ),
-        )
-        .catch(() => undefined); // 마커는 보조 정보라 실패해도 지도는 그대로 쓴다
+            markersToGeoJSON(page.items, (m) => (m.median_per_m2 != null ? formatKrw(perPyeong(m.median_per_m2)) : null)),
+          );
+          setTruncated((t) => ({ ...t, complexes: page.truncated }));
+        })
+        .catch((e: unknown) => {
+          // 마커는 보조 정보라 실패해도 지도는 그대로 쓴다. 다만 옛 위치의 마커가 남지 않게 비운다(시설과 같은 규칙)
+          if (isAbort(e)) return;
+          source?.setData(EMPTY_FC);
+          setTruncated((t) => ({ ...t, complexes: false }));
+        });
     };
     refresh();
     map.on("moveend", refresh);
@@ -1097,14 +1108,20 @@ export default function KoreaMap() {
       const source = map.getSource("facilities") as { setData: (d: unknown) => void } | undefined;
       if (kinds.length === 0 || map.getZoom() < MARKER_MIN_ZOOM) {
         source?.setData(EMPTY_FC);
+        setTruncated((t) => ({ ...t, facilities: false }));
         return;
       }
       const b = map.getBounds();
       fetchFacilityMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], kinds, { signal: controller.signal })
-        .then((items) => source?.setData(facilitiesToGeoJSON(items)))
+        .then((page) => {
+          source?.setData(facilitiesToGeoJSON(page.items));
+          setTruncated((t) => ({ ...t, facilities: page.truncated }));
+        })
         .catch((e: unknown) => {
           // 지도를 계속 움직여 취소한 요청은 무시. 진짜 실패면 옛 위치의 마커가 남지 않게 비운다
-          if (!(e instanceof DOMException && e.name === "AbortError")) source?.setData(EMPTY_FC);
+          if (isAbort(e)) return;
+          source?.setData(EMPTY_FC);
+          setTruncated((t) => ({ ...t, facilities: false }));
         });
     };
     refresh();
@@ -1746,6 +1763,18 @@ export default function KoreaMap() {
           }}
         />
       </div>
+      {/* 마커가 너무 많아 일부만 보일 때: 위쪽 막대 아래 가운데 작은 안내(서버 truncated) */}
+      <Presence
+        value={truncated.complexes || truncated.facilities || null}
+        render={(_, cls) => (
+          <p
+            role="status"
+            className={`${cls} hm-glass pointer-events-none absolute left-1/2 top-[var(--hm-top)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[#3a3a3c]`}
+          >
+            이 범위에는 표시할 곳이 많아 일부만 보여요 · 더 확대해 보세요
+          </p>
+        )}
+      />
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
         <BudgetHint active={mode === "budget"} />

@@ -148,14 +148,20 @@ export function complexesUrl(bbox: [number, number, number, number], type: Housi
   return `${base}/complexes?${new URLSearchParams({ bbox: b, type }).toString()}`;
 }
 
+/** 화면 범위 마커 응답: 너무 많으면 서버가 일부만 보내고 truncated=true(화면은 "더 확대" 안내) */
+export interface MarkerPage<T> {
+  items: T[];
+  truncated: boolean;
+}
+
 export async function fetchComplexMarkers(
   bbox: [number, number, number, number],
   type: HousingType,
   init?: RequestInit,
-): Promise<ComplexMarker[]> {
+): Promise<MarkerPage<ComplexMarker>> {
   const res = await fetch(complexesUrl(bbox, type), init);
   if (!res.ok) throw new ApiError(res.status, `단지를 불러오지 못했습니다 (HTTP ${res.status})`);
-  return ((await res.json()) as { items: ComplexMarker[] }).items;
+  return (await res.json()) as MarkerPage<ComplexMarker>;
 }
 
 export async function fetchComplexDetail(id: number, init?: RequestInit): Promise<ComplexDetail> {
@@ -202,10 +208,10 @@ export async function fetchFacilityMarkers(
   bbox: [number, number, number, number],
   kinds: readonly FacilityKind[],
   init?: RequestInit,
-): Promise<FacilityMarker[]> {
+): Promise<MarkerPage<FacilityMarker>> {
   const res = await fetch(facilitiesUrl(bbox, kinds), init);
   if (!res.ok) throw new ApiError(res.status, `생활 시설을 불러오지 못했습니다 (HTTP ${res.status})`);
-  return ((await res.json()) as { items: FacilityMarker[] }).items;
+  return (await res.json()) as MarkerPage<FacilityMarker>;
 }
 
 export function facilitiesToGeoJSON(items: readonly FacilityMarker[]) {
