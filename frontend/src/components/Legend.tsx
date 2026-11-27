@@ -1,4 +1,5 @@
 import type { MapStats } from "@/lib/api";
+import { RedevSwatch, RegulatedSwatch } from "@/components/ColorSwatch";
 import Term from "@/components/Term";
 import {
   type ColorScope,
@@ -121,19 +122,19 @@ export default function Legend({
           <span>재개발·재건축</span>
           {REDEV_STAGES.map((s) => (
             <span key={s.key} className="flex items-center gap-1">
-              <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: s.color }} />
+              <RedevSwatch stageGroup={s.key} />
               {s.label}
             </span>
           ))}
           <span className="flex items-center gap-1">
-            <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: REDEV_UNKNOWN.color }} />
+            <RedevSwatch stageGroup={REDEV_UNKNOWN.key} />
             {REDEV_UNKNOWN.label}
           </span>
         </p>
       )}
       {regulated && (
         <p className="mt-1 flex items-center gap-1.5 text-[12px] text-[#3a3a3c]">
-          <span aria-hidden="true" className="inline-block h-0 w-2.5 border-t-2 border-dashed border-[#5856d6]" />
+          <RegulatedSwatch />
           <Term k="regulated">대출 규제지역</Term>
         </p>
       )}

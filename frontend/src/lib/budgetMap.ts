@@ -5,10 +5,17 @@
  */
 import type { AffordableStats, RegulatedArea } from "@/lib/api";
 import { NO_DATA_COLOR } from "@/lib/colors";
+import type { SwatchFill } from "@/lib/pattern";
 
 export type AreaClass = "regulated" | "capital" | "local";
 
 export const OVER_BUDGET_COLOR = "#c7c7cc"; // 예산 안 거래 없음(회색)
+/**
+ * 예산 안 거래 없음의 칠. 평소엔 회색. 색 구분 돕기(lib/colorAssist)면 아주 옅은 바탕 + 회색 점무늬:
+ * 회색은 옅은 테마 색과 밝기가 비슷해 색을 못 가리면 "조금 있음"과 헷갈린다. 점무늬는 지도(무늬 레이어)와 범례가 같이 쓴다
+ */
+const OVER_BUDGET_ASSIST: SwatchFill = { color: "#f4f4f6", pattern: { kind: "dots", ink: "#6e6e73", alpha: 1 } };
+export const overBudgetFill = (assist: boolean): SwatchFill => (assist ? OVER_BUDGET_ASSIST : { color: OVER_BUDGET_COLOR });
 
 /**
  * 예산 안 거래 비율 단계(이상). 색은 살 수 있는 곳 테마에서 받는다(lib/mapTheme budgetSteps, 단계마다 한 색, 옅음 → 진함).
@@ -41,29 +48,41 @@ export interface Affordability {
   minAreaM2: number | null; // 이 면적 이상 거래만(null = 전체)
 }
 
-/** 비율 → 색(steps: SHARE_STEPS 단계마다 한 색). 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로) */
-export function shareColor(share: number | null, steps: readonly string[]): string {
+/** 예산 안 거래가 없는 비율인가(가장 낮은 단계에도 못 미침). 거래가 적어 비율이 없으면(null) 아님 */
+const isOverBudget = (share: number | null): share is number => share !== null && share < SHARE_STEPS[0].from;
+
+/**
+ * 비율 → 색(steps: SHARE_STEPS 단계마다 한 색). 거래가 적어 비율이 없으면 칠하지 않는다(빗금 그대로).
+ * over = 예산 안 거래 없음의 색(색 구분 돕기면 옅은 바탕, overBudgetFill)
+ */
+export function shareColor(share: number | null, steps: readonly string[], over: string = OVER_BUDGET_COLOR): string {
   if (share === null) return NO_DATA_COLOR;
-  let color = OVER_BUDGET_COLOR;
+  let color = over;
   SHARE_STEPS.forEach((step, i) => {
     if (share >= step.from) color = steps[i];
   });
   return color;
 }
 
-/** MapLibre fill-color 식 + 예산 안 거래가 있는 지역 수(범례용) */
+/**
+ * MapLibre fill-color 식 + 예산 안 거래가 있는 지역 수(범례용) + 예산 안 거래 없는 지역 코드(색 구분 돕기 점무늬 레이어가 덮는 곳)
+ */
 export function buildShareExpression(
   stats: Pick<AffordableStats, "items">,
   steps: readonly string[],
-): { expression: unknown[]; inside: number; total: number } {
+  assist = false,
+): { expression: unknown[]; inside: number; total: number; overCodes: string[] } {
   let inside = 0;
   let total = 0;
+  const over = overBudgetFill(assist).color;
+  const overCodes: string[] = [];
   const pairs = stats.items.flatMap((item) => {
     if (item.share === null) return [];
     total += 1;
     if (item.share > 0) inside += 1;
-    return [item.code, shareColor(item.share, steps)];
+    if (isOverBudget(item.share)) overCodes.push(item.code);
+    return [item.code, shareColor(item.share, steps, over)];
   });
-  if (pairs.length === 0) return { expression: ["literal", NO_DATA_COLOR], inside, total };
-  return { expression: ["match", ["get", "code"], ...pairs, NO_DATA_COLOR], inside, total };
+  if (pairs.length === 0) return { expression: ["literal", NO_DATA_COLOR], inside, total, overCodes };
+  return { expression: ["match", ["get", "code"], ...pairs, NO_DATA_COLOR], inside, total, overCodes };
 }

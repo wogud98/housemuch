@@ -1,8 +1,10 @@
 "use client";
 
+import { FillSwatch, RedevSwatch, RegulatedSwatch } from "@/components/ColorSwatch";
 import FacilityIcon from "@/components/FacilityIcon";
 import DockPanel from "@/components/DockPanel";
 import type { FacilityKind } from "@/lib/api";
+import { setColorAssist, useColorAssist } from "@/lib/colorAssist";
 import { RAMP_LABEL } from "@/lib/colors";
 import {
   budgetSteps,
@@ -17,6 +19,7 @@ import {
 } from "@/lib/mapTheme";
 import { FACILITY_GROUPS, FACILITY_KINDS, FACILITY_STYLE } from "@/lib/facilities";
 import { REDEV_STAGES } from "@/lib/mapStyle";
+import type { SwatchFill } from "@/lib/pattern";
 import { CURSOR_BASE_PX, CURSOR_SCALE_MAX, CURSOR_SCALE_MIN } from "@/lib/cursorScale";
 
 export interface MapView {
@@ -34,7 +37,8 @@ export interface MapView {
  * 지도 설정 단추 두 개(사용자 결정 2026-11-26: 표기 켜고 끄기와 테마를 나눔). 여닫기 동작은 DockPanel 공통 부품.
  * - 지도 표시: 생활 시설, 지하철 노선, 재개발·재건축 구역, 대출 규제지역(켜고 끄기).
  *   접힌 단추에는 켠 시설을 보이지 않는다(시설이 많아져 단추가 길어짐, 사용자 결정 2026-11-26)
- * - 테마: 지도 색(지금 보는 모드의 것: 시세 / 살 수 있는 곳), 지역 색 진하기, 커서 크기. 접힌 단추에 지금 지도 색 막대를 작게
+ * - 테마: 지도 색(지금 보는 모드의 것: 시세 / 살 수 있는 곳), 지역 색 진하기, 커서 크기. 접힌 단추에 지금 지도 색 막대를 작게.
+ *   맨 아래 "색 구분 돕기"는 모드와 상관없는 사이트 전체 설정(lib/colorAssist가 켬/끔을 가진다, 사용자 결정 2026-11-27)
  * 3D 건물은 항상 켜져 있어 설정이 없다(사용자 결정, 2026-11-19). 지하철 노선은 켜고 끌 수 있다(처음엔 켜짐, 2026-11-23).
  * 펼친 채로 지도를 누르거나 끌거나 휠로 확대·축소하면, 또는 Esc를 누르면 저절로 접힌다(사용자 요청 2026-11-23).
  */
@@ -60,6 +64,7 @@ export default function MapControls({
   const colorsOf = (t: MapTheme) => (themeKind === "budget" ? budgetSteps(t) : themeRamp(t));
   const hint = customThemeHint(theme) ?? (themeKind === "budget" ? budgetThemeHint(theme) : null);
   const activeKinds = FACILITY_KINDS.filter((k) => value.facilities[k]);
+  const colorAssist = useColorAssist();
 
   return (
     <>
@@ -149,7 +154,7 @@ export default function MapControls({
               icon={
                 <span aria-hidden="true" className="grid w-5 grid-cols-4 gap-[1px]">
                   {REDEV_STAGES.map((s) => (
-                    <span key={s.key} className="h-2.5 rounded-[1px]" style={{ background: s.color }} />
+                    <RedevSwatch key={s.key} stageGroup={s.key} compact />
                   ))}
                 </span>
               }
@@ -158,7 +163,7 @@ export default function MapControls({
               label="대출 규제지역"
               checked={value.regulated}
               onChange={(on) => set({ regulated: on })}
-              icon={<span aria-hidden="true" className="inline-block h-0 w-5 border-t-2 border-dashed border-[#5856d6]" />}
+              icon={<RegulatedSwatch />}
             />
           </div>
 
@@ -275,10 +280,35 @@ export default function MapControls({
             />
           </label>
           </div>
+
+          {/* 색 구분 돕기: 사이트 전체(시세·살 수 있는 곳 모두), 이 브라우저에 기억 */}
+          <div className="flex flex-col gap-1 border-t border-black/[0.06] pt-3 sm:col-span-2">
+            <SwitchRow
+              label="색 구분 돕기"
+              checked={colorAssist}
+              onChange={setColorAssist}
+              icon={
+                <span aria-hidden="true" className="flex w-5 gap-[2px]">
+                  <FillSwatch fill={ASSIST_ICON.dots} className="h-3 flex-1 rounded-[2px] ring-1 ring-black/30" />
+                  <FillSwatch fill={ASSIST_ICON.hatch} className="h-3 flex-1 rounded-[2px] ring-1 ring-black/30" />
+                </span>
+              }
+            />
+            <p className="flex flex-col text-[11px] leading-snug text-[#6e6e73]">
+              <span>색으로만 나누던 곳을 무늬·모양·밝기로도 나눕니다.</span>
+              <span>이 브라우저에 기억합니다.</span>
+            </p>
+          </div>
       </DockPanel>
     </>
   );
 }
+
+/** "색 구분 돕기" 단추 그림: 점무늬·빗금 두 칸(무늬로 나눈다는 뜻) */
+const ASSIST_ICON = {
+  dots: { color: "#ffffff", pattern: { kind: "dots", ink: "#1d1d1f", alpha: 1 } },
+  hatch: { color: "#ffffff", pattern: { kind: "hatch", ink: "#1d1d1f", alpha: 1 } },
+} as const satisfies Record<string, SwatchFill>;
 
 const tileClass = (on: boolean) =>
   on ? "bg-white font-semibold text-[#1d1d1f] shadow-sm ring-2 ring-[#0a84ff]" : "bg-white/70 text-[#3a3a3c] ring-black/10 hover:bg-white";

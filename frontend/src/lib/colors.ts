@@ -11,8 +11,8 @@
  * - amber: 회색빛 베이지 → 앰버 → 진한 갈색. 차분하면서 칙칙하지 않게
  * - cobalt: 연하늘 → 남색. 시원함. 이 색일 때는 선택 테두리를 오렌지로 바꾼다(mapTheme.themeSelectionColor)
  * - graphite(기본, 사용자 결정 2026-11-23): 따뜻한 회색(붉은 기 한 방울). 도로·글자가 가장 잘 읽힘
- * - cvd(색각 친화): cividis — 적록·청황 색각 이상이 있어도 단계가 구분되도록 설계된 과학용 색 체계.
- *   옅은 노랑 → 진한 남색, 밝기가 차례로 바뀌어 색을 못 가려도 밝기로 순서가 읽힌다.
+ * 모두 한 색의 밝기 단계라 색을 못 가려도 밝기로 순서가 읽힌다. 그래서 예전 "색각 친화"(cividis) 색 체계는
+ * 사이트 전체 보조 모드인 "색 구분 돕기"(lib/colorAssist)로 옮기고 목록에서 뺐다(사용자 결정 2026-11-27).
  */
 export const RAMPS = {
   // 순서 = 테마 창에 보이는 순서. 기본(그라파이트)이 맨 앞(사용자 결정 2026-11-27)
@@ -20,7 +20,6 @@ export const RAMPS = {
   amber: ["#f3efe9", "#e2d6c4", "#d4b98f", "#c99a55", "#b5792e", "#8a5620", "#5a3818"],
   // 단계 차이를 넓힘(비슷해 보인다는 지적, 2026-11-23): 아주 옅은 하늘 → 거의 남흑
   cobalt: ["#eef5ff", "#c2dafb", "#8bb8f2", "#5592e6", "#2b6ed6", "#1849a6", "#0a2766"],
-  cvd: ["#fee838", "#d4c15b", "#aea371", "#8a8678", "#666970", "#3f4c6b", "#00224e"],
   // 살 수 있는 곳 기본(2026-11-24부터 쓰던 초록 4단계가 1·3·4·6번째, 사이를 채움. lib/mapTheme budgetSteps)
   green: ["#e6f4eb", "#c4e8d1", "#a5dcba", "#86cfa2", "#3fae6f", "#2e9c60", "#1d8a52"],
 } as const satisfies Record<string, readonly string[]>;
@@ -31,13 +30,12 @@ export const RAMP_KEYS = Object.keys(RAMPS) as RampKey[];
  * 테마 창에 보이는 색 체계(모드마다, 사용자 결정 2026-11-27: 살 수 있는 곳도 테마를 따로 고른다). 맨 앞이 기본.
  * 살 수 있는 곳에는 회색 계열(그라파이트)을 두지 않는다: "예산 안 거래 없음"을 회색으로 칠해 구분이 안 된다
  */
-export const PRICE_RAMP_KEYS: readonly RampKey[] = ["graphite", "amber", "cobalt", "cvd"];
+export const PRICE_RAMP_KEYS: readonly RampKey[] = ["graphite", "amber", "cobalt"];
 export const BUDGET_RAMP_KEYS: readonly RampKey[] = ["green", "amber", "cobalt"];
 export const RAMP_LABEL: Record<RampKey, string> = {
   graphite: "그라파이트",
   amber: "앰버",
   cobalt: "코발트",
-  cvd: "색각 친화",
   green: "초록",
 };
 export const DEFAULT_RAMP: RampKey = "graphite";
