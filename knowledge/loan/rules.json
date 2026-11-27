@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-23",
+  "version": "2026-11-27",
   "description": "주택 구입 목적 주택담보대출 규제 수치. 계산은 backend/app/domain/loan_calc.py. 숫자는 여기에만 둔다(ADR-0004). 기간(from·to)이 지난 규칙은 쓰지 않는다.",
   "sources": {
     "fsc-20251015": {
@@ -33,6 +33,10 @@
     "k0973": {
       "title": "정책브리핑: 서울 전역·경기 12곳 투기과열지구·토지거래허가구역 지정(2025.10.15)",
       "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148950973"
+    },
+    "fsc-faq-20251017": {
+      "title": "금융위원회, 「10.15 주택시장 안정화 대책」 관련 FAQ (2025.10.17, 참고자료 첨부)",
+      "url": "https://www.fsc.go.kr/po020201/85466"
     }
   },
   "areas": {
@@ -225,6 +229,20 @@
       "from": "2025-10-16",
       "source": "fsc-20251015",
       "note": "무주택자·처분조건부 1주택자"
+    },
+    {
+      "area": "regulated",
+      "buyer": "no_home",
+      "tier": "low_income_owner",
+      "rate": 0.6,
+      "from": "2025-10-16",
+      "source": "fsc-faq-20251017",
+      "eligibility": {
+        "max_income": 90000000,
+        "max_price": 800000000,
+        "no_home_household_head": true
+      },
+      "note": "서민·실수요자(부부합산 연소득 9천만원 이하·주택가격 8억원 이하·무주택세대주)"
     },
     {
       "area": "regulated",

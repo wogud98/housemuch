@@ -32,6 +32,17 @@ async def test_estimate_seoul_defaults(client: AsyncClient) -> None:
     assert r.headers["cache-control"] == "no-store"
 
 
+async def test_estimate_low_income_household_head(client: AsyncClient) -> None:
+    """집 없는 세대주라고 알리면 서민·실수요자 단계(규제지역 LTV 60%)로, 알리지 않으면 기본 40%."""
+    base = {"region_code": "1117010100", "savings": 200_000_000, "annual_income": 80_000_000}
+    head = (
+        await client.post("/loan/estimate", json={**base, "no_home_household_head": True})
+    ).json()
+    plain = (await client.post("/loan/estimate", json=base)).json()
+    assert head["ltv_rate"] == 0.6 and head["max_price"] == 500_000_000
+    assert plain["ltv_rate"] == 0.4 and plain["max_price"] < head["max_price"]
+
+
 async def test_estimate_local_has_provisional_note(client: AsyncClient) -> None:
     r = await client.post(
         "/loan/estimate",

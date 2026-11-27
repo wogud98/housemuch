@@ -92,6 +92,7 @@ async def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
             annual_income=req.annual_income,
             other_monthly_payment=req.other_monthly_payment,
             buyer=req.buyer,
+            no_home_household_head=req.no_home_household_head,
             rate=rate,
             product=product,
             years=years,
@@ -140,7 +141,21 @@ async def regulated_areas(session: AsyncSession) -> RegulatedAreasResponse:
         for r in rules["areas"]["regulated"]
         if date_from(r["from"]) <= on and (r.get("to") is None or on <= date_from(r["to"]))
     ]
-    ltv = next(x for x in rules["ltv"] if x["area"] == "regulated" and x["buyer"] == "no_home")
+    # 규제지역 LTV 안내: 무주택 기본과 함께 더 높은 단계(서민·실수요자)·생애최초도 보여 준다
+    # (40%만 보이면 해당하는 사람이 한도를 낮게 오해한다, 2026-11-27)
+    regulated_ltv = [
+        x
+        for x in rules["ltv"]
+        if x["area"] == "regulated"
+        and date_from(x["from"]) <= on
+        and (x.get("to") is None or on <= date_from(x["to"]))
+    ]
+    base = next(x for x in regulated_ltv if x["buyer"] == "no_home" and "tier" not in x)
+    better = [
+        f"{'서민·실수요자' if x.get('tier') == 'low_income_owner' else '생애최초'} {round(x['rate'] * 100)}%"
+        for x in regulated_ltv
+        if x is not base and x["buyer"] in ("no_home", "first_home")
+    ]
     caps = next(c for c in rules["loan_caps"] if "regulated" in c["areas"])["brackets"]
     cap_text = "·".join(f"{b['cap'] // 100_000_000}억" for b in caps)
     geo = await region_repo.union_outline_geojson(
@@ -159,7 +174,9 @@ async def regulated_areas(session: AsyncSession) -> RegulatedAreasResponse:
             )
             for r in active
         ],
-        ltv_note=f"무주택 LTV {round(ltv['rate'] * 100)}%, 대출 총액 한도 {cap_text}(집값 구간별)",
+        ltv_note=f"무주택 LTV {round(base['rate'] * 100)}%"
+        + (f"({'·'.join(better)})" if better else "")
+        + f", 대출 총액 한도 {cap_text}(집값 구간별)",
         outline=json.loads(geo) if geo else None,
     )
     _regulated_cache.clear()

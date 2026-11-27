@@ -19,6 +19,11 @@ class LoanEstimateRequest(BaseModel):
         0, ge=0, le=10**10, description="매달 갚는 다른 대출 원리금(원)"
     )
     buyer: Buyer = Buyer.NO_HOME
+    no_home_household_head: bool = Field(
+        False,
+        description="집이 없는 세대주인가(처분조건부 1주택 아님). 서민·실수요자 단계(규제지역 LTV 60%) 요건. "
+        "모르면 false(낮은 LTV로 계산)",
+    )
     rate: float | None = Field(
         None, ge=0, le=0.3, description="대출 금리(연, 0.04 = 4%). 없으면 기본값"
     )

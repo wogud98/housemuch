@@ -65,6 +65,8 @@ async def test_regulated_areas_merge_adjacent_outline(
     seoul = next(i for i in body["items"] if i["name"] == "서울특별시 전역")
     assert "투기과열지구" in seoul["designations"] and seoul["source"]["url"].startswith("https://")
     assert "LTV 40%" in body["ltv_note"]
+    # 더 높은 단계도 함께 알린다(40%만 보면 해당하는 사람이 한도를 낮게 오해)
+    assert "서민·실수요자 60%" in body["ltv_note"] and "생애최초 70%" in body["ltv_note"]
     outline = body["outline"]
     assert outline["type"] == "LineString"  # 맞닿은 두 지역 사이 선이 없어져 고리 하나
     xs = {round(x, 3) for x, _ in outline["coordinates"]}

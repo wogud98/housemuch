@@ -51,6 +51,9 @@ class LoanInput:
     annual_income: int  # 연소득(원, 부부 합산 가능)
     other_monthly_payment: int = 0  # 매달 갚는 다른 대출 원리금(원)
     buyer: Buyer = Buyer.NO_HOME
+    # 집이 없는 세대주인가(처분조건부 1주택이 아님). 서민·실수요자 단계(규제지역 LTV 60%)의 요건 하나.
+    # 모르면 False: 낮은 LTV로 계산해 한도를 부풀리지 않는다
+    no_home_household_head: bool = False
     rate: float = 0.04  # 실제 대출 금리(연)
     product: str = "variable"  # rules.json products 키
     years: int = 30  # 만기(년)
@@ -118,6 +121,38 @@ def _pick(items: list[dict[str, Any]], on: date, **match: str) -> dict[str, Any]
     raise RuleError(f"맞는 규정 없음: {match}, {on}")
 
 
+_ELIGIBILITY_KEYS = {"max_income", "max_price", "no_home_household_head"}
+
+
+def _ltv_rules(
+    rules: dict[str, Any], area: Area, buyer: Buyer, on: date
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """지역·차주 유형의 기본 LTV 규정과, 요건을 채우면 더 높은 LTV를 주는 단계(tier) 규정들."""
+    match = [
+        r
+        for r in rules["ltv"]
+        if r["area"] == area.value and r["buyer"] == buyer.value and _active(r, on)
+    ]
+    base = [r for r in match if "tier" not in r]
+    if not base:
+        raise RuleError(f"맞는 규정 없음: {area.value}, {buyer.value}, {on}")
+    tiers = [r for r in match if "tier" in r]
+    for t in tiers:
+        unknown = set(t.get("eligibility", {})) - _ELIGIBILITY_KEYS
+        if unknown:  # 모르는 요건을 건너뛰면 자격 없는 사람에게 높은 LTV를 줄 수 있다
+            raise RuleError(f"계산기가 모르는 요건: {sorted(unknown)} ({t['tier']})")
+    return base[0], tiers
+
+
+def _tier_applies(tier: dict[str, Any], inp: LoanInput, price: int) -> bool:
+    e = tier.get("eligibility", {})
+    if e.get("no_home_household_head") and not inp.no_home_household_head:
+        return False
+    if "max_income" in e and inp.annual_income > int(e["max_income"]):
+        return False
+    return not ("max_price" in e and price > int(e["max_price"]))
+
+
 def _cap_for(rules: dict[str, Any], area: Area, price: int, on: date) -> int | None:
     for c in rules["loan_caps"]:
         if area.value in c["areas"] and _active(c, on):
@@ -163,11 +198,16 @@ def calculate(inp: LoanInput, rules: dict[str, Any], on: date) -> LoanResult:
     notes: list[str] = []
 
     area, area_name = classify_area(rules, inp.region_code, on)
-    ltv_rule = _pick(rules["ltv"], on, area=area.value, buyer=inp.buyer.value)
-    used.append(ltv_rule["source"])
-    ltv = float(ltv_rule["rate"])
-    if ltv_rule.get("note"):
-        notes.append(f"LTV: {ltv_rule['note']}")
+    ltv_rule, ltv_tiers = _ltv_rules(rules, area, inp.buyer, on)
+    base_ltv = float(ltv_rule["rate"])
+
+    def ltv_at(price: int) -> tuple[float, dict[str, Any]]:
+        """이 집값에서 쓰는 LTV와 그 규정(요건을 채우는 단계 중 가장 높은 것, 없으면 기본)."""
+        best = (base_ltv, ltv_rule)
+        for t in ltv_tiers:
+            if float(t["rate"]) > best[0] and _tier_applies(t, inp, price):
+                best = (float(t["rate"]), t)
+        return best
 
     stress_rule = _pick(rules["stress"], on, area_in=area.value)
     used += [stress_rule["source"], stress_rule["ratios_source"]]
@@ -184,7 +224,7 @@ def calculate(inp: LoanInput, rules: dict[str, Any], on: date) -> LoanResult:
 
     def loan_limit(price: int) -> tuple[int, Binding, int | None]:
         cap = _cap_for(rules, area, price, on)
-        options = [(int(price * ltv), Binding.LTV), (dsr_limit, Binding.DSR)]
+        options = [(int(price * ltv_at(price)[0]), Binding.LTV), (dsr_limit, Binding.DSR)]
         if cap is not None:
             options.append((cap, Binding.CAP))
         amount, why = min(options, key=lambda o: o[0])
@@ -197,8 +237,10 @@ def calculate(inp: LoanInput, rules: dict[str, Any], on: date) -> LoanResult:
     step = 10_000
     lo = inp.savings // step * step
     hi = lo + max(dsr_limit, 0) + 10 * step
-    if ltv < 1:
-        hi = max(hi, int(inp.savings / (1 - ltv)) + step)
+    # 집값에 따라 LTV가 달라져도(단계) 가능한 집값은 0부터 한 구간이다: 각 LTV로 가능한 구간 [0, x]들의 합이므로
+    top_ltv = max([base_ltv] + [float(t["rate"]) for t in ltv_tiers])
+    if top_ltv < 1:
+        hi = max(hi, int(inp.savings / (1 - top_ltv)) + step)
     while hi - lo > step:
         mid = (lo + hi) // 2 // step * step
         if mid <= lo:
@@ -209,6 +251,10 @@ def calculate(inp: LoanInput, rules: dict[str, Any], on: date) -> LoanResult:
             hi = mid
     max_price = lo
     loan = max(max_price - inp.savings, 0)
+    ltv, ltv_used = ltv_at(max_price)
+    used.append(ltv_used["source"])
+    if ltv_used.get("note"):
+        notes.append(f"LTV: {ltv_used['note']}")
     _, binding, cap = loan_limit(max_price)
     if loan == 0:
         binding = Binding.NONE
