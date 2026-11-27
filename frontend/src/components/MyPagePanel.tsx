@@ -3,11 +3,14 @@
 import { useState } from "react";
 
 import AccountDeleteButton from "@/components/AccountDeleteButton";
+import ConsultSurvey from "@/components/ConsultSurvey";
 import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import type { FavoriteItem, HousingType, Me } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
+import { eraseSaved, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { summaryOf } from "@/lib/consultSurvey";
 import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
@@ -28,6 +31,11 @@ export default function MyPagePanel({
   onOpenRegion: (code: string, name: string) => void;
 }) {
   const favorites = useFavorites();
+  // 내 상황(상담 전 설문): 언제든 고치거나 서버 저장을 지울 수 있다(specs/003 6-1)
+  const profile = useConsultProfile();
+  const [editing, setEditing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
+  const summary = summaryOf(profile.answers);
   const [error, setError] = useState<string | null>(null);
   const complexes = favorites?.items.filter((f) => f.complex_id != null) ?? [];
   const regions = favorites?.items.filter((f) => f.region_code != null) ?? [];
@@ -89,7 +97,45 @@ export default function MyPagePanel({
         </div>
         <PanelCloseButton onClick={onClose} />
       </header>
+      {editing ? (
+        <ConsultSurvey
+          initial={{ answers: profile.answers, consent: profile.consent }}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel="저장"
+          onSubmit={async (a, c) => {
+            const msg = await submitSurvey(a, c);
+            if (!msg) setEditing(false);
+            return msg;
+          }}
+        />
+      ) : (
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
+        <section className="flex flex-col gap-1.5 rounded-[14px] bg-white px-4 py-3 shadow-[0_0_0_0.5px_rgba(0,0,0,0.06)]">
+          <span className="flex items-center justify-between">
+            <span className="text-[17px] font-semibold">내 상황</span>
+            <span className="text-[12px] text-[#6e6e73]">{profile.saved ? "저장됨" : "로그인 중에만"}</span>
+          </span>
+          <span className="text-[13px] text-[#3a3a3c]">{summary ?? "아직 적지 않았어요."}</span>
+          <span className="flex gap-3 text-[13px] font-semibold">
+            <button type="button" onClick={() => setEditing(true)} className="text-[#0066cc] hover:underline">
+              {summary ? "고치기" : "적기"}
+            </button>
+            {profile.saved && (
+              <button
+                type="button"
+                onClick={() => void eraseSaved().then(setEraseError)}
+                className="text-[#d70015] hover:underline"
+              >
+                저장 지우기
+              </button>
+            )}
+          </span>
+          {eraseError && (
+            <span role="alert" className="text-[12px] text-[#c4251b]">
+              {eraseError}
+            </span>
+          )}
+        </section>
         <div className="flex items-baseline justify-between px-1">
           <span className="text-[17px] font-semibold">즐겨찾기</span>
           {favorites && (
@@ -122,6 +168,7 @@ export default function MyPagePanel({
           <AccountDeleteButton />
         </div>
       </div>
+      )}
     </section>
   );
 }

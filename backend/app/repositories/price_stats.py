@@ -173,13 +173,15 @@ async def dong_prices(
     housing_type: HousingType,
     base_ym: str,
     min_area_m2: int | None = None,
+    max_area_m2: int | None = None,
 ) -> dict[str, list[int]]:
     """읍·면·동 코드 앞 8자리 → 최근 12개월 유효 거래 가격(원) 오름차순 목록("살 수 있는 곳" 재료).
 
-    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2가 있으면 그 면적 이상 거래만
+    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2·max_area_m2가 있으면 그 면적 안 거래만
     (전용면적이 없는 단독·다가구는 연면적으로). 예산별 비율은 이 목록으로 서비스가 센다(services/stats.py).
     """
     dong = func.left(Trade.region_code, 8).label("dong")
+    area = func.coalesce(Trade.area_m2, Trade.total_floor_area_m2)
     stmt = (
         select(dong, func.array_agg(aggregate_order_by(Trade.price_krw, Trade.price_krw)))
         .where(
@@ -187,11 +189,8 @@ async def dong_prices(
             Trade.canceled.is_(False),
             Trade.deal_date >= window_start(base_ym),
             Trade.deal_date < window_end_exclusive(base_ym),
-            *(
-                [func.coalesce(Trade.area_m2, Trade.total_floor_area_m2) >= min_area_m2]
-                if min_area_m2
-                else []
-            ),
+            *([area >= min_area_m2] if min_area_m2 else []),
+            *([area <= max_area_m2] if max_area_m2 else []),
         )
         .group_by(dong)
     )

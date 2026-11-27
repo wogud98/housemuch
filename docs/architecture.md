@@ -46,22 +46,24 @@ infra/      Terraform, docker-compose, Caddyfile
 | 메서드·경로 | 설명 | 로그인 |
 |---|---|---|
 | `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
-| `GET /stats/affordable` | 살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 구분별(규제지역·수도권·지방) 최대 집값 이하 비율(`share`, 거래 5건 미만은 null). `min_area_m2`로 작은 평형 거르기. 소득·자산은 받지 않음(최대 집값만). 동별 정렬된 거래 가격을 유형·기준 월·면적마다 Redis에 6시간 두고 예산별로 이분 탐색(예산이 사람마다 달라도 DB를 다시 훑지 않음) — 구현됨 | — |
+| `GET /stats/affordable` | 살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 구분별(규제지역·수도권·지방) 최대 집값 이하 비율(`share`, 거래 5건 미만은 null). `min_area_m2`로 작은 평형 거르기. `capped_area_m2`·`capped_max_*`(넷 함께): 면적 상한이 있는 대출(디딤돌 85㎡)은 그 크기 이하 거래만 그 최대 집값까지 더 셈(겹치지 않게). 소득·자산은 받지 않음(최대 집값만). 동별 정렬된 거래 가격을 유형·기준 월·면적마다 Redis에 6시간 두고 예산별로 이분 탐색(예산이 사람마다 달라도 DB를 다시 훑지 않음) — 구현됨 | — |
 | `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). 단 z0의 닫기가 섬 사이 바다까지 감싸 실제 면적의 1.25배를 넘는 섬 지역(신안·완도·진도·통영 등)은 z0 대신 z9 벌. lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
-| `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
+| `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV(서민·실수요자 단계 포함)·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
+| `POST /loan/options` | 은행 주담대 + 상황(집 보유·세대주·생애최초·신혼·출산·자녀·우대 대상 등)에 맞는 정책대출(디딤돌 계열·보금자리론)을 함께. 상품마다 ok/check(확인할 조건)/no(이유), 최대 집값, 근거, 살 집의 면적 상한(`max_area_m2`). 예산 패널과 지도 색칠이 이 결과의 가장 유리한 대출(`best`, ok만)을 쓴다. 규정은 `rules.json` `policy_loans`, 계산은 `domain/policy_loans.py`(specs/003). 상황은 저장하지 않고 `no-store` — 구현됨 | 불필요 |
 | `GET /loan/regulated-areas` | 대출 규제지역 목록(지정 종류·지정일·출처)과 합친 바깥 경계(GeoJSON 선, 약 31KB). 계산기와 같은 규칙 파일, 하루 단위로 서버 메모리에 저장. 캐시 1시간 — 구현됨 | 불필요 |
-| `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 로그인·첫 동의를 마친 사용자만(아니면 401·403), 계정·같은 기기(쿠키)·같은 IP마다 한국 시간 3시간 구간(00·03·06…시)별 10·10·20회, 서비스 전체 하루 260회를 함께 셈(여러 계정 악용·비용 폭주 방지, 응답의 `remaining`·`daily_limit`·`reset_at`, 초과 시 429에 다시 채워지는 시각). 여러 지역(최대 3곳)은 지역마다 계산(`calcs`). 90초가 지나면 멈추고 질문 수를 되돌림. 질문 이해는 가벼운 모델(flash-lite)·생각 단계 낮춤(low), 답변 900토큰 상한. 인사·감사 한 낱말과 생애최초 질문 뒤의 정확한 '네/아니요'만 규칙(domain/chat_rules.py), 나머지 값 읽기는 LLM + 코드 검사(지역 이름 원문 대조, 금액 하한). 받은 값은 대화 동안 기억(`slots`), 응답의 `understood`(이렇게 이해했어요)·`missing`(되물을 때 빠진 값). 요청에 `values`(화면 입력 칸·고치기)가 있으면 질문 이해 LLM 없이 그 값으로 계산. 답변 금액은 LLM이 자리 표시(`{{집값1}}`)로 쓰고 코드가 채움(domain/money_render.py), 질문 글의 금액은 허용 안 함. 품질 평가: `uv run python -m evals.run`(실제 LLM). 대화 상태 Redis 1시간 — 구현됨 | 선택(질문 수 기준) |
+| `POST /chat` | 부동산 상담(지식 근거 + 계산 도구, LangGraph). 로그인·첫 동의를 마친 사용자만(아니면 401·403), 계정·같은 기기(쿠키)·같은 IP마다 한국 시간 3시간 구간(00·03·06…시)별 10·10·20회, 서비스 전체 하루 260회를 함께 셈(여러 계정 악용·비용 폭주 방지, 응답의 `remaining`·`daily_limit`·`reset_at`, 초과 시 429에 다시 채워지는 시각). 여러 지역(최대 3곳)은 지역마다 계산(`calcs`). 90초가 지나면 멈추고 질문 수를 되돌림. 질문 이해는 가벼운 모델(flash-lite)·생각 단계 낮춤(low), 답변 900토큰 상한. 인사·감사 한 낱말과 생애최초 질문 뒤의 정확한 '네/아니요'만 규칙(domain/chat_rules.py), 나머지 값 읽기는 LLM + 코드 검사(지역 이름 원문 대조, 금액 하한). 받은 값은 대화 동안 기억(`slots`), 응답의 `understood`(이렇게 이해했어요)·`missing`(되물을 때 빠진 값). 요청에 `values`(화면 입력 칸·고치기)가 있으면 질문 이해 LLM 없이 그 값으로 계산. 요청의 `profile`(상담 전 입력창)이 질문에서 읽은 값보다 우선하고, 있으면 지역마다 정책대출 비교(`loan_options`, `/loan/options`와 같은 형식)와 영수증의 가장 유리한 정책대출 요약(`policy_*`, 자리 표시 `{{정책집값1}}`)을 함께 냄. 내 상황은 대화 상태에 남기지 않고 답변 LLM에도 넘기지 않음(요약만). 집을 유지한 채 사는 경우는 계산하지 않고 이유만. 답변 금액은 LLM이 자리 표시(`{{집값1}}`)로 쓰고 코드가 채움(domain/money_render.py), 질문 글의 금액은 허용 안 함. 품질 평가: `uv run python -m evals.run`(실제 LLM). 대화 상태 Redis 1시간 — 구현됨 | 선택(질문 수 기준) |
 | `POST /chat/stream` | `/chat`과 같고 진행 단계(질문 이해·계산·근거 찾기·답변 쓰기)를 Server-Sent Events로 먼저 보냄. 화면이 쓰는 주소 — 구현됨 | 필요 |
 | `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
+| `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득과 민감정보(별도 동의)는 `PROFILE_ENC_KEY`로 암호화(키가 없으면 둘 다 저장 거절, 409), 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
 | `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
 | `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·유치원·병원·약국·마트·공원) 마커. kinds는 여러 번(school·kindergarten·hospital·pharmacy·store·park) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
-| `POST /feedback` | 의견 보내기 `{message, contact?, page?}`(비회원 가능, IP당 분당 1·하루 5번). 저장만 하고 매일 7시 원문 메일 한 통 — 구현됨 | 선택 |
+| `POST /feedback` | 의견 보내기 `{message, page?}`(답장은 하지 않아 연락처를 받지 않음)(비회원 가능, IP당 분당 1·하루 5번). 저장만 하고 매일 7시 원문 메일 한 통 — 구현됨 | 선택 |
 | `GET /health` | 상태 확인(요청 제한 제외) — 구현됨 | 불필요 |
 
 ## 데이터 모델
@@ -80,7 +82,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `chat_ratings` | user_id, conversation_id, turn(unique 셋), rating ±1, category, kind, question·answer(개인정보 지운 글), reason. 180일 뒤 삭제 | |
 | `chat_events` | 답마다 category, kind(answer·ask·refuse·error·failed), ms, calc. 글·계정 없음, 180일 뒤 삭제 | |
 | `favorites` | user_id, complex_id 또는 region_code(둘 중 하나, CHECK), created_at. (user_id, 대상) unique, 사용자·단지·지역 삭제 시 함께 삭제 | |
-| `feedback` | user_id?(회원이면), message, contact?, page?, emailed_at?(아침 메일 보낸 시각). 1년 뒤 삭제, 탈퇴 시 함께 삭제 | |
+| `feedback` | user_id?(회원이면), message, page?, emailed_at?(아침 메일 보낸 시각). 1년 뒤 삭제, 탈퇴 시 함께 삭제 | |
 
 ## 불변조건 (AGENTS.md에도 적음)
 - 금액은 원 단위 정수(bigint), 면적은 ㎡로 저장한다.

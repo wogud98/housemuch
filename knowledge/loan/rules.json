@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-23",
+  "version": "2026-11-27",
   "description": "주택 구입 목적 주택담보대출 규제 수치. 계산은 backend/app/domain/loan_calc.py. 숫자는 여기에만 둔다(ADR-0004). 기간(from·to)이 지난 규칙은 쓰지 않는다.",
   "sources": {
     "fsc-20251015": {
@@ -33,6 +33,62 @@
     "k0973": {
       "title": "정책브리핑: 서울 전역·경기 12곳 투기과열지구·토지거래허가구역 지정(2025.10.15)",
       "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148950973"
+    },
+    "fsc-faq-20251017": {
+      "title": "금융위원회, 「10.15 주택시장 안정화 대책」 관련 FAQ (2025.10.17, 참고자료 첨부)",
+      "url": "https://www.fsc.go.kr/po020201/85466"
+    },
+    "nhuf-didimdol": {
+      "title": "주택도시기금 내집마련디딤돌대출 일반대출 안내(2026-11-27 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp"
+    },
+    "nhuf-newlywed": {
+      "title": "주택도시기금 신혼부부전용 주택구입대출 일반대출 안내(2026-11-27 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030601.jsp"
+    },
+    "nhuf-newborn": {
+      "title": "주택도시기금 신생아 특례 디딤돌대출 일반대출 안내(2026-11-27 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030801.jsp"
+    },
+    "nhuf-youth": {
+      "title": "주택도시기금 청년 주택드림 디딤돌 대출 일반대출 안내(2026-11-27 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030901.jsp"
+    },
+    "nhuf-fraud": {
+      "title": "주택도시기금 전세사기피해자 전용 디딤돌 구입자금대출(2026-11-27 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0507/FP05070001.jsp"
+    },
+    "nhuf-n1298": {
+      "title": "주택도시기금 공지: 기금 순자산기준 변경 안내(2025.12.15, 2026.1.1 시행)",
+      "url": "https://nhuf.molit.go.kr/FP/FP08/FP0804/FP080402.jsp?id=3&mode=S&currentPage=1&articleId=1298"
+    },
+    "nhuf-n1316": {
+      "title": "주택도시기금 공지: 기금대출 신혼부부 소득요건 합리화 관련 안내(2026.10.16, 10.19 시행)",
+      "url": "https://nhuf.molit.go.kr/FP/FP08/FP0804/FP080402.jsp?id=3&mode=S&currentPage=1&articleId=1316"
+    },
+    "hf-bogeumjari": {
+      "title": "한국주택금융공사 보금자리론 상품소개(2026-11-27 조회)",
+      "url": "https://www.hf.go.kr/ko/sub01/sub01_01_01.do"
+    },
+    "hf-bogeumjari-standard": {
+      "title": "한국주택금융공사 보금자리론 업무처리기준(2026.10.1 개정, 10.19 시행)",
+      "url": "https://www.hf.go.kr/_res/hf/ko/etc/01_06_01_261019.pdf"
+    },
+    "hf-rate-20261102": {
+      "title": "한국주택금융공사 보도자료: 11월 보금자리론 금리(2026.11.2, 11.9 시행)",
+      "url": "https://www.hf.go.kr/ko/sub05/sub05_04_05.do?mode=view&articleNo=600738"
+    },
+    "law-lease-decree": {
+      "title": "주택임대차보호법 시행령 제10조(보증금 중 일정액의 범위) [시행 2026.7.1, 대통령령 제36423호]",
+      "url": "https://www.law.go.kr/법령/주택임대차보호법시행령"
+    },
+    "hf-didimdol-standard": {
+      "title": "내집마련 디딤돌 대출 업무처리기준(2026.10.19 개정, 한국주택금융공사 게시)",
+      "url": "https://www.hf.go.kr/ko/sub01/sub01_02_01.do"
+    },
+    "k-20241106": {
+      "title": "정책브리핑: 디딤돌대출 맞춤형 관리방안(2024.11.6, 12.2 신규 신청분부터)",
+      "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148935934"
     }
   },
   "areas": {
@@ -228,6 +284,20 @@
     },
     {
       "area": "regulated",
+      "buyer": "no_home",
+      "tier": "low_income_owner",
+      "rate": 0.6,
+      "from": "2025-10-16",
+      "source": "fsc-faq-20251017",
+      "eligibility": {
+        "max_income": 90000000,
+        "max_price": 800000000,
+        "no_home_household_head": true
+      },
+      "note": "서민·실수요자(부부합산 연소득 9천만원 이하·주택가격 8억원 이하·무주택세대주)"
+    },
+    {
+      "area": "regulated",
       "buyer": "first_home",
       "rate": 0.7,
       "from": "2025-06-28",
@@ -348,5 +418,519 @@
     "buyer": "no_home",
     "rate_source": "ECOS 121Y006/BECBLA0302 예금은행 주택담보대출 금리(신규취급액, 월). 12시간마다 받음",
     "product_note": "변동금리: 2026-09 신규 주택담보대출의 65.8%(ECOS 121Y010/LN20000)"
+  },
+  "policy_loans": {
+    "description": "정책대출(주택도시기금 디딤돌 계열·한국주택금융공사 보금자리론). 계산은 backend/app/domain/policy_loans.py. 값마다 근거는 specs/003-loan-conditions/research(B·C)의 원문 인용. 금액은 원, 비율은 소수.",
+    "didimdol": {
+      "from": "2025-06-28",
+      "source": "nhuf-didimdol",
+      "net_assets_max": 511000000,
+      "net_assets_source": "nhuf-n1298",
+      "area_max_m2": 85,
+      "area_max_m2_rural": 100,
+      "dti": 0.6,
+      "terms": [
+        10,
+        15,
+        20,
+        30
+      ],
+      "rate_method_add_max": 0.003,
+      "single_income_rate_add": 0.003,
+      "single_income_source": "nhuf-n1316",
+      "preference": {
+        "single_parent": 0.005,
+        "single_parent_income_max": 60000000,
+        "disabled": 0.002,
+        "multicultural": 0.002,
+        "newlywed": 0.002,
+        "first_home": 0.002,
+        "children": {
+          "1": 0.003,
+          "2": 0.005,
+          "3": 0.007
+        },
+        "cap": 0.005,
+        "cap_multi_child": 0.007
+      },
+      "products": [
+        {
+          "key": "didimdol",
+          "name": "내집마련 디딤돌",
+          "when": "default",
+          "income_max": 60000000,
+          "price_max": 500000000,
+          "limit": 200000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "didimdol",
+          "rate_floor": 0.015,
+          "preference": "didimdol"
+        },
+        {
+          "key": "didimdol_first_home",
+          "name": "내집마련 디딤돌(생애최초)",
+          "when": "first_home",
+          "income_max": 70000000,
+          "price_max": 500000000,
+          "limit": 240000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "didimdol",
+          "rate_floor": 0.015,
+          "preference": "didimdol"
+        },
+        {
+          "key": "didimdol_two_children",
+          "name": "내집마련 디딤돌(2자녀 이상)",
+          "when": "two_plus_children",
+          "income_max": 70000000,
+          "price_max": 600000000,
+          "limit": 320000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "didimdol",
+          "rate_floor": 0.015,
+          "preference": "didimdol"
+        },
+        {
+          "key": "didimdol_newlywed",
+          "name": "내집마련 디딤돌(신혼가구)",
+          "when": "newlywed",
+          "income_max": 85000000,
+          "single_income_max": 60000000,
+          "price_max": 600000000,
+          "limit": 320000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "didimdol",
+          "rate_floor": 0.015,
+          "preference": "didimdol"
+        },
+        {
+          "key": "newlywed_exclusive",
+          "name": "신혼부부전용 구입자금",
+          "when": "newlywed_first_home",
+          "income_max": 85000000,
+          "single_income_max": 60000000,
+          "price_max": 600000000,
+          "limit": 320000000,
+          "ltv": 0.8,
+          "ltv_capital_or_regulated": 0.7,
+          "rate_table": "newlywed",
+          "rate_floor": 0.012,
+          "preference": "children",
+          "source": "nhuf-newlywed"
+        },
+        {
+          "key": "newborn",
+          "name": "신생아 특례 디딤돌",
+          "when": "newborn",
+          "income_max": 130000000,
+          "dual_income_max": 200000000,
+          "each_income_max": 130000000,
+          "price_max": 900000000,
+          "limit": 400000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "newborn",
+          "preference": null,
+          "note": "특례금리는 기본 5년 적용 뒤 바뀝니다(추가 출산 시 연장).",
+          "source": "nhuf-newborn"
+        },
+        {
+          "key": "youth_dream",
+          "name": "청년 주택드림 디딤돌",
+          "when": "youth_dream",
+          "income_max": 70000000,
+          "newlywed_income_max": 100000000,
+          "single_income_max": 70000000,
+          "price_max": 600000000,
+          "limit": 300000000,
+          "newlywed_limit": 400000000,
+          "ltv": 0.7,
+          "first_home_ltv": 0.8,
+          "first_home_ltv_capital_or_regulated": 0.7,
+          "rate_table": "youth",
+          "preference": null,
+          "source": "nhuf-youth"
+        },
+        {
+          "key": "fraud_victim_didimdol",
+          "name": "전세사기피해자 전용 디딤돌",
+          "when": "fraud_victim",
+          "income_max": 70000000,
+          "single_income_max": 70000000,
+          "price_max": 500000000,
+          "limit": 400000000,
+          "ltv": 0.8,
+          "dti": 1.0,
+          "rate_table": "fraud",
+          "preference": "didimdol",
+          "source": "nhuf-fraud",
+          "rate_floor": 0.012
+        }
+      ],
+      "rate_tables": {
+        "didimdol": [
+          {
+            "income_max": 20000000,
+            "rates": {
+              "10": 0.0285,
+              "15": 0.0295,
+              "20": 0.0305,
+              "30": 0.031
+            }
+          },
+          {
+            "income_max": 40000000,
+            "rates": {
+              "10": 0.032,
+              "15": 0.033,
+              "20": 0.034,
+              "30": 0.0345
+            }
+          },
+          {
+            "income_max": 70000000,
+            "rates": {
+              "10": 0.0355,
+              "15": 0.0365,
+              "20": 0.0375,
+              "30": 0.038
+            }
+          },
+          {
+            "income_max": 85000000,
+            "rates": {
+              "10": 0.039,
+              "15": 0.04,
+              "20": 0.041,
+              "30": 0.0415
+            }
+          }
+        ],
+        "newlywed": [
+          {
+            "income_max": 20000000,
+            "rates": {
+              "10": 0.0255,
+              "15": 0.0265,
+              "20": 0.0275,
+              "30": 0.028
+            }
+          },
+          {
+            "income_max": 40000000,
+            "rates": {
+              "10": 0.029,
+              "15": 0.03,
+              "20": 0.031,
+              "30": 0.0315
+            }
+          },
+          {
+            "income_max": 70000000,
+            "rates": {
+              "10": 0.0325,
+              "15": 0.0335,
+              "20": 0.0345,
+              "30": 0.035
+            }
+          },
+          {
+            "income_max": 85000000,
+            "rates": {
+              "10": 0.036,
+              "15": 0.037,
+              "20": 0.038,
+              "30": 0.0385
+            }
+          }
+        ],
+        "newborn": [
+          {
+            "income_max": 20000000,
+            "rates": {
+              "10": 0.018,
+              "15": 0.019,
+              "20": 0.02,
+              "30": 0.0205
+            }
+          },
+          {
+            "income_max": 40000000,
+            "rates": {
+              "10": 0.0215,
+              "15": 0.0225,
+              "20": 0.0235,
+              "30": 0.024
+            }
+          },
+          {
+            "income_max": 60000000,
+            "rates": {
+              "10": 0.024,
+              "15": 0.025,
+              "20": 0.026,
+              "30": 0.0265
+            }
+          },
+          {
+            "income_max": 85000000,
+            "rates": {
+              "10": 0.0265,
+              "15": 0.0275,
+              "20": 0.0285,
+              "30": 0.029
+            }
+          },
+          {
+            "income_max": 100000000,
+            "rates": {
+              "10": 0.029,
+              "15": 0.03,
+              "20": 0.031,
+              "30": 0.032
+            }
+          },
+          {
+            "income_max": 130000000,
+            "rates": {
+              "10": 0.032,
+              "15": 0.033,
+              "20": 0.034,
+              "30": 0.035
+            }
+          },
+          {
+            "income_max": 150000000,
+            "rates": {
+              "10": 0.035,
+              "15": 0.036,
+              "20": 0.037,
+              "30": 0.038
+            }
+          },
+          {
+            "income_max": 170000000,
+            "rates": {
+              "10": 0.0385,
+              "15": 0.0395,
+              "20": 0.0405,
+              "30": 0.0415
+            }
+          },
+          {
+            "income_max": 200000000,
+            "rates": {
+              "10": 0.042,
+              "15": 0.043,
+              "20": 0.044,
+              "30": 0.045
+            }
+          }
+        ],
+        "youth": [
+          {
+            "income_max": 20000000,
+            "rates": {
+              "10": 0.024,
+              "15": 0.0245,
+              "20": 0.0255,
+              "30": 0.027
+            }
+          },
+          {
+            "income_max": 40000000,
+            "rates": {
+              "10": 0.028,
+              "15": 0.0285,
+              "20": 0.0295,
+              "30": 0.031
+            }
+          },
+          {
+            "income_max": 70000000,
+            "rates": {
+              "10": 0.032,
+              "15": 0.0325,
+              "20": 0.0335,
+              "30": 0.035
+            }
+          },
+          {
+            "income_max": 85000000,
+            "rates": {
+              "10": 0.0355,
+              "15": 0.036,
+              "20": 0.037,
+              "30": 0.0385
+            }
+          },
+          {
+            "income_max": 100000000,
+            "rates": {
+              "10": 0.039,
+              "15": 0.0395,
+              "20": 0.0405,
+              "30": 0.0415
+            }
+          }
+        ],
+        "fraud": [
+          {
+            "income_max": 20000000,
+            "rates": {
+              "10": 0.0185,
+              "15": 0.0195,
+              "20": 0.0205,
+              "30": 0.021
+            }
+          },
+          {
+            "income_max": 40000000,
+            "rates": {
+              "10": 0.022,
+              "15": 0.023,
+              "20": 0.024,
+              "30": 0.0245
+            }
+          },
+          {
+            "income_max": 70000000,
+            "rates": {
+              "10": 0.0245,
+              "15": 0.0255,
+              "20": 0.0265,
+              "30": 0.027
+            }
+          }
+        ]
+      }
+    },
+    "bogeumjari": {
+      "from": "2025-10-16",
+      "source": "hf-bogeumjari",
+      "standard_source": "hf-bogeumjari-standard",
+      "faq_source": "fsc-faq-20251017",
+      "price_max": 600000000,
+      "fraud_victim_price_max": 900000000,
+      "income": {
+        "base": 70000000,
+        "newlywed": 85000000,
+        "one_child": 90000000,
+        "two_plus_children": 100000000,
+        "single_income_newlywed": 70000000
+      },
+      "limits": {
+        "general": 360000000,
+        "multi_child": 400000000,
+        "fraud_victim": 400000000,
+        "first_home": 420000000
+      },
+      "ltv": {
+        "apartment": 0.7,
+        "other": 0.65,
+        "regulated_apartment": 0.6,
+        "regulated_other": 0.55,
+        "first_home": 0.8,
+        "first_home_capital_or_regulated": 0.7
+      },
+      "real_demand": {
+        "income_max": 70000000,
+        "price_max": 600000000
+      },
+      "dti": 0.6,
+      "dti_regulated": 0.5,
+      "terms": [
+        10,
+        15,
+        20,
+        30,
+        40,
+        50
+      ],
+      "rates": {
+        "10": 0.05,
+        "15": 0.051,
+        "20": 0.0515,
+        "30": 0.052,
+        "40": 0.0525,
+        "50": 0.053
+      },
+      "rates_from": "2026-11-09",
+      "rate_source": "hf-rate-20261102",
+      "regulated_rate_add": 0.002,
+      "preference": {
+        "cap": 0.01,
+        "newlywed": 0.003,
+        "newborn": 0.002,
+        "two_children": 0.005,
+        "three_plus_children": 0.007,
+        "children_income_max": 100000000,
+        "social_each": 0.007,
+        "social_max_items": 2,
+        "fraud_victim": 0.01,
+        "income_max": 70000000
+      },
+      "fraud_victim_ltv": 0.8,
+      "fraud_victim_dti": 1.0
+    },
+    "room_deduction": {
+      "description": "방공제: 최우선변제 소액임차보증금(주택임대차보호법 시행령 제10조 제1항)을 대출금에서 뺀다. min(공제방수 × 지역 금액, 집값 × 1/2). research/E",
+      "source": "law-lease-decree",
+      "standard_source": "hf-didimdol-standard",
+      "policy_source": "k-20241106",
+      "amounts": {
+        "seoul": 55000000,
+        "overcrowded": 48000000,
+        "metro": 28000000,
+        "other": 25000000
+      },
+      "seoul_prefixes": [
+        "11"
+      ],
+      "sejong_prefixes": [
+        "36"
+      ],
+      "metro_prefixes": [
+        "26",
+        "27",
+        "29",
+        "30",
+        "31"
+      ],
+      "capital_non_seoul": "overcrowded",
+      "price_ratio_max": 0.5,
+      "rooms_apartment_or_rowhouse": 1,
+      "didimdol_capital_apartment": true,
+      "didimdol_exempt_income_max": 40000000,
+      "didimdol_exempt_price_max": 300000000,
+      "bogeumjari_apartment": false,
+      "notes": {
+        "capital_non_seoul": "수도권(서울 밖)은 과밀억제권역 목록을 대조하기 전이라 가장 큰 4,800만원을 뺍니다(지역에 따라 2,800만원일 수 있음).",
+        "newborn_fraud": "2024년 발표에는 신생아 특례·전세사기 전용이 방공제 의무에서 빠졌다고 했지만 현행 기준에서 확인하지 못해 빼고 계산했습니다.",
+        "detached": "단독·다가구는 임대차 없는 방 수만큼 빼서 방 수에 따라 한도가 더 줄 수 있습니다."
+      },
+      "capital_metro_prefixes": [
+        "41220",
+        "4127",
+        "41480",
+        "41500",
+        "41610"
+      ],
+      "metro_county_prefixes": [
+        "26710",
+        "27710",
+        "27720",
+        "31710"
+      ]
+    }
   }
 }
