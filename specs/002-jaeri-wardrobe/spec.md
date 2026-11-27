@@ -79,7 +79,7 @@
 ### 데이터(새 테이블, 승인 필요)
 - `wardrobe_items_owned`: user_id(FK users CASCADE), item_key(문자열), obtained_at. (user_id, item_key) unique
 - 입은 옷: `users.jaeri_outfit`(item_key, NULL = 없음) 또는 위 표의 equipped 표시. 6절 Q5
-- 하루 여는 횟수: Redis `wardrobe:opens:{user}:{KST 날짜}`(2일 뒤 삭제)
+- 하루 여는 횟수·대기: Redis 대신 `wardrobes` 한 줄에(오늘 날짜·횟수·마지막으로 연 때). 값의 주인이 하나이고 상자 열기를 그 줄을 잠가 한 번만(2026-11-28 구현)
 
 ### API
 - `GET /me/wardrobe` → {items:[{key, owned, obtained_at}], equipped, opens_left}
