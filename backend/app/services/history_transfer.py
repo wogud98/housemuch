@@ -43,7 +43,9 @@ class ImportResult:
     months_skipped: int = 0  # 이미 있어 건너뛴 묶음
     trades: int = 0
     complexes_located: int = 0
-    deal_yms: set[str] = field(default_factory=set)  # 넣은 거래의 계약 연월(시세 다시 계산용)
+    deal_yms: set[str] = field(
+        default_factory=set
+    )  # 파일에 든 계약 연월(넣은 달·건너뛴 달 모두, 시세 다시 계산용)
 
 
 async def export_history(
@@ -135,6 +137,8 @@ async def import_history(session: AsyncSession, path: Path) -> ImportResult:
         if group is None:
             return
         api, sgg, ym = group
+        # 건너뛴 달도 센다: 중간에 멈췄다 다시 돌려도 시세 재계산 범위가 처음부터(파일의 첫 달부터)
+        result.deal_yms.add(ym)
         if await trade_repo.has_raw_page(session, api, sgg, ym):
             result.months_skipped += 1
             return
@@ -143,10 +147,10 @@ async def import_history(session: AsyncSession, path: Path) -> ImportResult:
         if result.months_done % 500 == 0:  # 운영에서 오래 돌므로 진행을 남긴다
             logger.info("옮기기: 넣음 %d, 건너뜀 %d", result.months_done, result.months_skipped)
         result.trades += r.saved
-        if r.saved:
-            result.deal_yms.add(ym)
 
-    complexes: list[dict[str, Any]] = []
+    complexes: list[
+        dict[str, Any]
+    ] = []  # 1,000줄씩 채운다(7만여 줄을 한꺼번에 들고 있지 않게, 운영 컨테이너 260MB)
     for row in _read(path):
         if row["kind"] == "page":
             key = (row["api"], row["sgg"], row["ym"])
@@ -156,15 +160,21 @@ async def import_history(session: AsyncSession, path: Path) -> ImportResult:
             p = row["payload"]
             pages.append(TradePage(items=p["items"], total_count=p["totalCount"], page=row["page"]))
         elif row["kind"] == "complex":
+            if group is not None:  # 원본 페이지가 끝났다(파일은 페이지 → 단지 순서)
+                await flush()
+                group = None
+                logger.info(
+                    "옮기기 끝: 넣음 %d, 건너뜀 %d, 거래 %d",
+                    result.months_done,
+                    result.months_skipped,
+                    result.trades,
+                )
             complexes.append(row)
+            if len(complexes) >= 1_000:
+                result.complexes_located += await _fill_locations(session, complexes)
+                complexes = []
     await flush()
-    logger.info(
-        "옮기기 끝: 넣음 %d, 건너뜀 %d, 거래 %d",
-        result.months_done,
-        result.months_skipped,
-        result.trades,
-    )
-    result.complexes_located = await _fill_locations(session, complexes)
+    result.complexes_located += await _fill_locations(session, complexes)
     return result
 
 

@@ -1,7 +1,6 @@
 """시세 집계 규칙 테스트 (spec 5절)."""
 
 from datetime import date
-from decimal import Decimal
 
 import pytest
 
@@ -28,7 +27,7 @@ def trade(
     canceled: bool = False,
     region: str = BONGMYEONG,
 ) -> TradeForStats:
-    return TradeForStats(region, APT, on, price_manwon * 10_000, Decimal(area), canceled)
+    return TradeForStats(region, APT, on, price_manwon * 10_000, float(area), canceled)
 
 
 def run(trades: list[TradeForStats], base_ym: str = "202610") -> RegionStat:

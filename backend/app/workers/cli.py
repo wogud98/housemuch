@@ -191,7 +191,7 @@ async def _run(args: argparse.Namespace) -> None:
                 f"단지 좌표 {im.complexes_located}"
             )
             if im.deal_yms:
-                # 시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로, 넣은 첫 달부터 이번 달까지 다시 계산한다
+                # 시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로, 파일의 첫 달부터 이번 달까지 다시 계산한다(다시 돌려도 빠짐없이)
                 first = min(im.deal_yms)
                 now_ym = current_ym(datetime.now(KST).date())
                 count = (
