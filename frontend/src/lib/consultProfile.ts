@@ -22,7 +22,8 @@ import {
 import { onLoginResult } from "@/lib/loginPopup";
 import { isReady, useMe, whenLoggedOut } from "@/lib/session";
 
-const KEY = "hm.consult.v1";
+// 이 브라우저 저장소의 이름(비밀값 아님)
+const STORAGE_NAME = "hm.consult.v1";
 
 export interface ConsultState {
   answers: SurveyAnswers;
@@ -35,7 +36,7 @@ export interface ConsultState {
 
 function readLocal(): Pick<ConsultState, "answers" | "consent"> {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(STORAGE_NAME);
     if (!raw) return { answers: EMPTY_ANSWERS, consent: NO_CONSENT };
     const v = JSON.parse(raw) as Partial<Pick<ConsultState, "answers" | "consent">>;
     return { answers: { ...EMPTY_ANSWERS, ...v.answers }, consent: { ...NO_CONSENT, ...v.consent } };
@@ -46,7 +47,7 @@ function readLocal(): Pick<ConsultState, "answers" | "consent"> {
 
 function writeLocal(s: Pick<ConsultState, "answers" | "consent">): void {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify({ answers: s.answers, consent: s.consent }));
+    window.localStorage.setItem(STORAGE_NAME, JSON.stringify({ answers: s.answers, consent: s.consent }));
   } catch {
     // 저장소를 쓸 수 없으면 이번 화면에서만
   }
@@ -93,7 +94,7 @@ function reset(): void {
   loading = null;
   clearTimeout(saveTimer);
   try {
-    window.localStorage.removeItem(KEY);
+    window.localStorage.removeItem(STORAGE_NAME);
   } catch {
     // 무시
   }

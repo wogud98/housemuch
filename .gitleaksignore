@@ -1,3 +1,5 @@
 # gitleaks 오탐 예외(지문 = 커밋:파일:규칙:줄). 진짜 비밀값은 절대 여기 넣지 않는다 — 키를 교체하고 이력에서 지운다.
 # 2026-11-26: 설정 테스트의 가짜 값(childcare/kindergarten "cc-key"·"kg-key")이 일반 API 키 규칙에 걸림
 499cb3ae0c937dbe69f54625b0e3563a2a7e7297:backend/tests/unit/test_config.py:generic-api-key:33
+# 2026-11-27: 상담 입력창의 브라우저 저장소 이름("hm.consult.v1")이 일반 API 키 규칙에 걸림(변수 이름은 STORAGE_NAME으로 바꿈)
+63c46397c43f7d6a3880c29c4217a8e7c3d65038:frontend/src/lib/consultProfile.ts:generic-api-key:25
