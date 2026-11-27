@@ -2,13 +2,13 @@
 
 - 스팸 방지: 접속 IP당 분당 1번(미들웨어)·하루 5번(여기, IP는 해시로만), 서비스 전체 하루 feedback_total_daily_limit.
 - 메일 설정(SMTP·받는 주소)이 없으면 보내지 않고 쌓아 둔다(설정 뒤 send-feedback-digest로 보냄).
-- 받은 지 1년 지난 의견은 지운다(처리방침). 탈퇴하면 그 회원의 의견은 바로(CASCADE).
+- 받은 지 1년 지난 의견은 지운다(services/retention). 탈퇴하면 그 회원의 의견은 바로(CASCADE).
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from email.message import EmailMessage
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +24,6 @@ from app.repositories import feedback as repo
 
 logger = logging.getLogger(__name__)
 SEND_TIMEOUT_S = 30
-RETENTION_DAYS = 365  # 처리방침: 받은 의견은 1년 뒤 지운다(탈퇴한 회원의 의견은 바로)
 
 Mailer = Callable[[EmailMessage], Awaitable[None]]
 
@@ -118,10 +117,3 @@ async def send_digest(session: AsyncSession, mailer: Mailer, now: datetime) -> i
     await repo.mark_emailed(session, [i.feedback_id for i in items])
     await session.commit()
     return len(items)
-
-
-async def purge_old(session: AsyncSession, now: datetime) -> int:
-    """보관 기간(1년)이 지난 의견을 지운다. 매일 새벽 정기 작업(workers/main)이 부른다."""
-    n = await repo.delete_older_than(session, now - timedelta(days=RETENTION_DAYS))
-    await session.commit()
-    return n

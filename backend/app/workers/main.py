@@ -20,8 +20,8 @@ from app.core.clock import KST
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import get_engine, make_sessionmaker
-from app.services import chat as chat_svc
 from app.services import feedback as feedback_svc
+from app.services import retention as retention_svc
 from app.services.price_stats import recompute_price_stats
 from app.services.refresh import refresh_recent
 
@@ -64,12 +64,9 @@ async def daily_refresh(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def purge_old_records(ctx: dict[str, Any]) -> dict[str, int]:
-    """매일: 처리방침의 보관 기간이 지난 기록 지우기 — 의견 1년(services/feedback), 👍/👎·상담 이용 기록 180일(services/chat)."""
-    now = datetime.now(KST)
+    """매일: 처리방침의 보관 기간이 지난 기록 지우기(services/retention — 세션·의견·상담 평가·이용 기록)."""
     async with make_sessionmaker(get_engine())() as session:
-        feedback = await feedback_svc.purge_old(session, now)
-        ratings, events = await chat_svc.purge_old(session, now)
-    return {"feedback": feedback, "chat_ratings": ratings, "chat_events": events}
+        return await retention_svc.purge_expired(session, datetime.now(KST))
 
 
 async def feedback_digest(ctx: dict[str, Any]) -> int:

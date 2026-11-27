@@ -11,7 +11,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -231,15 +231,6 @@ async def rate(session: AsyncSession, kv: KV, user_id: int, req: ChatRatingReque
         reason=reason or None,
     )
     await session.commit()
-
-
-RETENTION_DAYS = 180  # 처리방침: 👍/👎·이용 기록은 180일 뒤 지운다
-
-
-async def purge_old(session: AsyncSession, now: datetime) -> tuple[int, int]:
-    n = await chat_log_repo.delete_older_than(session, now - timedelta(days=RETENTION_DAYS))
-    await session.commit()
-    return n
 
 
 def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:

@@ -53,3 +53,11 @@ async def delete_session(session: AsyncSession, token_hash: str) -> None:
 
 async def delete_user(session: AsyncSession, user_id: int) -> None:
     await session.execute(delete(User).where(User.id == user_id))  # 계정·세션은 CASCADE
+
+
+async def delete_expired_sessions(session: AsyncSession, now: datetime) -> int:
+    """만료된 로그인 세션을 지운다(로그아웃 없이 떠난 사용자의 세션이 쌓이지 않게) → 지운 수."""
+    result = await session.execute(
+        delete(Session).where(Session.expires_at <= now).returning(Session.token_hash)
+    )
+    return len(result.all())
