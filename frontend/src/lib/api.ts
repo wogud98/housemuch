@@ -584,7 +584,7 @@ export async function fetchAffordable(url: string, init?: RequestInit): Promise<
 }
 
 
-// ── 상담 전 설문 "내 상황"(specs/003 6-1) ─────────────────────────────
+// ── 상담 전 설문 "내 정보"(specs/003 6-1) ─────────────────────────────
 export type HomeStatus = "no_home" | "disposal_one" | "one_home" | "multi";
 /** 민감하지 않은 상황. null = 모름 */
 export interface ConsultSituation {
@@ -615,16 +615,14 @@ export interface ConsultAmounts {
 }
 export interface ConsultProfileBody {
   situation: ConsultSituation;
-  sensitive: ConsultSensitive;
   amounts: ConsultAmounts;
   save_situation: boolean;
   save_amounts: boolean;
-  save_sensitive: boolean;
+  // 민감정보(장애·다문화)는 보내지 않는다(서버가 저장하지 않음, 2026-11-28). 계산할 때만 상담·비교 요청에 함께
 }
 export interface ConsultProfile {
   saved: boolean;
   situation: ConsultSituation | null;
-  sensitive: ConsultSensitive | null;
   amounts: ConsultAmounts | null;
   confirmed_at: string | null;
   needs_recheck: boolean;

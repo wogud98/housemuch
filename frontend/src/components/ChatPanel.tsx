@@ -23,7 +23,7 @@ import { confirmUnchanged, editAnswers, submitSurvey, useConsultProfile } from "
 import { answersWithValues, chatProfileOf, isComplete, type SurveyAnswers } from "@/lib/consultSurvey";
 import { changedKeys, parseQuestion } from "@/lib/questionValues";
 
-/** 입력창을 띄운 이유: 질문을 받아서(값을 채우고 확인) 또는 내 상황 고치기 */
+/** 입력창을 띄운 이유: 질문을 받아서(값을 채우고 확인) 또는 내 정보 고치기 */
 type SurveyFor =
   | { kind: "ask"; text: string; answers: SurveyAnswers; changed: (keyof SurveyAnswers)[]; recheck: boolean }
   | { kind: "edit"; recheck: boolean };
@@ -285,13 +285,13 @@ export default function ChatPanel({
               <p className="flex flex-col pb-1">
                 <b className="text-[#1d1d1f]">안녕하세요, 재리예요.</b>
                 <span>대출 한도나 전월세 규정을 물어보세요.</span>
-                {!profile.complete && <span className="text-[12px] text-[#6e6e73]">질문하면 내 상황을 한 번 물어볼게요.</span>}
+                {!profile.complete && <span className="text-[12px] text-[#6e6e73]">질문하면 내 정보를 한 번 물어볼게요.</span>}
                 <button
                   type="button"
                   onClick={() => setSurveyFor({ kind: "edit", recheck: false })}
                   className="self-start text-[12px] font-semibold text-[#0066cc] hover:underline"
                 >
-                  {profile.complete ? "내 상황 고치기" : "내 상황 먼저 적기"}
+                  {profile.complete ? "내 정보 고치기" : "내 정보 먼저 적기"}
                 </button>
               </p>
             </div>
@@ -326,7 +326,7 @@ export default function ChatPanel({
               busy={busy}
               onSend={(text, values) => {
                 // 고치기·빠진 값 입력 칸: 입력창 값에 먼저 반영하고(값의 주인은 입력창) 그 입력창 값과 함께 보낸다.
-                // 입력창을 빼고 보내면 서버가 내 상황(집 보유 등)을 몰라 무주택처럼 계산한다(코드 검토 2026-11-27)
+                // 입력창을 빼고 보내면 서버가 내 정보(집 보유 등)을 몰라 무주택처럼 계산한다(코드 검토 2026-11-27)
                 const next = answersWithValues(profile.answers, values);
                 editAnswers(next);
                 void send(text, values, chatProfileOf(next));

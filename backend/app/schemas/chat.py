@@ -35,7 +35,7 @@ class LoanCalcArgs(BaseModel):
     years: Literal[30, 40] | None = Field(None, description="만기(년). 모르면 비움")
     situation: SituationIn | None = Field(
         None,
-        description="상담 전 입력창의 내 상황(정책대출 비교). 입력창에서만 채운다(대화 상태에는 남기지 않음)",
+        description="상담 전 입력창의 내 정보(정책대출 비교). 입력창에서만 채운다(대화 상태에는 남기지 않음)",
     )
 
 

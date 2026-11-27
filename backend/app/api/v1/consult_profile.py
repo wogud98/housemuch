@@ -1,4 +1,4 @@
-"""상담 전 설문 "내 상황" API(로그인·첫 동의를 마친 사용자만, 바꾸는 요청은 CSRF 헤더 필요). specs/003 6-1.
+"""상담 전 설문 "내 정보" API(로그인·첫 동의를 마친 사용자만, 바꾸는 요청은 CSRF 헤더 필요). specs/003 6-1.
 
 GET    /me/consult-profile   저장된 설문(없으면 saved=false). 읽는 것도 접속으로 본다(30일 미접속 삭제 기준)
 PUT    /me/consult-profile   저장(동의한 항목만, save_situation=false면 아무것도 남기지 않음)

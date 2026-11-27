@@ -1,7 +1,7 @@
 """상담 챗봇이 쓰는 도구(T-007, ADR-0004). 대화 흐름(app.ai)에는 이 함수들을 넘겨준다(계층: services → ai).
 
 - loan_calc: 지역 이름을 법정동 코드로 바꾸고 대출 계산기(services.loan.estimate)를 실행해 영수증을 남긴다.
-  입력창의 내 상황이 있으면 정책대출 비교(services.loan.options)의 가장 유리한 정책대출 요약도 영수증에 담는다.
+  입력창의 내 정보가 있으면 정책대출 비교(services.loan.options)의 가장 유리한 정책대출 요약도 영수증에 담는다.
 - attest_receipt: 영수증 입력으로 계산을 다시 돌려 지문이 같은지 확인한다(LLM이 결과를 바꿔 쓰지 않았는지).
 """
 
@@ -79,7 +79,7 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
 
 
 def _options_request(inputs: dict[str, Any]) -> LoanOptionsRequest | None:
-    """영수증 입력 → 정책대출 비교 요청. 입력창의 내 상황이 없으면 None(정책대출은 상황 없이 판단하지 않음)."""
+    """영수증 입력 → 정책대출 비교 요청. 입력창의 내 정보가 없으면 None(정책대출은 상황 없이 판단하지 않음)."""
     if inputs.get("situation") is None:
         return None
     return LoanOptionsRequest(

@@ -16,7 +16,7 @@ from app.repositories import feedback as feedback_repo
 FEEDBACK_DAYS = 365  # 의견: 받은 뒤 1년(탈퇴한 회원의 의견은 바로, CASCADE)
 CHAT_LOG_DAYS = 180  # 상담 답 평가(👍/👎)·이용 기록: 180일
 CONSULT_PROFILE_INACTIVE_DAYS = (
-    30  # 상담 전 설문(내 상황): 30일 동안 접속하지 않으면(사용자 결정 2026-11-27)
+    30  # 상담 전 설문(내 정보): 30일 동안 접속하지 않으면(사용자 결정 2026-11-27)
 )
 # 로그인 세션은 만료 시각(로그인 30일)이 지나면 바로
 

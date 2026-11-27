@@ -73,7 +73,7 @@ export default function BudgetPanel({
 }) {
   // 처음 값: 로그인해 있는 동안 이 브라우저에 남긴 입력(없으면 기본값). 이 패널은 로그인 뒤에만 열린다
   const [initial] = useState(loadBudgetInputs);
-  // 자산·소득과 내 상황 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
+  // 자산·소득과 내 정보 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
   const profile = useConsultProfile();
   const [linked, setLinked] = useState(initial.linked);
   const [own, setOwn] = useState<SurveyAnswers>(initial.answers);
@@ -236,10 +236,10 @@ export default function BudgetPanel({
           <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
           <MoneyRow label="연소득" value={income} onChange={setIncome} hint="부부 합산 가능" />
           <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
-          {/* 내 상황 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
+          {/* 내 정보 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
           <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[15px]">
             <span className="min-w-0">
-              <span className="block">내 상황</span>
+              <span className="block">내 정보</span>
               <span className="block truncate text-[12px] text-[#6e6e73]">{summaryOf(a) ?? "조건을 고르면 더 정확해요"}</span>
             </span>
             <button type="button" onClick={() => setEditing(true)} className="flex-none text-[13px] font-semibold text-[#0066cc] hover:underline">
