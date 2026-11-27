@@ -1,6 +1,7 @@
 import Popover from "@/components/Popover";
 import { formatKrw, formatKrwExact } from "@/lib/colors";
 import { gapLabel, type PriceChange, priceChange } from "@/lib/priceChange";
+import { cellsPath } from "@/lib/pixelArt";
 
 /**
  * 같은 단지·면적·층 앞 거래 대비 오르내림(사용자 요청 2026-11-26). 오르면 빨강 ▲, 내리면 파랑 ▼(국내 시세 표기 관례).
@@ -19,12 +20,8 @@ const ARROW = [
   "..#####..",
 ];
 // 가장 작은 변화(3% 미만)도 눈에 띄게 14px부터(사용자 의견 2026-11-26: 1.5% 화살표가 너무 작음)
-/** 칸 그림 → 한 개의 path(칸마다 rect를 그리면 거래가 많은 단지에서 화면 요소가 수만 개가 됨) */
-function cellsPath(ch: string): string {
-  return ARROW.flatMap((row, y) => [...row].map((c, x) => (c === ch ? `M${x} ${y}h1v1h-1z` : ""))).join("");
-}
-const OUTLINE_PATH = cellsPath("#");
-const FILL_PATH = cellsPath("o");
+const OUTLINE_PATH = cellsPath(ARROW, "#");
+const FILL_PATH = cellsPath(ARROW, "o");
 // 칸에 꼭 맞게(거래 줄 오른쪽 3.6rem): 모두 14px, 큰 변화(10%+)는 두 겹으로 강조(2026-11-26)
 const SIZE = { flat: 14, small: 14, mid: 14, big: 14 } as const;
 

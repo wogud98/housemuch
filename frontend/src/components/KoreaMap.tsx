@@ -22,6 +22,7 @@ import SegIndicator from "@/components/SegIndicator";
 import SlidePresence from "@/components/SlidePresence";
 import ComplexPanel from "@/components/ComplexPanel";
 import Compass from "@/components/Compass";
+import ZoomScale from "@/components/ZoomScale";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
 import MorphBox from "@/components/MorphBox";
@@ -67,14 +68,26 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
-import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
+import { COMPLEX_MIN_ZOOM, stageEntryZoom, type ZoomStage } from "@/lib/zoomScale";
+import {
+  budgetSteps,
+  DEFAULT_BUDGET_THEME,
+  DEFAULT_THEME,
+  loadTheme,
+  sameTheme,
+  saveTheme,
+  themeRamp,
+  themeSelectionColor,
+} from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
-import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom } from "@/lib/levels";
+import { clampZoomToLevel, LEVEL_LABEL, LEVEL_ZOOM, levelForZoom, regionViewZoom } from "@/lib/levels";
 import {
   BASEMAP_URL,
   BASEMAP_VECTOR_SOURCE,
   fillOpacity,
+  BASEMAP_PLACE_LABEL_MINZOOM,
+  BASEMAP_PLACE_LABELS,
   HIDDEN_BASEMAP_LAYERS,
   ISLAND_LABELS,
   KOREAN_NAME,
@@ -145,7 +158,8 @@ const REGION_LABELS: { level: RegionLevel; from: number; to: number; size: [numb
 ];
 
 /** 이 확대 단계부터 단지 마커를 보여 준다(동네 색칠 위에 단지가 겹쳐 보임). backend 범위 상한(0.25도)보다 좁은 화면이다. */
-const MARKER_MIN_ZOOM = 14;
+// 단지 마커·생활 시설이 보이는 확대: 확대 단계 눈금과 같은 값(lib/zoomScale)
+const MARKER_MIN_ZOOM = COMPLEX_MIN_ZOOM;
 
 /** 첫 화면(한반도 전체, 북쪽이 위)으로 부드럽게 */
 function resetCamera(map: MapLibreMap) {
@@ -183,7 +197,16 @@ function initMapLibre() {
 
 /** 매물 알약 위 커서: globals.css의 집 배지 화살표(터치 기기는 영향 없음). 지역 면·정비구역 위는 지도 기본 커서 */
 const MAP_POINTER_CURSOR = "var(--hm-cursor-pointer)";
-const INITIAL_VIEW: MapView = { priceStrength: 1, cursorScale: 1, facilities: {}, theme: DEFAULT_THEME, regulated: true, subway: true, redevelopment: false };
+const INITIAL_VIEW: MapView = {
+  priceStrength: 1,
+  cursorScale: 1,
+  facilities: {},
+  theme: DEFAULT_THEME,
+  budgetTheme: DEFAULT_BUDGET_THEME,
+  regulated: true,
+  subway: true,
+  redevelopment: false,
+};
 
 export default function KoreaMap() {
   // 지도를 그릴 <div>를 가리키는 참조. React가 화면에 붙인 뒤에야 값이 생긴다.
@@ -308,6 +331,9 @@ export default function KoreaMap() {
     measure();
     return () => ro.disconnect();
   }, []);
+  // 예산 패널 밀어 넣음(접힘): 패널과 범례가 함께 본다(휴대폰 폭은 접혀 있을 때만 범례가 보임). 살 수 있는 곳을 나가면 처음처럼 펼침
+  const [budgetCollapsed, setBudgetCollapsed] = useState(false);
+  if (mode !== "budget" && budgetCollapsed) setBudgetCollapsed(false);
   // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
   const [legendFold, setLegendFold] = useState<CollapseState>(INITIAL_COLLAPSE);
   const [foldCompact, setFoldCompact] = useState(false);
@@ -351,10 +377,14 @@ export default function KoreaMap() {
     if (me === undefined) return; // 확인 중
     const t = window.setTimeout(() => {
       if (loggedIn) {
-        const savedTheme = loadTheme(); // 저장해 둔 지도 테마·커서 크기(이 브라우저에만 기억)
+        // 저장해 둔 지도 테마(시세·살 수 있는 곳 따로)·커서 크기(이 브라우저에만 기억)
+        const savedTheme = loadTheme("price");
+        const savedBudgetTheme = loadTheme("budget");
         const savedCursor = loadCursorScale();
         setView((v) =>
-          sameTheme(v.theme, savedTheme) && v.cursorScale === savedCursor ? v : { ...v, theme: savedTheme, cursorScale: savedCursor },
+          sameTheme(v.theme, savedTheme) && sameTheme(v.budgetTheme, savedBudgetTheme) && v.cursorScale === savedCursor
+            ? v
+            : { ...v, theme: savedTheme, budgetTheme: savedBudgetTheme, cursorScale: savedCursor },
         );
       } else {
         setView(INITIAL_VIEW);
@@ -366,7 +396,11 @@ export default function KoreaMap() {
   // 칠할 7단계 색은 테마에서 한 곳(lib/mapTheme themeRamp)으로 만든다
   const ramp = useMemo(() => themeRamp(view.theme), [view.theme]);
   const rampRef = useRef<readonly string[]>(ramp);
-  const selColor = themeSelectionColor(ramp);
+  // 살 수 있는 곳 4단계 색(테마가 따로, 사용자 결정 2026-11-27)
+  const budgetRamp = useMemo(() => themeRamp(view.budgetTheme), [view.budgetTheme]);
+  const budgetStepColors = useMemo(() => budgetSteps(view.budgetTheme), [view.budgetTheme]);
+  // 선택 테두리 색은 지금 보는 모드의 지도 색에 맞춘다(파랑 계열이면 오렌지)
+  const selColor = themeSelectionColor(mode === "budget" ? budgetRamp : ramp);
   const selColorRef = useRef(selColor);
   useEffect(() => {
     rampRef.current = ramp;
@@ -414,10 +448,10 @@ export default function KoreaMap() {
     const out: ByLevel<ReturnType<typeof buildShareExpression>> = {};
     for (const lv of LEVELS) {
       const a = budgetData.data[lv];
-      if (a) out[lv] = buildShareExpression(a);
+      if (a) out[lv] = buildShareExpression(a, budgetStepColors);
     }
     return out;
-  }, [budgetData.data]);
+  }, [budgetData.data, budgetStepColors]);
   const budgetColoring = budgetByLevel[level] ?? null;
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
@@ -888,6 +922,10 @@ export default function KoreaMap() {
       // 배경 지도의 시설 아이콘을 숨긴다(없는 레이어는 건너뜀: 배경 지도 스타일이 바뀌어도 오류 없이)
       for (const id of HIDDEN_BASEMAP_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+      }
+      // 배경 지도의 도시·읍·마을 이름은 우리 시·군·구 이름이 끝나는 확대부터(lib/mapStyle)
+      for (const id of BASEMAP_PLACE_LABELS) {
+        if (map.getLayer(id)) map.setLayerZoomRange(id, BASEMAP_PLACE_LABEL_MINZOOM, 24);
       }
       // 에메랄드빛 바다(물 색만 바꿈)
       if (!map.hasImage(SEA_PATTERN_ID)) map.addImage(SEA_PATTERN_ID, seaPattern());
@@ -1468,7 +1506,12 @@ export default function KoreaMap() {
    * 지역을 화면에 꽉 차게(이전 화면은 기록): 지도 더블클릭과 지역 패널의 "이 지역으로" 단추가 함께 쓴다.
    * 지도를 가리는 패널(오른쪽 패널·휴대폰 아래 시트)의 실제 자리를 재서 그 쪽을 비운다(lib/mapGestures paddingAvoiding)
    */
-  const fitRegion = (code: string, sel?: SelectionState) => {
+  /**
+   * 지역 가운데로 카메라 이동(한 곳): 경계의 가운데를 패널에 가리지 않은 영역의 가운데에 두고, 확대는 zoomFor가 정한다
+   * (fittedZoom = 경계가 다 보이는 확대). 되돌아가기 기록에 지금 카메라를 남긴다.
+   * 쓰는 곳: 지역으로 이동(더블클릭·패널 단추·즐겨찾기), 확대 단계 눈금(선택한 지역이 있을 때)
+   */
+  const moveToRegion = (code: string, zoomFor: (fittedZoom: number) => number, sel?: SelectionState) => {
     fetchRegionOutline(code, "z0")
       .then(([lod]) => {
         const map = mapRef.current;
@@ -1479,21 +1522,43 @@ export default function KoreaMap() {
         const box = map.getContainer().getBoundingClientRect();
         const cover = map.getContainer().parentElement?.querySelector("[data-map-cover]")?.getBoundingClientRect();
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        map.fitBounds(b, {
-          padding: paddingAvoiding(
-            { width: box.width, height: box.height },
-            cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
-          ),
-          maxZoom: 16,
+        const padding = paddingAvoiding(
+          { width: box.width, height: box.height },
+          cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
+        );
+        const fittedZoom = map.cameraForBounds(b, { padding })?.zoom ?? map.getZoom();
+        map.easeTo({
+          center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+          zoom: zoomFor(fittedZoom),
+          // 가린 쪽만큼 가운데를 옮긴다(padding 옵션은 지도에 남아 이후 이동까지 밀어서 쓰지 않는다)
+          offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
           duration: reduce ? 0 : MOTION.moveMs,
           easing: easeInOutCubic,
         });
       })
       .catch(() => undefined);
   };
+  /** 지역으로 이동: 확대는 단계 규칙으로(동은 늘 같은 확대, lib/levels regionViewZoom) */
+  const fitRegion = (code: string, sel?: SelectionState) => moveToRegion(code, (fitted) => regionViewZoom(code, fitted), sel);
   useEffect(() => {
     fitRegionRef.current = fitRegion;
   });
+
+  /**
+   * 확대 단계 눈금에서 단계 이름을 누름: 그 단계에서 가장 축소된 확대로. 선택한 지역이 있으면 그 지역 가운데로 옮기며,
+   * 없으면 지금 가운데 그대로 확대만 바꾼다(사용자 결정 2026-11-27)
+   */
+  const goToStage = (stage: ZoomStage) => {
+    const zoom = stageEntryZoom(stage);
+    if (selectedCode) {
+      moveToRegion(selectedCode, () => zoom, selectionNow());
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.easeTo({ zoom, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+  };
 
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
@@ -1562,6 +1627,11 @@ export default function KoreaMap() {
     // overflow-clip: 패널이 화면 밖에서 미끄러져 들어오는 동안 창에 스크롤 막대가 잠깐 생겼다 사라지던(번쩍임) 문제 방지(2026-11-26)
     <div className="relative h-full w-full overflow-clip" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
+      {/* 확대 단계 눈금: 화면 가장 왼쪽 가운데. 지도 바로 다음·겹침 순서 없음 → 다른 패널·범례가 모두 덮는다(사용자 결정 2026-11-27).
+          휴대폰은 왼쪽에 예산 패널·범례가 차지해 숨긴다 */}
+      <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 max-sm:hidden">
+        <ZoomScale map={mapInstance} onStage={goToStage} />
+      </div>
       <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
           높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
@@ -1667,7 +1737,10 @@ export default function KoreaMap() {
           )}
         />
       </div>
-      <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+      {/* 예산 패널 자리: 모든 폭에서 머리가 끝나는 높이(--hm-top) 바로 아래, 왼쪽. 머리가 두 줄로 접혀도 겹치지 않는다
+          (예전엔 컴퓨터는 5.25rem 고정, 휴대폰은 아래에 붙어 접힌 손잡이가 머리·아래 단추 줄과 겹쳤다, 사용자 보고 2026-11-27).
+          틀은 누르기를 통과시킨다(패널 안에서 보이는 것만 눌림). 휴대폰은 지역 패널이 열려 있으면 아래 단추 줄처럼 잠시 숨긴다 */}
+      <div className={`pointer-events-none absolute inset-x-4 top-[var(--hm-top)] z-10 flex sm:inset-x-auto sm:left-4 ${sidePanelOpen ? "max-sm:hidden" : ""}`}>
         <SlidePresence
           value={mode === "budget" ? "budget" : null}
           side="left"
@@ -1676,6 +1749,9 @@ export default function KoreaMap() {
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
             onAffordability={setAffordability}
+            collapsed={budgetCollapsed}
+            onCollapsedChange={setBudgetCollapsed}
+            steps={budgetStepColors}
             mapCount={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1686,12 +1762,12 @@ export default function KoreaMap() {
         />
       </div>
       {/* 범례 자리: 시세·살 수 있는 곳 모두 왼쪽 아래. 살 수 있는 곳의 예산 패널(범례와 같은 20rem 폭)은 범례 높이만큼 짧아진다.
-          휴대폰은 예산 패널이 아래에서 올라와 가리므로 패널 안의 색 설명만 쓴다 */}
+          휴대폰은 펼친 예산 패널이 화면을 덮으므로 그때만 범례를 숨기고, 밀어 넣으면 시세처럼 보인다(사용자 보고 2026-11-27) */}
       <div
         ref={legendBoxRef}
         // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
-        // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
-        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+        // 짧아져 겹치지 않는다
+        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" && !budgetCollapsed ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
@@ -1700,6 +1776,7 @@ export default function KoreaMap() {
           // 살 수 있는 곳: 초록 히트맵이 무엇인지(사용자 요청 2026-11-26)
           <BudgetLegend
             {...legendProps}
+            steps={budgetStepColors}
             count={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1755,9 +1832,11 @@ export default function KoreaMap() {
           locked={!loggedIn}
           onLocked={() => setLoginFor("지도 설정")}
           value={view}
+          themeKind={mode}
           onChange={(next) => {
             // 사용자가 직접 바꾼 순간에만 저장한다(첫 화면의 기본값으로 저장된 선택을 덮어쓰던 문제 수정)
-            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme);
+            if (!sameTheme(next.theme, view.theme)) saveTheme(next.theme, "price");
+            if (!sameTheme(next.budgetTheme, view.budgetTheme)) saveTheme(next.budgetTheme, "budget");
             if (next.cursorScale !== view.cursorScale) saveCursorScale(next.cursorScale);
             setView(next);
           }}

@@ -42,8 +42,8 @@ export const SPRITE_PX: Record<AnticSprite, readonly [number, number]> = {
 /** 앉은 재리(sit.webp, 높이 320px)를 110px로 보여 주는 것과 같은 배율 */
 export const SPRITE_SCALE = 110 / 320;
 export const ANTIC_SPRITES = Object.keys(SPRITE_PX) as AnticSprite[];
-/** 통통할 때 평소(앉은) 그림 */
-export const FAT_REST: AnticSprite = "chubby_tail_1";
+/** 통통할 때 평소(앉은) 그림: 눈 뜬 그림(사용자 결정 2026-11-27, chubby_tail_1은 눈을 감고 있어 꼬리 흔들 때 깜빡임으로만 쓴다) */
+export const FAT_REST: AnticSprite = "chubby_tail_2";
 /**
  * 깨어 앉아 있을 때 평소 그림(2026-11-26 점검: 예전 앉은 그림 sit.webp와 새 그림은 몸 비율이 달라 놀이를 시작·끝낼 때마다
  * 크기가 튀었다 → 깨어 있는 동안은 새 그림 묶음만 쓴다. sit.webp는 상담 답 옆 등 다른 곳에만)

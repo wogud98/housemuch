@@ -9,8 +9,10 @@ import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import Popover from "@/components/Popover";
 import SlidePresence from "@/components/SlidePresence";
-import { deleteAccount, logout, type Me, postConsent } from "@/lib/api";
+import AccountDeleteButton from "@/components/AccountDeleteButton";
+import { logout, type Me, postConsent } from "@/lib/api";
 import { onLoginResult } from "@/lib/loginPopup";
+import { showNotice, useNotice } from "@/lib/notice";
 import { refreshMe, useMe } from "@/lib/session";
 
 const LOGIN_RESULT: Record<string, string> = {
@@ -20,13 +22,12 @@ const LOGIN_RESULT: Record<string, string> = {
 };
 
 /**
- * 상단 로그인 메뉴(ADR-0006). 로그인 전: Google·카카오 선택. 로그인 뒤: 닉네임 → 로그아웃·탈퇴.
+ * 상단 로그인 메뉴(ADR-0006). 로그인 전: Google·카카오 선택. 로그인 뒤: 닉네임 → 마이페이지·의견·로그아웃(탈퇴는 마이페이지, 2026-11-27).
  * 첫 로그인은 만 14세 이상 확인 + 처리방침 동의 창을 띄운다. 지도·시세는 로그인 없이, 상담·살 수 있는 곳·지도 설정은 로그인 후.
  */
 export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPage?: () => void; onOpenFeedback?: () => void }) {
   const me = useMe() ?? null;
-  const [notice, setNotice] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const notice = useNotice();
 
   const refresh = useCallback(() => void refreshMe(), []);
 
@@ -35,7 +36,7 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
     const params = new URLSearchParams(window.location.search);
     const result = params.get("login");
     const t = window.setTimeout(() => {
-      if (result && LOGIN_RESULT[result]) setNotice(LOGIN_RESULT[result]);
+      if (result && LOGIN_RESULT[result]) showNotice(LOGIN_RESULT[result]);
       refresh();
     }, 0);
     if (result) {
@@ -50,27 +51,20 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
   useEffect(
     () =>
       onLoginResult((result) => {
-        if (LOGIN_RESULT[result]) setNotice(LOGIN_RESULT[result]);
-        else if (result === "ok") setNotice("로그인했습니다.");
+        if (LOGIN_RESULT[result]) showNotice(LOGIN_RESULT[result]);
+        else if (result === "ok") showNotice("로그인했습니다.");
         refresh();
       }),
     [refresh],
   );
 
-  useEffect(() => {
-    if (!notice) return;
-    const t = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(t);
-  }, [notice]);
-
   const run = async (fn: () => Promise<void>, done: string) => {
     try {
       await fn();
-      setNotice(done);
+      showNotice(done);
     } catch {
-      setNotice("요청을 처리하지 못했습니다.");
+      showNotice("요청을 처리하지 못했습니다.");
     } finally {
-      setConfirmDelete(false);
       refresh();
     }
   };
@@ -120,18 +114,6 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
           <button type="button" onClick={() => void run(logout, "로그아웃했습니다.")} className="mt-1 block w-full rounded-lg px-2 py-1.5 text-left hover:bg-[#f2f2f7]">
             로그아웃
           </button>
-          {confirmDelete ? (
-            <span className="mt-1 block rounded-lg bg-[#fff4f2] p-2 text-[12px] text-[#3a3a3c]">
-              탈퇴하면 계정과 로그인 기록, 즐겨찾기가 바로 지워집니다.
-              <button type="button" onClick={() => void run(deleteAccount, "탈퇴했습니다.")} className="mt-1.5 block w-full rounded-md bg-[#d70015] py-1.5 text-[13px] font-semibold text-white">
-                탈퇴하기
-              </button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setConfirmDelete(true)} className="block w-full rounded-lg px-2 py-1.5 text-left text-[#d70015] hover:bg-[#f2f2f7]">
-              탈퇴
-            </button>
-          )}
             </>
           )}
         </Popover>
@@ -181,7 +163,7 @@ export default function AuthMenu({ onOpenMyPage, onOpenFeedback }: { onOpenMyPag
 
       {/* 첫 로그인: 만 14세 이상 확인 + 처리방침 동의 */}
       <div className="fixed inset-x-4 bottom-8 z-50 flex justify-center sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2">
-        <SlidePresence value={me?.logged_in && me.needs_consent ? me : null} side="bottom" render={(m) => <ConsentCard me={m} onDone={() => { setNotice("동의를 마쳤습니다."); refresh(); }} />} />
+        <SlidePresence value={me?.logged_in && me.needs_consent ? me : null} side="bottom" render={(m) => <ConsentCard me={m} onDone={() => { showNotice("동의를 마쳤습니다."); refresh(); }} />} />
       </div>
       <Presence
         value={notice}
@@ -235,8 +217,9 @@ function ConsentCard({ me, onDone }: { me: Me; onDone: () => void }) {
       </button>
       <p className="mt-2.5 flex flex-col gap-0.5 text-[12px] text-[#6e6e73]">
         <span>이메일은 받지 않습니다.</span>
-        <span>동의하지 않으면 계정 메뉴에서 탈퇴할 수 있습니다.</span>
+        <span>동의하지 않으면 바로 탈퇴할 수 있습니다.</span>
       </p>
+      <AccountDeleteButton label="동의하지 않고 탈퇴" className="mt-2 block" />
     </section>
   );
 }

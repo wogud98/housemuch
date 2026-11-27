@@ -7,7 +7,7 @@ import ProviderLogo from "@/components/ProviderLogo";
 import ChatRating from "@/components/ChatRating";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import { ApiError, type ChatCalc, type ChatReply, type ChatStage, type LoanValues, postChatStream } from "@/lib/api";
-import { markChatActivity, markReplyArrived, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
+import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
 import { isReady, refreshMe, useMe } from "@/lib/session";
 import { parseAnswer } from "@/lib/chatText";
 import { formatKrwExact } from "@/lib/colors";
@@ -40,6 +40,8 @@ export default function ChatPanel({
   askRequest?: { id: number; text: string } | null; // 재리 말풍선에서 바로 보낸 질문
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
+  // 대화가 있으면 재리를 눌렀을 때 바로 이 창으로(lib/assistant hasHistory)
+  useEffect(() => setChatHasHistory(messages.length > 0), [messages.length]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<ChatStage | null>(null);
@@ -47,7 +49,13 @@ export default function ChatPanel({
   useEffect(() => {
     setChatWorking(busy, busy ? stage : null);
   }, [busy, stage]);
-  useEffect(() => () => setChatWorking(false, null), []);
+  useEffect(
+    () => () => {
+      setChatWorking(false, null);
+      setChatHasHistory(false); // 계정이 바뀌어 대화가 새로 시작되면 내역 없음
+    },
+    [],
+  );
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;
@@ -347,7 +355,7 @@ function Answer({
       ))}
       {reply.sources.length > 0 && (
         <details className="text-[13px] text-[#3a3a3c]">
-          <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 보기 · {reply.sources.length}건</summary>
+          <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 · {reply.sources.length}건</summary>
           <ol className="mt-1 list-decimal pl-5">
             {reply.sources.map((s) => (
               <li key={s.doc_path}>{s.title}</li>

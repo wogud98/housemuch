@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFillColorExpression, colorFor, DEFAULT_RAMP, PRICE_RAMP, RAMP_KEYS, RAMPS } from "./colors";
+import { BUDGET_RAMP_KEYS, buildFillColorExpression, colorFor, DEFAULT_RAMP, PRICE_RAMP, PRICE_RAMP_KEYS, RAMP_KEYS, RAMPS } from "./colors";
 
 const luminance = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -9,6 +9,13 @@ const luminance = (hex: string) => {
 };
 
 describe("시세 색 체계", () => {
+  it("테마 창 순서는 기본 색 체계가 맨 앞(시세: 그라파이트, 살 수 있는 곳: 초록), 살 수 있는 곳엔 회색 계열 없음", () => {
+    expect(PRICE_RAMP_KEYS[0]).toBe(DEFAULT_RAMP);
+    expect(BUDGET_RAMP_KEYS[0]).toBe("green");
+    expect(BUDGET_RAMP_KEYS).not.toContain("graphite");
+    for (const k of [...PRICE_RAMP_KEYS, ...BUDGET_RAMP_KEYS]) expect(RAMP_KEYS).toContain(k);
+  });
+
   it.each(RAMP_KEYS)("%s: 7단계, 옅은 것부터 진한 것까지 밝기가 차례로 낮아진다", (key) => {
     const ramp = RAMPS[key];
     expect(ramp).toHaveLength(7);
