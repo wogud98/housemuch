@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.attest import Receipt, amounts_in, extract_amounts, unattested_amounts
 from app.domain.chat_rules import asked_first_home, yes_no
+from app.domain.korean import join_and, object_particle
 from app.domain.loan_calc import Binding
 from app.domain.money_render import INPUT_NAMES, fill, money_table, won
 from app.domain.region_text import split_regions
@@ -73,7 +74,7 @@ REQUIRED = {
     "region_name": "살 집이 있는 지역",
     "savings": "모은 돈",
     "annual_income": "연소득",
-    "first_home": "생애최초 주택 구입인지(이번이 처음 사는 집인지)",
+    "first_home": "생애최초 주택 구입 여부(이번이 처음 사는 집인지)",
 }
 
 
@@ -279,7 +280,9 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
                 f"{', '.join(s['invalid'])} 금액을 다시 알려 주세요(예: 1억 5천, 연봉 7천만 원). "
             )
         if keys:
-            answer += f"계산하려면 {', '.join(REQUIRED[k] for k in keys)}을(를) 알려 주세요."
+            # 조사를 받침에 맞게(예전 "…을(를)"은 사람 평가에서 어색하다고 '나쁨', 2026-11-27)
+            wanted = join_and([REQUIRED[k] for k in keys])
+            answer += f"계산하려면 {wanted}{object_particle(wanted)} 알려 주세요."
         if keys == ["first_home"]:
             answer += " '네' 또는 '아니요'로 답해 주셔도 돼요."
         # missing: 화면이 빠진 값만 입력 칸으로 보여 준다
