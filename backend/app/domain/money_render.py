@@ -15,6 +15,8 @@ OUTPUT_NAMES = {
     "loan_cap": "총액한도",
     "dsr_limit": "DSR한도",
     "monthly_payment": "월상환액",
+    "policy_max_price": "정책집값",
+    "policy_loan": "정책대출",
 }
 # 사용자가 말한 값(받은 값) → 자리 표시 이름(대화 전체에 하나)
 INPUT_NAMES = {

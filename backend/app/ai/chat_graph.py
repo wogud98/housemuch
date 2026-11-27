@@ -69,6 +69,10 @@ class RegionNotFoundError(LookupError):
     """계산 도구가 지역 이름을 찾지 못했을 때(services의 RegionNotResolvedError가 이것을 잇는다)."""
 
 
+class CalcRefusedError(Exception):
+    """계산기가 다루지 않는 상황(예: 집을 유지한 채 추가 구입). 메시지를 그대로 답으로 쓴다(숫자를 지어내지 않음)."""
+
+
 # 생애최초 여부는 LTV(규제지역 40%→70%)를 크게 바꿔서 가정하지 않고 묻는다(사용자 결정 2026-11-24)
 REQUIRED = {
     "region_name": "살 집이 있는 지역",
@@ -166,6 +170,12 @@ def fallback_answer(receipts: list[Receipt]) -> str:
             f"{where}살 수 있는 최대 집값은 {won(o['max_price'])}이고 최대 대출 금액은 {won(o['loan'])}입니다"
             f"({why} 한도 기준, 금리 {o['rate'] * 100:.2f}%·{o['years']}년, 규정 기준일 {o['as_of']})."
         )
+        if o.get("policy_best") and o.get("policy_max_price") and o.get("policy_loan"):
+            area = f"전용 {o['policy_area_m2']:g}㎡ 이하 집이면 " if o.get("policy_area_m2") else ""
+            lines.append(
+                f"정책대출 중에서는 {o['policy_best']}로 {area}최대 {won(o['policy_max_price'])}"
+                f"(대출 {won(o['policy_loan'])}, 금리 {o['policy_rate'] * 100:.2f}%)까지 살 수 있습니다."
+            )
     return (
         "계산 결과입니다.\n" + "\n".join(lines) + "\n실제 대출 한도는 금융기관 심사로 정해집니다."
     )
@@ -306,6 +316,8 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         for name in split_regions(str(base["region_name"])) or [str(base["region_name"])]:
             try:
                 receipt = await deps.calc(LoanCalcArgs(**{**base, "region_name": name}))
+            except CalcRefusedError as e:
+                return {"receipts": [], "kind": "answer", "answer": str(e)}
             except RegionNotFoundError:
                 # 받은 모은 돈·소득은 두고 지역만 다시 묻는다
                 return {
@@ -325,7 +337,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         return {"receipts": receipts}
 
     def after_calc(s: ChatState) -> str:
-        return "end" if s.get("kind") in ("error", "ask") else "retrieve"
+        return "end" if s.get("kind") in ("error", "ask", "answer") else "retrieve"
 
     async def retrieve(s: ChatState) -> ChatState:
         ev = await deps.retrieve(s["classification"].search_query or s["question"])

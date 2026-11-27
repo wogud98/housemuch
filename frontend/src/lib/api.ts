@@ -307,6 +307,7 @@ export interface ChatReply {
   answer: string;
   calc: ChatCalc | null;
   calcs?: ChatCalc[]; // 여러 지역을 말했을 때 지역마다(최대 3곳)
+  loan_options?: (LoanOptions | null)[]; // calcs와 같은 순서로 은행 + 정책대출 비교(입력창을 보냈을 때만)
   sources: { title: string; doc_path: string }[];
   notices: string[];
   remaining: number;

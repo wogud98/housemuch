@@ -128,6 +128,10 @@ async def estimate(req: LoanEstimateRequest) -> LoanEstimateResponse:
     )
 
 
+# 계산기는 무주택·처분조건부 1주택만 다룬다. 틀린 숫자를 내지 않고 이유를 알린다(예산 패널·상담 같은 문구)
+OWNER_BANK_NOTE = "집을 유지한 채 추가로 사면 수도권·규제지역은 주택담보대출이 막혀 있어(LTV 0%) 계산하지 않았습니다."
+
+
 async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
     """은행 주담대 + 상황에 맞는 정책대출(specs/003). 은행 계산의 차주 유형은 상황에서 한 곳에서만 끌어낸다."""
     rules = load_rules()
@@ -137,8 +141,7 @@ async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
     bank: LoanEstimateResponse | None = None
     bank_note: str | None = None
     if s.home in (HomeStatus.ONE_HOME, HomeStatus.MULTI):
-        # 계산기는 무주택·처분조건부 1주택만 다룬다. 틀린 숫자를 내지 않고 이유를 알린다
-        bank_note = "집을 유지한 채 추가로 사면 수도권·규제지역은 주택담보대출이 막혀 있어(LTV 0%) 계산하지 않았습니다."
+        bank_note = OWNER_BANK_NOTE
     else:
         no_home = s.home is HomeStatus.NO_HOME
         bank = await estimate(

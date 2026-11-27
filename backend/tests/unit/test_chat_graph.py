@@ -1,6 +1,7 @@
 """상담 대화 흐름(ai/chat_graph.py): 가짜 LLM·도구로 갈래마다 확인."""
 
 from app.ai.chat_graph import (
+    CalcRefusedError,
     Category,
     ChatDeps,
     Classification,
@@ -501,3 +502,41 @@ async def test_profile_values_win_over_question_values() -> None:
     assert out.kind != "ask"
     assert seen_args[0].savings == 300_000_000 and seen_args[0].annual_income == 80_000_000
     assert seen_args[0].first_home and seen_args[0].no_home_household_head
+
+
+async def test_refused_calc_answers_reason_without_numbers() -> None:
+    """계산기가 다루지 않는 상황(집을 유지한 채 추가 구입 등): 이유를 답으로, 답변 쓰기 LLM은 부르지 않는다."""
+    d = deps(
+        Classification(
+            category=LOAN,
+            region_name="용산구",
+            savings=150_000_000,
+            annual_income=70_000_000,
+            first_home=False,
+        ),
+        [],  # write를 부르면 StopIteration
+    )
+
+    async def refused(args: LoanCalcArgs) -> Receipt:
+        raise CalcRefusedError("집을 유지한 채 추가로 사면 계산하지 않았습니다.")
+
+    d.calc = refused
+    out = await run_chat(d, "용산구, 1억 5천, 7천", [], {})
+    assert out.kind == "answer" and out.answer == "집을 유지한 채 추가로 사면 계산하지 않았습니다."
+    assert out.receipts == []
+
+
+async def test_fallback_mentions_best_policy_loan() -> None:
+    policy = {
+        **OUT,
+        "policy_best": "신생아 특례 디딤돌",
+        "policy_max_price": 500_000_000,
+        "policy_loan": 400_000_000,
+        "policy_rate": 0.0265,
+        "policy_area_m2": 85.0,
+        "policy_check": [],
+    }
+    text = fallback_answer([make_receipt("loan_calc", {}, policy, "v")])
+    assert "신생아 특례 디딤돌로 전용 85㎡ 이하 집이면 최대 5억원(대출 4억원, 금리 2.65%)" in text
+    # 정책대출이 없으면 그 줄도 없다
+    assert "정책대출" not in fallback_answer([make_receipt("loan_calc", {}, OUT, "v")])

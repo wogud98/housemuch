@@ -50,7 +50,7 @@
   - 처리방침은 법률 검토 전 초안
 
 ## 다음 한 단계
-- specs/003 남은 것: 상담 답에 정책대출 비교(계산 결과만, LLM은 숫자 안 만듦) → 평가 사례 → PR·사용자 승인 뒤 병합·배포(처리방침 2026-11-28 판이라 모두 다시 동의, 마이그레이션 2개: consult_profiles·feedback.contact 삭제)
+- specs/003 남은 것: 평가 사례(상황별, 정책대출 문장 포함) → PR·사용자 승인 뒤 병합·배포(처리방침 2026-11-28 판이라 모두 다시 동의, 마이그레이션 2개: consult_profiles·feedback.contact 삭제)
 0. 배포: 사용자가 aws·terraform 설치와 AWS 로그인 → docs/runbook.md 1~5단계(운영은 Gemini 유료 등급 필요, LLM_TIER=paid)
 1. 사용자가 knowledge/lease/ 7개 요지 최종 확인 → verified: human, status: stable → index-knowledge
 2. Gemini가 덜 붐빌 때 계산 턴까지 실제 확인(또는 유료 등급 전환 검토)

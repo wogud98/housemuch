@@ -6,6 +6,7 @@ import LoginLink from "@/components/LoginLink";
 import ProviderLogo from "@/components/ProviderLogo";
 import ChatRating from "@/components/ChatRating";
 import ConsultSurvey from "@/components/ConsultSurvey";
+import LoanCompare from "@/components/LoanCompare";
 import LoanValuesBox from "@/components/LoanValuesBox";
 import {
   ApiError,
@@ -428,9 +429,20 @@ function Answer({
           ),
         )}
       </p>
-      {calcs.map((c, i) => (
-        <CalcCard key={c.region ?? i} c={c} />
-      ))}
+      {calcs.map((c, i) => {
+        // 입력창을 보낸 답이면 은행 + 정책대출 비교(예산 패널과 같은 부품), 은행 줄을 펴면 은행 계산 자세히
+        const o = reply.loan_options?.[i];
+        return o ? (
+          <LoanCompare
+            key={c.region ?? i}
+            options={o}
+            title={c.region ? `${c.region} · 대출별 최대 집값` : undefined}
+            bankDetail={<CalcCard c={c} />}
+          />
+        ) : (
+          <CalcCard key={c.region ?? i} c={c} />
+        );
+      })}
       {reply.kind === "ask" && latest && reply.missing?.length ? (
         <LoanValuesBox.Missing missing={reply.missing} understood={reply.understood ?? []} busy={busy} onSend={onSend} />
       ) : null}

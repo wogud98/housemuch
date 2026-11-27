@@ -39,7 +39,7 @@ from app.schemas.chat import (
     LoanCalcArgs,
     UnderstoodValue,
 )
-from app.services.chat_tools import attest_receipt, loan_calc
+from app.services.chat_tools import attest_receipt, loan_calc, options_for
 
 logger = logging.getLogger(__name__)
 STATE_TTL_S = 60 * 60
@@ -253,7 +253,12 @@ def profile_slots(req: ChatRequest) -> dict[str, Any] | None:
         v = getattr(a, key)
         if v is not None:
             out[key] = v
+    out["situation"] = s.model_dump(mode="json")
     return out
+
+
+# 대화 상태(Redis 1시간)에 남기지 않는 값: 내 상황(민감정보 포함)은 질문마다 화면이 다시 보낸다
+_NOT_KEPT = ("situation",)
 
 
 def _scrubbed_values(req: ChatRequest) -> dict[str, Any] | None:
@@ -323,7 +328,12 @@ async def _ask(
     await kv.set(
         key,
         json.dumps(
-            {"history": history[-HISTORY_KEEP:], "slots": slots, "turn": turn, "answers": answers},
+            {
+                "history": history[-HISTORY_KEEP:],
+                "slots": {k: v for k, v in slots.items() if k not in _NOT_KEPT},
+                "turn": turn,
+                "answers": answers,
+            },
             ensure_ascii=False,
         ),
         ex=STATE_TTL_S,
@@ -332,6 +342,7 @@ async def _ask(
     calcs: list[dict[str, object]] = [
         {**r.outputs, "region": r.inputs.get("region_full_name")} for r in out.receipts
     ]
+    loan_options = [await options_for(r) for r in out.receipts]
     seen: set[str] = set()
     sources = []
     for ev in out.evidence:
@@ -345,6 +356,7 @@ async def _ask(
         answer=answer,
         calc=calcs[0] if calcs else None,
         calcs=calcs,
+        loan_options=loan_options if any(o is not None for o in loan_options) else [],
         sources=sources,
         understood=[UnderstoodValue(**d) for d in describe(slots)],
         missing=out.missing,

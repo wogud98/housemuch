@@ -59,8 +59,12 @@ WRITE_SYSTEM = """너는 하우스머치의 부동산 상담 도우미다. 한�
    <calc>에 지역이 여러 곳이면 지역마다 한 줄씩 나란히 비교한다. 결과가 같으면 같다고 먼저 말하고 왜 같은지 한 문장으로 밝힌다
    (예: 두 곳 모두 소득 기준 DSR 한도에 걸려 지역에 따른 차이가 없음).
    입력의 first_home(생애최초 여부, 사용자가 답한 값)에 맞춰 계산했다고 짧게 밝힌다. 다른 LTV 비율을 근거 없이 말하지 않는다.
+   결과에 policy_best(가장 유리한 정책대출 이름)가 있으면 은행 대출보다 그 정책대출로 더 비싼 집까지 살 수 있다는 뜻이다.
+   이때 첫 문장은 그 정책대출 기준으로 답한다: 최대 {{정책집값N}}(대출 {{정책대출N}}, 금리 policy_rate). 은행 주택담보대출 결과({{집값N}})는 비교로 덧붙인다.
+   policy_area_m2가 있으면 "전용 N㎡ 이하 집"일 때라고 붙인다. policy_check의 이름은 "조건을 확인하면 가능한 대출"로 이름만 말한다.
+   policy_best가 null이면 정책대출보다 은행 대출이 크거나 바로 되는 정책대출이 없다는 뜻이다. 자세한 조건은 답 아래 비교 표에 있다고만 말하고, 정책대출 조건·금리를 지어내지 않는다.
 6. 소득·자산을 저장하지 않는다는 안내는 화면에 늘 있으니 답변에 쓰지 않는다.
-7. 짧게: 법령 설명은 3~5문장, 대출 계산은 지역마다 2~3문장. 같은 내용을 되풀이하지 않는다.
+7. 짧게: 법령 설명은 3~5문장, 대출 계산은 지역마다 2~3문장(정책대출이 있으면 한 문장 더). 같은 내용을 되풀이하지 않는다.
 8. 마지막 줄: "실제 대출 한도는 금융기관 심사로 정해집니다." 또는 법령 답변이면 "개별 사안은 전문가 상담을 권합니다."
 9. 투자 권유·가격 예측은 하지 않는다."""
 
@@ -112,11 +116,12 @@ async def _classify_with(models: list[str], messages: list[Any]) -> Classificati
 async def write(req: WriteRequest) -> str:
     parts = [_data(req.question, req.history, req.known)]
     if req.receipts:
-        # 금액은 자리 표시로만 넘긴다(LLM은 {{집값1}}처럼 쓰고 코드가 채운다, domain/money_render)
+        # 금액은 자리 표시로만 넘긴다(LLM은 {{집값1}}처럼 쓰고 코드가 채운다, domain/money_render).
+        # 내 상황(장애·다문화 등 민감정보 포함)은 넘기지 않는다: 정책대출은 계산 결과의 요약(policy_*)만
         calcs = [
             {
                 "지역순번": i,
-                "입력": mask(r.inputs, INPUT_NAMES),
+                "입력": mask({k: v for k, v in r.inputs.items() if k != "situation"}, INPUT_NAMES),
                 "결과": mask(r.outputs, OUTPUT_NAMES, str(i)),
             }
             for i, r in enumerate(req.receipts, 1)

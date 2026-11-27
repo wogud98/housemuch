@@ -15,19 +15,29 @@ def test_only_written_amounts_and_yes_answers_count() -> None:
             {"savings": 1, "annual_income": None},
         )
     )
+    assert out is not None
+    situation = out.pop("situation")  # 정책대출 비교용 내 상황 전체(대화 상태에는 남기지 않음)
     assert out == {"first_home": True, "no_home_household_head": True, "savings": 1}
+    assert situation["home"] == "no_home" and situation["first_home"] is True
 
 
 def test_unknown_or_owner_is_not_inflated() -> None:
     # 모름(None)은 거짓, 처분조건부 1주택이면 생애최초·집 없는 세대주가 아니다
-    assert profile_slots(
+    unknown = profile_slots(
         _req({"home": "no_home", "household_head": None, "first_home": None}, {})
-    ) == {
+    )
+    assert unknown is not None
+    assert {k: v for k, v in unknown.items() if k != "situation"} == {
         "first_home": False,
         "no_home_household_head": False,
     }
+    assert unknown["situation"]["first_home"] is None  # 정책대출 쪽은 '모름' 그대로(확인 필요로)
     owner = profile_slots(
         _req({"home": "disposal_one", "household_head": True, "first_home": True}, {})
     )
-    assert owner == {"first_home": False, "no_home_household_head": False}
+    assert owner is not None
+    assert {k: v for k, v in owner.items() if k != "situation"} == {
+        "first_home": False,
+        "no_home_household_head": False,
+    }
     assert profile_slots(ChatRequest(question="얼마?")) is None

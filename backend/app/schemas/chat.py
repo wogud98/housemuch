@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.consult_profile import ConsultAmounts
-from app.schemas.loan import SituationIn
+from app.schemas.loan import LoanOptionsResponse, SituationIn
 
 
 class LoanCalcArgs(BaseModel):
@@ -33,6 +33,10 @@ class LoanCalcArgs(BaseModel):
         None, description="금리 유형. 모르면 비움"
     )
     years: Literal[30, 40] | None = Field(None, description="만기(년). 모르면 비움")
+    situation: SituationIn | None = Field(
+        None,
+        description="상담 전 입력창의 내 상황(정책대출 비교). 입력창에서만 채운다(대화 상태에는 남기지 않음)",
+    )
 
 
 class ChatRequest(BaseModel):
@@ -95,6 +99,10 @@ class ChatResponse(BaseModel):
     )
     calcs: list[dict[str, object]] = Field(
         default_factory=list, description="지역마다의 계산 결과(여러 지역을 말했을 때 최대 3곳)"
+    )
+    loan_options: list[LoanOptionsResponse | None] = Field(
+        default_factory=list,
+        description="calcs와 같은 순서로 지역마다의 은행 + 정책대출 비교(입력창을 보냈을 때만, 아니면 null)",
     )
     sources: list[ChatSource] = Field(default_factory=list)
     understood: list[UnderstoodValue] = Field(
