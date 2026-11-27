@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.smtp_mail import MailError
@@ -140,19 +140,3 @@ async def test_member_feedback_removed_with_account(
     await client.post("/feedback", json={"message": "탈퇴하면 지워져야 해요"}, headers=CSRF)
     await client.delete("/auth/account", headers=CSRF)
     assert await _count(session) == 0
-
-
-async def test_old_feedback_is_purged(session: AsyncSession) -> None:
-    """처리방침: 받은 의견은 1년 뒤 지운다."""
-    session.add_all([Feedback(message="오래된 의견입니다"), Feedback(message="최근 의견입니다")])
-    await session.flush()
-    old_id = await session.scalar(
-        select(Feedback.id).where(Feedback.message == "오래된 의견입니다")
-    )
-    await session.execute(
-        update(Feedback)
-        .where(Feedback.id == old_id)
-        .values(created_at=datetime.now(UTC) - timedelta(days=400))
-    )
-    assert await svc.purge_old(session, datetime.now(UTC)) == 1
-    assert await session.scalar(select(Feedback.message)) == "최근 의견입니다"

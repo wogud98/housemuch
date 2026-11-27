@@ -1,11 +1,12 @@
 """동네 상세 조회 (use case): 추이, 최근 거래, 최고·최저."""
 
 import logging
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
+from app.core.errors import NotFoundError
 from app.domain.housing import HousingType, RegionLevel, code_prefix, level_of
 from app.domain.outlines import OUTLINE_LODS
 from app.domain.price_stats import RegionStat, default_base_ym
@@ -23,7 +24,7 @@ from app.schemas.regions import (
 logger = logging.getLogger(__name__)
 
 
-class RegionNotFoundError(LookupError):
+class RegionNotFoundError(NotFoundError):
     """지역 코드가 없다."""
 
 
@@ -36,11 +37,11 @@ async def get_region_detail(
 ) -> RegionDetailResponse:
     region = await region_repo.get_region(session, code)
     if region is None or level_of(code) is RegionLevel.RI:
-        raise RegionNotFoundError(code)
+        raise RegionNotFoundError(f"지역을 찾을 수 없습니다: {code}")
 
     per_m2 = housing_type is not HousingType.DETACHED  # 단독·다가구는 거래가 중위값(ADR-0002)
     stats = await stats_repo.list_region_stats(session, region_code=code, housing_type=housing_type)
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     latest_ym = default_base_ym([s.base_ym for s in stats], today)
     # 추이는 기본 기준 월까지만 보여 준다(이번 달은 신고가 덜 들어와 값이 불안정하다).
     shown = [s for s in stats if latest_ym is None or s.base_ym <= latest_ym]
@@ -101,7 +102,7 @@ async def get_region_outline(
     """선택 테두리 바깥 경계. only를 주면 그 한 벌만(화면이 지금 단계에 필요한 것만 받아 전송량을 줄인다)."""
     stored = await region_repo.region_outline(session, code)
     if stored is None:
-        raise RegionNotFoundError(code)
+        raise RegionNotFoundError(f"경계를 찾을 수 없습니다: {code}")
     lods = [
         OutlineLodItem(name=lod.name, min_zoom=lod.min_zoom, geometry=stored.get(lod.name))
         for lod in OUTLINE_LODS

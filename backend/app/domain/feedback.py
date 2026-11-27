@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.message import EmailMessage
 
+from app.core.errors import InvalidRequestError
+
 MIN_CHARS = 5
 MAX_CHARS = 2000
 MAX_CONTACT = 200
@@ -13,7 +15,7 @@ MAX_PAGE = 200
 DAILY_PER_IP = 5
 
 
-class FeedbackInvalidError(ValueError):
+class FeedbackInvalidError(InvalidRequestError):
     pass
 
 

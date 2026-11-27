@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import type { FavoriteItem, HousingType, Me } from "@/lib/api";
@@ -85,16 +86,7 @@ export default function MyPagePanel({
             {me.nickname} · {me.provider === "kakao" ? "카카오" : "Google"} 계정
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
-          aria-label="닫기"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
+        <PanelCloseButton onClick={onClose} />
       </header>
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         <div className="flex items-baseline justify-between px-1">

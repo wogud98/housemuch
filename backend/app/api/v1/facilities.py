@@ -2,14 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.complexes import _parse_bbox
 from app.db.session import get_session
+from app.domain.bbox import parse_bbox
 from app.domain.facilities import FacilityKind
 from app.schemas.facilities import FacilityMarkersResponse
-from app.services.facilities import BBoxTooLargeError, get_markers
+from app.services.facilities import get_markers
 
 router = APIRouter(tags=["facilities"])
 
@@ -24,9 +24,6 @@ async def facility_markers(
         Query(description="보여 줄 종류. 여러 번 줄 수 있다(kinds=school&kinds=store)"),
     ],
 ) -> FacilityMarkersResponse:
-    try:
-        result = await get_markers(session, bbox=_parse_bbox(bbox), kinds=kinds)
-    except BBoxTooLargeError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from e
+    result = await get_markers(session, bbox=parse_bbox(bbox), kinds=kinds)
     response.headers["Cache-Control"] = "public, max-age=3600"
     return result

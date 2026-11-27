@@ -229,7 +229,8 @@ async def test_refresh_refetches_recent_months_and_recomputes(session: AsyncSess
 def test_cron_schedule_is_4am_kst_with_long_timeout() -> None:
     from datetime import timedelta
 
-    from app.workers.main import KST, WorkerSettings
+    from app.core.clock import KST
+    from app.workers.main import WorkerSettings
 
     assert KST.utcoffset(None) == timedelta(hours=9)
     job = next(j for j in WorkerSettings.cron_jobs if j.name.endswith("daily_refresh"))

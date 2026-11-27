@@ -6,17 +6,15 @@ POST /feedback {message, contact?, page?} → {received: true}. CSRF 헤더 필�
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException
+from fastapi import APIRouter, Cookie, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import request_ip, require_csrf_header
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
-from app.domain.feedback import FeedbackInvalidError
 from app.schemas.feedback import FeedbackRequest, FeedbackResponse
 from app.services import auth as auth_svc
 from app.services import feedback as svc
-from app.services.chat import KV
 
 router = APIRouter(tags=["feedback"])
 
@@ -32,23 +30,7 @@ async def send_feedback(
     hm_session: Annotated[str | None, Cookie()] = None,
 ) -> FeedbackResponse:
     user = await auth_svc.current_user(session, hm_session)
-    try:
-        await svc.submit(
-            session,
-            kv,
-            user=user,
-            ip=ip,
-            message=req.message,
-            contact=req.contact,
-            page=req.page,
-        )
-    except FeedbackInvalidError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from None
-    except svc.FeedbackLimitError as e:
-        detail = (
-            "의견은 하루 5번까지 보낼 수 있어요. 내일 다시 보내 주세요."
-            if e.per_ip
-            else "오늘은 의견을 더 받을 수 없어요. 내일 다시 보내 주세요."
-        )
-        raise HTTPException(status_code=429, detail=detail) from None
+    await svc.submit(
+        session, kv, user=user, ip=ip, message=req.message, contact=req.contact, page=req.page
+    )
     return FeedbackResponse(received=True)

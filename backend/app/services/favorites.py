@@ -4,18 +4,19 @@ from dataclasses import asdict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ConflictError, NotFoundError
 from app.repositories import favorites as repo
 from app.schemas.favorites import FavoriteItem, FavoritesResponse, FavoriteTarget
 
 MAX_FAVORITES = 100  # 한 사람당. 넘치면 오래된 것을 지우고 넣게 안내한다
 
 
-class FavoriteLimitError(Exception):
-    pass
+class FavoriteLimitError(ConflictError):
+    default_detail = f"즐겨찾기는 {MAX_FAVORITES}개까지예요. 안 보는 것을 지운 뒤 넣어 주세요."
 
 
-class FavoriteTargetNotFoundError(Exception):
-    pass
+class FavoriteTargetNotFoundError(NotFoundError):
+    default_detail = "없는 단지·지역입니다"
 
 
 async def list_favorites(session: AsyncSession, user_id: int) -> FavoritesResponse:

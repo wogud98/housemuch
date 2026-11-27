@@ -2,38 +2,42 @@
 
 - 스팸 방지: 접속 IP당 분당 1번(미들웨어)·하루 5번(여기, IP는 해시로만), 서비스 전체 하루 feedback_total_daily_limit.
 - 메일 설정(SMTP·받는 주소)이 없으면 보내지 않고 쌓아 둔다(설정 뒤 send-feedback-digest로 보냄).
-- 받은 지 1년 지난 의견은 지운다(처리방침). 탈퇴하면 그 회원의 의견은 바로(CASCADE).
+- 받은 지 1년 지난 의견은 지운다(services/retention). 탈퇴하면 그 회원의 의견은 바로(CASCADE).
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from email.message import EmailMessage
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.smtp_mail import MailError, send_mail
+from app.core.clock import KST
 from app.core.config import Settings, get_settings
+from app.core.errors import TooManyError
+from app.db.redis import KV, incr_with_ttl
 from app.domain.feedback import DAILY_PER_IP, DigestItem, FeedbackDraft, build_digest, clean
 from app.domain.quota import ip_hash
 from app.models.auth import User
 from app.repositories import feedback as repo
-from app.services.chat import KV
 
 logger = logging.getLogger(__name__)
-KST = timezone(timedelta(hours=9))
 SEND_TIMEOUT_S = 30
-RETENTION_DAYS = 365  # 처리방침: 받은 의견은 1년 뒤 지운다(탈퇴한 회원의 의견은 바로)
 
 Mailer = Callable[[EmailMessage], Awaitable[None]]
 
 
-class FeedbackLimitError(Exception):
+class FeedbackLimitError(TooManyError):
     """하루 횟수를 넘음. per_ip=True면 이 사람의 하루 5번, 아니면 서비스 전체 상한."""
 
     def __init__(self, per_ip: bool) -> None:
-        super().__init__()
+        super().__init__(
+            f"의견은 하루 {DAILY_PER_IP}번까지 보낼 수 있어요. 내일 다시 보내 주세요."
+            if per_ip
+            else "오늘은 의견을 더 받을 수 없어요. 내일 다시 보내 주세요."
+        )
         self.per_ip = per_ip
 
 
@@ -57,13 +61,6 @@ def mailer_from_settings(settings: Settings | None = None) -> Mailer | None:
     return send
 
 
-async def _count(kv: KV, key: str) -> int:
-    used = int(await kv.incr(key))
-    if used == 1:
-        await kv.expire(key, 2 * 24 * 3600)
-    return used
-
-
 async def submit(
     session: AsyncSession,
     kv: KV,
@@ -78,9 +75,12 @@ async def submit(
     draft = clean(message, contact, page)
     settings = get_settings()
     day = f"{datetime.now(KST):%Y%m%d}"
-    if await _count(kv, f"feedback:ip:{ip_hash(ip, settings.ip_secret())}:{day}") > DAILY_PER_IP:
+    if (
+        await incr_with_ttl(kv, f"feedback:ip:{ip_hash(ip, settings.ip_secret())}:{day}")
+        > DAILY_PER_IP
+    ):
         raise FeedbackLimitError(per_ip=True)
-    if await _count(kv, f"feedback:total:{day}") > settings.feedback_total_daily_limit:
+    if await incr_with_ttl(kv, f"feedback:total:{day}") > settings.feedback_total_daily_limit:
         raise FeedbackLimitError(per_ip=False)
     await repo.insert(
         session,
@@ -122,10 +122,3 @@ async def send_digest(session: AsyncSession, mailer: Mailer, now: datetime) -> i
     await repo.mark_emailed(session, [i.feedback_id for i in items])
     await session.commit()
     return len(items)
-
-
-async def purge_old(session: AsyncSession, now: datetime) -> int:
-    """보관 기간(1년)이 지난 의견을 지운다. 매일 새벽 정기 작업(workers/main)이 부른다."""
-    n = await repo.delete_older_than(session, now - timedelta(days=RETENTION_DAYS))
-    await session.commit()
-    return n

@@ -3,13 +3,12 @@
 <!-- 짧게 유지한다. 지난 이력은 git log에 있다. 사실(검증된 것)과 계획을 섞지 않는다. -->
 
 ## 현재 상태
-- 마지막 갱신: 2026-11-25, Claude Code
-- 브랜치: `feat/llm-quality-evals`(상담 품질 1~3단계, 배포 전), `design/pixel-logo`(로고 Micro 5, `07fea4d`, 배포 전)
-- 목표: 상담(재리) 품질 개선 5단계 — 1 값 기억+AI 읽기·코드 검사(`9d23a03`), 2 금액은 코드만(`ef58b3c`), 3 화면 확인·고치기·입력 칸(`9ebcebc`), 4 평가 개선, 5 이용 기록·👍/👎
-- 상태: 3단계까지 구현·verify 통과. **다음 한 단계: 사용자가 3단계 화면 확인**(`docker compose -f infra/docker-compose.yml up -d --build --no-deps api` 후 상담 창에서 "구리에 집 사고 싶어") → 4단계는 사용자 지시 뒤
-- 평가 근거: `docs/llm-quality-log.md`(기준점 36/46 → 1단계 42/45 → 금액 시나리오 14/14)
-- 대기: `backend/evals/dialogues_adversarial.json`(변칙·공격 21개 초안, 커밋 전, "연봉 7000"=7천만 원 확정), 안 쓰는 의존성 3개(authlib·langchain·langchain-text-splitters) 정리는 승인 필요, 본인인증은 `docs/backlog.md`
-- 막힌 점: 질문 이해 평가(`evals.run`)는 무료 키 혼잡으로 11/22까지만 실행
+- 마지막 갱신: 2026-11-27, Claude Code
+- 운영: PR #33(마이페이지·즐겨찾기·의견·약국·재리 움직임)까지 배포. #35(CloudFront 403·재리 크기·옷장 설계)·#36(👍/👎·이용 기록·AI 채점기)은 main 병합, 배포 전. CloudFront 설정은 terraform으로 운영 반영됨
+- 브랜치: `refactor/backend-common` — 코드 전체 분석(Sonnet 3개, 보고 scratchpad/refactor) 뒤 리팩터링 진행 중. 커밋마다 verify 통과
+- 데이터: 과거 실거래 2020.06~2025.05 로컬 이어 받기 중(하루 한도), 운영 이관은 다 받은 뒤. 운영 약국 수집 완료
+- 대기: 어린이집 API(승인됐으나 견본 한 줄만 응답), AI 채점기 사람 표시 20개(`build/judge-labels.html`), 상담 평가 (나) 재실행(무료 키 한도), 안 쓰는 의존성 3개 정리 승인(lockfile)
+- 설계만: 재리 옷장(`specs/002-jaeri-wardrobe/spec.md`, 그림 대기)
 
 ## 검증된 사실
 - 동작함:

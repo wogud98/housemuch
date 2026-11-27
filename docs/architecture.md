@@ -21,9 +21,9 @@ CloudFront ─┬─ /*     → S3 (정적 파일·경계 타일 PMTiles)
 
 지도 레이어(아래부터): 배경 지도 OpenFreeMap liberty(건물·도로·지명, 14단계부터 3D 건물) → 시세 색(행정구역 PMTiles, 브이월드 경계; 인디고 7단계, 기본은 보이는 지역 기준 분위수 — ADR-0003 보완)
 → 지하철 노선(subway PMTiles, OpenStreetMap 노선 정보로 호선별 공식 색) → 역·단지 마커·이름.
-두 PMTiles는 `scripts/build-tiles.sh`로 만든다(생성물, git 미추적). 3D는 하이브리드(설정 없음): 13단계 이하 내려다봄 0°, 13~14 점점 기울어짐, 14 이상 비스듬히(50°~60°). 매 카메라 갱신마다 계산(`pitchForZoom`).
+지도 타일(PMTiles) 네 개(행정구역 경계 regions·지역 이름 region-labels·지하철 subway·정비구역 redevelopment)는 `scripts/build-tiles.sh`로 만든다(생성물, git 미추적). 3D는 하이브리드(설정 없음): 13단계 이하 내려다봄 0°, 13~14 점점 기울어짐, 14 이상 비스듬히(50°~60°). 매 카메라 갱신마다 계산(`pitchForZoom`).
 
-## 저장소 구조 (예정)
+## 저장소 구조
 ```
 frontend/   Next.js 앱 (지도, 상세 패널, 챗봇 UI, 처리방침·약관 페이지)
 backend/    FastAPI 앱 (ADR-0007)
@@ -42,7 +42,7 @@ knowledge/  OKF 지식 번들 (법령·대출 규정 Markdown)
 infra/      Terraform, docker-compose, Caddyfile
 ```
 
-## 주요 API (초안)
+## 주요 API
 | 메서드·경로 | 설명 | 로그인 |
 |---|---|---|
 | `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
@@ -61,26 +61,26 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
 | `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·유치원·병원·약국·마트·공원) 마커. kinds는 여러 번(school·kindergarten·hospital·pharmacy·store·park) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
-| `GET /auth/{provider}/login`, `/callback`, `POST /auth/logout` | 소셜 로그인 | — |
-| `GET /me`, `DELETE /me` | 내 정보, 회원 탈퇴(즉시 파기) | 필요 |
+| `POST /feedback` | 의견 보내기 `{message, contact?, page?}`(비회원 가능, IP당 분당 1·하루 5번). 저장만 하고 매일 7시 원문 메일 한 통 — 구현됨 | 선택 |
+| `GET /health` | 상태 확인(요청 제한 제외) — 구현됨 | 불필요 |
 
-## 데이터 모델 (초안)
+## 데이터 모델
 | 테이블 | 주요 컬럼 | 비고 |
 |---|---|---|
 | `regions` | code(PK), level(sido/sigungu/dong/ri), name, full_name, parent_code?, geom(MultiPolygon)?, outline(JSONB: 선택 테두리 네 벌)? | 행정안전부 법정동코드 API로 채움(20,560행). 경계는 브이월드(5,339개, ST_MakeValid 처리) |
 | `complexes` | id, housing_type, region_code, name, jibun, build_year?, location(Point)?, geocode_status?, geocoded_at? | 단지명이 공개되는 유형만. 좌표는 브이월드 지오코더 |
-| `facilities` | id, kind(school/hospital/store), category, name, address?, region_code?, location(Point)?, source, source_id, source_date?, updated_at | 생활 시설(T-010). (source, source_id) 유일. 출처: 학교 위치 표준데이터, 심평원 병원정보(병원급 이상), 행안부 대규모점포(영업 중, 대형마트·백화점·쇼핑센터·복합쇼핑몰; 좌표 EPSG:5174 → PostGIS가 WGS84로 변환). `import-facilities --source …`로 출처별 전체 갱신 |
+| `facilities` | id, kind(school/kindergarten/hospital/pharmacy/store/park), category, name, address?, region_code?, location(Point)?, source, source_id, source_date?, updated_at | 생활 시설(T-010). (source, source_id) 유일. 출처: 학교 위치 표준데이터, 심평원 병원정보(병원급 이상), 행안부 대규모점포(영업 중, 대형마트·백화점·쇼핑센터·복합쇼핑몰; 좌표 EPSG:5174 → PostGIS가 WGS84로 변환). `import-facilities --source …`로 출처별 전체 갱신 |
 | `raw_trades` | id, source_api, sigungu_code, deal_ym, page, payload(jsonb), fetched_at | 원본 보관. 구현됨(T-004) |
 | `trades` | id, dedup_key(unique), housing_type, region_code(리까지 10자리), complex_id?, deal_date, price_krw(bigint), area_m2?(전용), plot_area_m2?·total_floor_area_m2?(단독·다가구), floor?, deal_kind, canceled, canceled_on?, raw_trade_id? | 금액은 원 단위 정수. 한 달치 통째 교체. 구현됨(T-004) |
 | `price_stats` | PK(region_code, housing_type, base_ym), level, period_months, n, median_price_krw?, median_per_m2?(단독·다가구는 NULL), cv?, min_price_krw?, max_price_krw?, computed_at | 미리 계산. 구현됨(T-004) |
 | `knowledge_chunks` | id, doc_path, okf_type, source_url, effective_date, checked_at, content, embedding(vector), embedding_model | OKF 번들 색인 |
 | `users` | id, nickname, age_confirmed_at, policy_version, created_at | |
 | `auth_identities` | user_id, provider, provider_user_id (unique) | |
-| `sessions` | id, user_id, expires_at | |
+| `sessions` | token_hash(PK), user_id, expires_at | 만료된 세션은 매일 새벽 삭제(`services/retention`) |
 | `chat_ratings` | user_id, conversation_id, turn(unique 셋), rating ±1, category, kind, question·answer(개인정보 지운 글), reason. 180일 뒤 삭제 | |
 | `chat_events` | 답마다 category, kind(answer·ask·refuse·error·failed), ms, calc. 글·계정 없음, 180일 뒤 삭제 | |
 | `favorites` | user_id, complex_id 또는 region_code(둘 중 하나, CHECK), created_at. (user_id, 대상) unique, 사용자·단지·지역 삭제 시 함께 삭제 | |
-| `chat_messages` | id, user_id, role, content, created_at | 동의한 경우에만 저장, 보관 기간 후 파기 |
+| `feedback` | user_id?(회원이면), message, contact?, page?, emailed_at?(아침 메일 보낸 시각). 1년 뒤 삭제, 탈퇴 시 함께 삭제 | |
 
 ## 불변조건 (AGENTS.md에도 적음)
 - 금액은 원 단위 정수(bigint), 면적은 ㎡로 저장한다.

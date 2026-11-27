@@ -6,6 +6,7 @@ import AreaChip, { AreaFilterBadge } from "@/components/AreaChip";
 import AreaUnitSwitch from "@/components/AreaUnitSwitch";
 import BackButton from "@/components/BackButton";
 import FavoriteButton from "@/components/FavoriteButton";
+import { PanelCloseButton } from "@/components/PanelIconButton";
 import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import { latestInUnit } from "@/lib/priceChange";
 import Presence from "@/components/Presence";
@@ -84,16 +85,7 @@ export default function ComplexPanel({
         <div className="flex shrink-0 items-center gap-2">
           <AreaUnitSwitch />
           <FavoriteButton target={{ complex_id: complexId }} onLocked={() => onLocked?.("즐겨찾기")} />
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
-          aria-label="닫기"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
+        <PanelCloseButton onClick={onClose} />
         </div>
       </header>
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">

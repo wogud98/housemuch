@@ -1,12 +1,13 @@
 """지도 색칠용 시세 조회 (use case)."""
 
 import json
-from datetime import date, datetime
-from typing import Any, Protocol
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
+from app.core.errors import NotFoundError
+from app.db.redis import CacheKV
 from app.domain.affordability import count_affordable
 from app.domain.color_scale import quantile_breaks
 from app.domain.housing import HousingType, RegionLevel
@@ -19,7 +20,7 @@ from app.services.loan import load_rules
 MIN_TRADES = 5  # 이보다 거래가 적으면 비율을 보여 주지 않는다(한두 건으로 0%·100%가 되는 것을 막음)
 
 
-class NoStatsError(LookupError):
+class NoStatsError(NotFoundError):
     """요청한 조건의 시세가 아직 없다."""
 
 
@@ -32,7 +33,7 @@ async def get_map_stats(
     today: date | None = None,
 ) -> MapStatsResponse:
     # "이번 달"은 한국 시간 기준이다(서버는 UTC로 돈다).
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")
@@ -61,17 +62,12 @@ async def get_map_stats(
     )
 
 
-class KV(Protocol):  # Redis 중 쓰는 부분만(services/chat.KV와 같은 모양)
-    async def get(self, key: str) -> Any: ...
-    async def set(self, key: str, value: str, ex: int | None = None) -> Any: ...
-
-
 AFFORDABLE_CACHE_TTL_S = 6 * 3600  # 거래는 하루 한 번(새벽) 다시 모은다
 
 
 async def _dong_prices(
     session: AsyncSession,
-    kv: KV | None,
+    kv: CacheKV | None,
     housing_type: HousingType,
     ym: str,
     min_area_m2: int | None,
@@ -99,14 +95,14 @@ async def get_affordable(
     min_area_m2: int | None = None,
     base_ym: str | None = None,
     today: date | None = None,
-    kv: KV | None = None,
+    kv: CacheKV | None = None,
 ) -> AffordableResponse:
     """지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율("살 수 있는 곳" 히트맵).
 
     최대 집값은 구분(규제지역·수도권·지방)마다 화면이 대출 계산기로 구해 넘긴다. 구분 판정은 규칙 파일 그대로.
     축소해 볼 때 지역 중위값 하나로 판정하면 안쪽의 살 수 있는 동네가 가려지는 문제를 막는다(사용자 결정 2026-11-24).
     """
-    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    today = today or today_kst()
     ym = base_ym or default_base_ym(await repo.list_base_yms(session), today)
     if ym is None:
         raise NoStatsError("계산된 시세가 없습니다.")

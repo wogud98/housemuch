@@ -2,16 +2,23 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.redis import redis_dep
+from app.core.errors import InvalidRequestError
+from app.db.redis import CacheKV, redis_dep
 from app.db.session import get_session
 from app.domain.housing import HousingType, RegionLevel
 from app.schemas.stats import AffordableResponse, MapStatsResponse
-from app.services.stats import KV, NoStatsError, get_affordable, get_map_stats
+from app.services.stats import get_affordable, get_map_stats
 
 router = APIRouter(tags=["stats"])
+
+
+def _reject_ri(level: RegionLevel) -> None:
+    """리(里) 단위는 거래가 적어 시세를 내지 않는다(두 경로 같은 문구, 2026-11-27 통일)."""
+    if level is RegionLevel.RI:
+        raise InvalidRequestError("리 단위 시세는 제공하지 않습니다.")
 
 
 @router.get("/stats", response_model=MapStatsResponse)
@@ -24,12 +31,8 @@ async def map_stats(
         str | None, Query(pattern=r"^\d{6}$", description="기준 월 YYYYMM. 비우면 가장 최근")
     ] = None,
 ) -> MapStatsResponse:
-    if level is RegionLevel.RI:
-        raise HTTPException(status_code=422, detail="리 단위 시세는 제공하지 않습니다.")
-    try:
-        result = await get_map_stats(session, level=level, housing_type=type, base_ym=base_ym)
-    except NoStatsError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+    _reject_ri(level)
+    result = await get_map_stats(session, level=level, housing_type=type, base_ym=base_ym)
     # 시세는 하루에 한 번 바뀐다. 브라우저·CloudFront가 10분 동안 재사용하게 해 서버 부담을 줄인다.
     response.headers["Cache-Control"] = "public, max-age=600"
     return result
@@ -42,7 +45,7 @@ MAX_PRICE = 10**12  # 1조원(입력 실수 방지)
 async def affordable(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
-    kv: Annotated[KV, Depends(redis_dep)],
+    kv: Annotated[CacheKV, Depends(redis_dep)],
     max_regulated: Annotated[int, Query(ge=0, le=MAX_PRICE, description="규제지역 최대 집값(원)")],
     max_capital: Annotated[
         int, Query(ge=0, le=MAX_PRICE, description="수도권 비규제 최대 집값(원)")
@@ -55,18 +58,14 @@ async def affordable(
     ] = None,
 ) -> AffordableResponse:
     """살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 최대 집값 이하 거래 비율. 개인 소득·자산은 받지 않는다(최대 집값만)."""
-    if level is RegionLevel.RI:
-        raise HTTPException(status_code=422, detail="리 단위는 제공하지 않습니다.")
-    try:
-        result = await get_affordable(
-            session,
-            level=level,
-            housing_type=type,
-            max_price={"regulated": max_regulated, "capital": max_capital, "local": max_local},
-            min_area_m2=min_area_m2,
-            kv=kv,
-        )
-    except NoStatsError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+    _reject_ri(level)
+    result = await get_affordable(
+        session,
+        level=level,
+        housing_type=type,
+        max_price={"regulated": max_regulated, "capital": max_capital, "local": max_local},
+        min_area_m2=min_area_m2,
+        kv=kv,
+    )
     response.headers["Cache-Control"] = "public, max-age=600"
     return result

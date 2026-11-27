@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.oauth import PROVIDERS, OAuthError, authorize_url, exchange_code, fetch_profile
 from app.core.config import get_settings
+from app.db.redis import KV
 from app.domain.auth_tokens import (
     challenge_s256,
     new_session_token,
@@ -29,7 +30,6 @@ from app.domain.auth_tokens import (
 )
 from app.models.auth import User
 from app.repositories import auth as repo
-from app.services.chat import KV
 
 SESSION_COOKIE = "hm_session"
 LOGIN_COOKIE = "hm_login"  # 로그인을 시작한 브라우저 표시(state 값, 10분)
@@ -44,7 +44,7 @@ class AuthError(Exception):
         self.popup = popup  # 실패해도 팝업 로그인이면 완료 페이지가 원래 창에 알리고 닫히게
 
 
-class ProviderNotConfiguredError(AuthError):
+class LoginProviderNotConfiguredError(AuthError):
     pass
 
 
@@ -65,7 +65,7 @@ def _creds(provider: str) -> tuple[str, str]:
     else:
         raise AuthError("알 수 없는 로그인 방식")
     if not cid or sec is None or not sec.get_secret_value():
-        raise ProviderNotConfiguredError(provider)
+        raise LoginProviderNotConfiguredError(provider)
     return cid, sec.get_secret_value()
 
 

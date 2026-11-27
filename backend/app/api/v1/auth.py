@@ -13,11 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import require_csrf_header
 from app.core.config import Environment, get_settings
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.schemas.auth import ConsentRequest, MeResponse
 from app.services import auth as svc
-from app.services.chat import KV
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -61,7 +60,7 @@ async def login(
 ) -> RedirectResponse:
     try:
         start = await svc.start_login(kv, provider, popup=popup)
-    except svc.ProviderNotConfiguredError:
+    except svc.LoginProviderNotConfiguredError:
         # 브라우저가 직접 여는 주소라 오류 글자 대신 지도 화면으로 돌려보내 안내한다
         return RedirectResponse(_front("login=unavailable", popup), status_code=302)
     res = RedirectResponse(start.url, status_code=302)

@@ -11,7 +11,7 @@ from typing import Any
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.db.redis import redis_dep
+from app.db.redis import incr_with_ttl, redis_dep
 from app.domain.rate_limit import bucket_for, client_ip
 
 logger = logging.getLogger(__name__)
@@ -40,9 +40,7 @@ class RateLimitMiddleware:
         key = f"rl:{bucket.name}:{ip}:{window}"
         try:
             kv = await _kv(scope)
-            used = int(await kv.incr(key))
-            if used == 1:
-                await kv.expire(key, WINDOW_S * 2)
+            used = await incr_with_ttl(kv, key, WINDOW_S * 2)
         except Exception as e:  # Redis 장애: 막지 않는다
             logger.warning("요청 제한 확인 실패(통과시킴): %s", type(e).__name__)
             await self.app(scope, receive, send)

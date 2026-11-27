@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import InfoNote from "@/components/InfoNote";
+import PanelIconButton from "@/components/PanelIconButton";
 import MorphBox from "@/components/MorphBox";
 import SegIndicator from "@/components/SegIndicator";
 import { formatArea, useAreaUnit } from "@/lib/areaUnit";
@@ -169,17 +170,15 @@ export default function BudgetPanel({
             <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
           </p>
         </div>
-        <button
-          type="button"
+        <PanelIconButton
           onClick={() => setCollapsed(true)}
           aria-label="내 예산 패널 밀어 넣기"
           title="왼쪽으로 밀어 넣기(지도를 넓게)"
-          className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[rgba(118,118,128,0.14)] text-[#6e6e73] hover:text-[#1d1d1f]"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 6l-6 6 6 6" />
           </svg>
-        </button>
+        </PanelIconButton>
       </div>
 
       <form className="flex flex-col gap-3.5 px-4 pb-4" onSubmit={(e) => e.preventDefault()}>

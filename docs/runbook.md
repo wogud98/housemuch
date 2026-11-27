@@ -59,6 +59,8 @@ p POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 p DATABASE_URL "postgresql+asyncpg://housemuch:<위 비밀번호>@db:5432/housemuch"
 p ORIGIN_SECRET "<terraform.tfvars의 origin_secret과 같은 값>"
 p LLM_TIER paid          # 운영은 유료 등급만 시작된다(ADR-0005, config.py 안전장치)
+p FORWARDED_CLIENT_HOPS 2   # 진짜 접속 IP는 X-Forwarded-For 오른쪽 2번째(CloudFront·Caddy). 없으면 서버가 시작하지 않음(config.py)
+p QUOTA_HASH_SECRET "$(openssl rand -hex 32)"   # IP 해시 비밀값. 없으면 서버가 시작하지 않음(config.py)
 p GEMINI_API_KEY ...     # 결제를 연결한 Google AI Studio 프로젝트의 키
 p DATA_GO_KR_SERVICE_KEY ...
 p VWORLD_API_KEY ...

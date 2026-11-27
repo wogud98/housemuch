@@ -430,24 +430,3 @@ async def test_failed_answer_is_logged_as_failed(
     r = await client.post("/chat", json={"question": "용산에 집 살 수 있을까요?"})
     assert r.status_code == 503
     assert (await session.scalars(select(ChatEvent.kind))).all() == ["failed"]
-
-
-async def test_old_chat_records_are_purged(session: AsyncSession) -> None:
-    from datetime import UTC, datetime, timedelta
-
-    from sqlalchemy import func, select, update
-
-    from app.models import ChatEvent
-
-    session.add_all(
-        [ChatEvent(kind="answer", ms=10, calc=False), ChatEvent(kind="answer", ms=20, calc=False)]
-    )
-    await session.flush()
-    first = await session.scalar(select(ChatEvent.id).order_by(ChatEvent.id))
-    await session.execute(
-        update(ChatEvent)
-        .where(ChatEvent.id == first)
-        .values(created_at=datetime.now(UTC) - timedelta(days=200))
-    )
-    assert await chat_svc.purge_old(session, datetime.now(UTC)) == (0, 1)
-    assert await session.scalar(select(func.count()).select_from(ChatEvent)) == 1

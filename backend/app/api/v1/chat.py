@@ -14,15 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.provider import ProviderNotConfiguredError, ProviderUnavailableError
 from app.api.v1.deps import request_ip, require_csrf_header, require_member
 from app.core.config import Environment, get_settings
-from app.db.redis import redis_dep
+from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.models.auth import User
 from app.schemas.chat import ChatRatingRequest, ChatRequest, ChatResponse
 from app.services.chat import (
-    KV,
     Quota,
     QuotaExceededError,
-    RatingTargetGoneError,
     ServiceBusyError,
     ask,
     quota_reset_at,
@@ -124,12 +122,7 @@ async def chat_rating(
     user: Annotated[User, Depends(require_member)],
 ) -> Response:
     """답변 하나에 👍/👎(상담 개선 5단계). 질문·답은 서버의 대화 상태(개인정보를 지운 글)에서 꺼내 저장한다."""
-    try:
-        await rate(session, kv, user.id, req)
-    except RatingTargetGoneError:
-        raise HTTPException(
-            status_code=404, detail="시간이 지나 평가할 수 없는 답이에요."
-        ) from None
+    await rate(session, kv, user.id, req)
     return Response(status_code=204)
 
 
