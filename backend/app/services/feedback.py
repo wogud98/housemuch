@@ -68,11 +68,10 @@ async def submit(
     user: User | None,
     ip: str,
     message: str,
-    contact: str | None,
     page: str | None,
 ) -> None:
     """검사하고 저장한다(메일은 아침 정리에서). 짧거나 길면 FeedbackInvalidError, 횟수를 넘으면 FeedbackLimitError."""
-    draft = clean(message, contact, page)
+    draft = clean(message, page)
     settings = get_settings()
     day = f"{datetime.now(KST):%Y%m%d}"
     if (
@@ -86,7 +85,6 @@ async def submit(
         session,
         user_id=user.id if user else None,
         message=draft.message,
-        contact=draft.contact,
         page=draft.page,
     )
     await session.commit()
@@ -107,7 +105,7 @@ async def send_digest(session: AsyncSession, mailer: Mailer, now: datetime) -> i
                 r.id,
                 r.created_at,
                 member.nickname if member else None,
-                FeedbackDraft(r.message, r.contact, r.page),
+                FeedbackDraft(r.message, r.page),
             )
         )
     to_addr = settings.feedback_to_email.get_secret_value() if settings.feedback_to_email else ""

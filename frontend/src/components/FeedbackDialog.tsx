@@ -9,13 +9,12 @@ const MIN = 5;
 const MAX = 2000;
 
 /**
- * 의견 보내기 창(사용자 요청 2026-11-26). 보낸 의견은 매일 아침 7시 정리 메일로 개발자(김재리)에게 전달된다.
- * 로그인하지 않아도 보낼 수 있고, 답장을 원하면 연락처를 남긴다(선택). page는 보내던 화면(서버가 함께 저장).
+ * 의견 보내기 창(사용자 요청 2026-11-26). 보낸 의견은 매일 아침 7시 정리 메일로 개발자에게 전달된다.
+ * 로그인하지 않아도 보낼 수 있다. 답장은 하지 않아 연락처는 받지 않는다(사용자 결정 2026-11-27). page는 보내던 화면.
  */
 export default function FeedbackDialog({ page, onClose, cls }: { page: string; onClose: () => void; cls?: string }) {
   const id = useId();
   const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
   const length = message.trim().length;
@@ -26,7 +25,7 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
     setState("sending");
     setError(null);
     try {
-      await postFeedback({ message, contact: contact.trim() || undefined, page });
+      await postFeedback({ message, page });
       setState("done");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "의견을 보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
@@ -60,7 +59,6 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
             {/* 안내 문구는 문장마다 한 줄(문장 중간 줄바꿈 금지) */}
             <p className="mt-0.5 flex flex-col text-[13px] text-[#6e6e73]">
               <span>불편한 점, 있었으면 하는 기능을 알려 주세요.</span>
-              <span>매일 아침 개발자 김재리에게 모아서 전달돼요.</span>
             </p>
           </div>
           <label htmlFor={`${id}-msg`} className="sr-only">
@@ -80,19 +78,6 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
             {length > 0 && length < MIN ? `${MIN}자 이상 적어 주세요 · ` : ""}
             {length} / {MAX}
           </span>
-          <label className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold">
-              답장 받을 연락처 <span className="font-normal text-[#8e8e93]">(선택)</span>
-            </span>
-            <input
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              maxLength={200}
-              autoComplete="email"
-              placeholder="이메일 등 — 답장에만 씁니다"
-              className="h-10 rounded-[10px] bg-white px-3 text-[15px] shadow-[0_0_0_0.5px_rgba(0,0,0,0.12)] outline-none focus:shadow-[0_0_0_2px_#0071e3]"
-            />
-          </label>
           {error && (
             <p role="alert" className="text-[13px] text-[#c4251b]">
               {error}
@@ -106,9 +91,6 @@ export default function FeedbackDialog({ page, onClose, cls }: { page: string; o
               {state === "sending" ? "보내는 중…" : "보내기"}
             </button>
           </div>
-          <p className="text-[11px] leading-snug text-[#8e8e93]">
-            의견·연락처는 답변과 서비스 개선에만 씁니다.
-          </p>
         </form>
       )}
     </ModalSheet>

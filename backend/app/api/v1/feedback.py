@@ -1,6 +1,6 @@
 """의견 보내기 API(사용자 요청 2026-11-26). 로그인하지 않아도 보낼 수 있다(회원이면 닉네임을 함께 전달).
 
-POST /feedback {message, contact?, page?} → {received: true}. CSRF 헤더 필요. 저장만 하고 메일은 매일 아침 7시 정리 메일로.
+POST /feedback {message, page?} → {received: true}. CSRF 헤더 필요. 저장만 하고 메일은 매일 아침 7시 정리 메일로.
 스팸 방지: IP당 분당 1번(미들웨어)·하루 5번, 서비스 전체 하루 상한(services/feedback).
 """
 
@@ -30,7 +30,5 @@ async def send_feedback(
     hm_session: Annotated[str | None, Cookie()] = None,
 ) -> FeedbackResponse:
     user = await auth_svc.current_user(session, hm_session)
-    await svc.submit(
-        session, kv, user=user, ip=ip, message=req.message, contact=req.contact, page=req.page
-    )
+    await svc.submit(session, kv, user=user, ip=ip, message=req.message, page=req.page)
     return FeedbackResponse(received=True)

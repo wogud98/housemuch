@@ -465,7 +465,7 @@ export const postChatRating = async (body: {
 };
 
 /** 의견 보내기(사용자 요청 2026-11-26). 로그인하지 않아도 된다(로그인했으면 닉네임이 함께 전달됨) */
-export const postFeedback = async (body: { message: string; contact?: string; page?: string }): Promise<void> => {
+export const postFeedback = async (body: { message: string; page?: string }): Promise<void> => {
   await memberRequest("/feedback", "POST", body);
 };
 
