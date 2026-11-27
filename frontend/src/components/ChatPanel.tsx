@@ -347,7 +347,7 @@ function Answer({
       ))}
       {reply.sources.length > 0 && (
         <details className="text-[13px] text-[#3a3a3c]">
-          <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 보기 · {reply.sources.length}건</summary>
+          <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 · {reply.sources.length}건</summary>
           <ol className="mt-1 list-decimal pl-5">
             {reply.sources.map((s) => (
               <li key={s.doc_path}>{s.title}</li>

@@ -51,9 +51,14 @@ export default function BudgetPanel({
   regionLabel,
   onAffordability,
   mapCount,
+  collapsed,
+  onCollapsedChange,
 }: {
   regionCode: string;
   regionLabel: string;
+  // 밀어 넣음(접힘). 지도 쪽이 가진다: 휴대폰 폭에서 접혀 있을 때만 범례를 보여 주려고(사용자 보고 2026-11-27)
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   onAffordability?: (a: Affordability | null) => void; // 지도 색칠용: 구분별 최대 집값 + 면적
   mapCount?: { inside: number; total: number; level: string } | null; // 지도에서 예산 안 지역 수
 }) {
@@ -73,7 +78,6 @@ export default function BudgetPanel({
     saveBudgetInputs({ savings, income, other, buyer, rateInput, product, years, minArea });
   }, [savings, income, other, buyer, rateInput, product, years, minArea]);
   // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
-  const [collapsed, setCollapsed] = useState(false);
   const [result, setResult] = useState<LoanEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,16 +139,20 @@ export default function BudgetPanel({
   const isLocal = result?.area === "local";
 
   return (
-    <div className="relative w-full sm:w-[20rem]">{/* 폭은 아래 범례(20rem)와 같게(사용자 결정 2026-11-26) */}
-      {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다 */}
+    // 폭은 아래 범례(20rem)와 같게(사용자 결정 2026-11-26).
+    // 틀은 누르기를 통과시키고 보이는 것(펼친 본문·접힌 손잡이)만 누를 수 있다: 접어도 틀은 본문 크기 그대로 남아,
+    // 예전엔 그 투명한 틀이 오른쪽 패널의 누르기·스크롤을 모두 막았다(사용자 보고 2026-11-27)
+    <div className="pointer-events-none relative w-full sm:w-[20rem]">
+      {/* 밀어 넣었을 때 왼쪽 끝에 남는 손잡이: 지금 결과를 작게 보여 주고, 누르면 다시 꺼낸다.
+          패널 틀이 모든 폭에서 머리 바로 아래에 붙으므로 손잡이도 늘 머리 바로 아래(머리·아래 단추 줄과 겹치지 않음) */}
       <button
         type="button"
-        onClick={() => setCollapsed(false)}
+        onClick={() => onCollapsedChange(false)}
         aria-label="내 예산 패널 꺼내기"
         aria-hidden={!collapsed}
         tabIndex={collapsed ? 0 : -1}
         className={`hm-glass absolute left-0 top-0 flex h-11 items-center gap-2 rounded-full pl-4 pr-3 text-[14px] font-medium text-[#1d1d1f] transition-[opacity,translate] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
-          collapsed ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-4 opacity-0"
+          collapsed ? "pointer-events-auto translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
         }`}
       >
         내 예산
@@ -157,7 +165,7 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet flex max-h-[calc(100dvh-6.5rem)] w-full flex-col sm:max-h-[calc(100dvh-5.25rem-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
+        className={`hm-sheet pointer-events-auto flex max-h-[calc(100dvh-var(--hm-top)-2rem)] w-full flex-col sm:max-h-[calc(100dvh-var(--hm-top)-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
@@ -171,7 +179,7 @@ export default function BudgetPanel({
           </p>
         </div>
         <PanelIconButton
-          onClick={() => setCollapsed(true)}
+          onClick={() => onCollapsedChange(true)}
           aria-label="내 예산 패널 밀어 넣기"
           title="왼쪽으로 밀어 넣기(지도를 넓게)"
         >
@@ -303,7 +311,7 @@ export default function BudgetPanel({
                 <dd className="text-right tabular-nums">{formatKrwExact(result.monthly_payment)}</dd>
               </dl>
               <details className="mt-1 text-[12px] text-[#3a3a3c]">
-                <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 보기 · 출처 {result.sources.length}건</summary>
+                <summary className="cursor-pointer font-semibold text-[#0071e3]">근거 · 출처 {result.sources.length}건</summary>
                 <ul className="mt-1.5 flex flex-col gap-1">
                   {result.sources.map((s) => (
                     <li key={s.url}>

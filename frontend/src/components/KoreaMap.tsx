@@ -68,7 +68,7 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
-import { COMPLEX_MIN_ZOOM } from "@/lib/zoomScale";
+import { COMPLEX_MIN_ZOOM, stageEntryZoom, type ZoomStage } from "@/lib/zoomScale";
 import { DEFAULT_THEME, loadTheme, sameTheme, saveTheme, themeRamp, themeSelectionColor } from "@/lib/mapTheme";
 import { ALL_LEVELS, type ByLevel, useLevelData } from "@/lib/useLevelData";
 import { type CollapseState, INITIAL_COLLAPSE, onCompactChange, onUserToggle } from "@/lib/autoCollapse";
@@ -313,6 +313,9 @@ export default function KoreaMap() {
     measure();
     return () => ro.disconnect();
   }, []);
+  // 예산 패널 밀어 넣음(접힘): 패널과 범례가 함께 본다(휴대폰 폭은 접혀 있을 때만 범례가 보임). 살 수 있는 곳을 나가면 처음처럼 펼침
+  const [budgetCollapsed, setBudgetCollapsed] = useState(false);
+  if (mode !== "budget" && budgetCollapsed) setBudgetCollapsed(false);
   // 범례 접힘: 사용자가 접은 것은 지키고, 겹쳐서 저절로 접은 것만 겹침이 풀리면 되돌린다(lib/autoCollapse, 2026-11-26)
   const [legendFold, setLegendFold] = useState<CollapseState>(INITIAL_COLLAPSE);
   const [foldCompact, setFoldCompact] = useState(false);
@@ -1510,6 +1513,14 @@ export default function KoreaMap() {
     fitRegionRef.current = fitRegion;
   });
 
+  /** 확대 단계 눈금에서 단계 이름을 누름: 가운데는 그대로, 그 단계에서 가장 축소된 확대로 */
+  const goToStage = (stage: ZoomStage) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.easeTo({ zoom: stageEntryZoom(stage), duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+  };
+
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
     code: selectedCode,
@@ -1577,6 +1588,11 @@ export default function KoreaMap() {
     // overflow-clip: 패널이 화면 밖에서 미끄러져 들어오는 동안 창에 스크롤 막대가 잠깐 생겼다 사라지던(번쩍임) 문제 방지(2026-11-26)
     <div className="relative h-full w-full overflow-clip" style={{ "--hm-top": `${toolbarBottom}px` } as React.CSSProperties}>
       <div ref={containerRef} className="h-full w-full" aria-label="대한민국 시세 지도" />
+      {/* 확대 단계 눈금: 화면 가장 왼쪽 가운데. 지도 바로 다음·겹침 순서 없음 → 다른 패널·범례가 모두 덮는다(사용자 결정 2026-11-27).
+          휴대폰은 왼쪽에 예산 패널·범례가 차지해 숨긴다 */}
+      <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 max-sm:hidden">
+        <ZoomScale map={mapInstance} onStage={goToStage} />
+      </div>
       <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).
           높이(두 줄로 접힐 때 포함)를 --hm-top으로 알려, 오른쪽 패널·상담 창이 상담·로그인 단추를 가리지 않게 그 아래에서 시작한다 */}
@@ -1682,7 +1698,10 @@ export default function KoreaMap() {
           )}
         />
       </div>
-      <div className="absolute inset-x-4 bottom-8 z-10 flex sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-[5.25rem]">
+      {/* 예산 패널 자리: 모든 폭에서 머리가 끝나는 높이(--hm-top) 바로 아래, 왼쪽. 머리가 두 줄로 접혀도 겹치지 않는다
+          (예전엔 컴퓨터는 5.25rem 고정, 휴대폰은 아래에 붙어 접힌 손잡이가 머리·아래 단추 줄과 겹쳤다, 사용자 보고 2026-11-27).
+          틀은 누르기를 통과시킨다(패널 안에서 보이는 것만 눌림). 휴대폰은 지역 패널이 열려 있으면 아래 단추 줄처럼 잠시 숨긴다 */}
+      <div className={`pointer-events-none absolute inset-x-4 top-[var(--hm-top)] z-10 flex sm:inset-x-auto sm:left-4 ${sidePanelOpen ? "max-sm:hidden" : ""}`}>
         <SlidePresence
           value={mode === "budget" ? "budget" : null}
           side="left"
@@ -1691,6 +1710,8 @@ export default function KoreaMap() {
             regionCode={selectedCode ?? SEOUL_CODE}
             regionLabel={selectedCode ? (selectedName ?? "선택한 지역") : "서울"}
             onAffordability={setAffordability}
+            collapsed={budgetCollapsed}
+            onCollapsedChange={setBudgetCollapsed}
             mapCount={
               budgetColoring && stats
                 ? { inside: budgetColoring.inside, total: budgetColoring.total, level: LEVEL_LABEL[stats.level] }
@@ -1701,12 +1722,12 @@ export default function KoreaMap() {
         />
       </div>
       {/* 범례 자리: 시세·살 수 있는 곳 모두 왼쪽 아래. 살 수 있는 곳의 예산 패널(범례와 같은 20rem 폭)은 범례 높이만큼 짧아진다.
-          휴대폰은 예산 패널이 아래에서 올라와 가리므로 패널 안의 색 설명만 쓴다 */}
+          휴대폰은 펼친 예산 패널이 화면을 덮으므로 그때만 범례를 숨기고, 밀어 넣으면 시세처럼 보인다(사용자 보고 2026-11-27) */}
       <div
         ref={legendBoxRef}
         // 시세·살 수 있는 곳 모두 같은 자리(왼쪽 아래, 사용자 결정 2026-11-26). 예산 패널은 범례 높이(--hm-legend-h)만큼
-        // 짧아져 겹치지 않는다. 휴대폰은 예산 패널이 아래에서 올라와 가리므로 살 수 있는 곳 범례를 숨긴다
-        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" ? "hidden sm:block" : ""}`}
+        // 짧아져 겹치지 않는다
+        className={`pointer-events-none absolute bottom-[calc(32px+var(--hm-legend-lift,0px))] left-4 transition-[bottom] duration-300 ease-[var(--hm-ease-in-out)] motion-reduce:transition-none [&>*]:pointer-events-auto ${mode === "budget" && !budgetCollapsed ? "hidden sm:block" : ""}`}
       >
         {/* 접기·펼치기·모드 바뀜에 크기가 자연스럽게 변하도록(MorphBox) */}
         {/* 크기 움직임은 접기·펼치기·모드 바뀜에만(확대 단계를 바꿔 데이터가 바뀔 때는 움직이지 않게, 2026-11-26) */}
@@ -1777,11 +1798,6 @@ export default function KoreaMap() {
             setView(next);
           }}
         />
-      </div>
-      {/* 확대 단계 눈금: 화면 가장 왼쪽 가운데(다른 패널과 겹쳐도 됨, 사용자 결정 2026-11-27). 지금은 보기만 한다.
-          휴대폰은 왼쪽에 예산 패널·범례가 차지해 숨긴다 */}
-      <div className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 max-sm:hidden">
-        <ZoomScale map={mapInstance} />
       </div>
       {/* 마커가 너무 많아 일부만 보일 때: 위쪽 막대 아래 가운데 작은 안내(서버 truncated) */}
       <Presence
