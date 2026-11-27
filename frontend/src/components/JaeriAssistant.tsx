@@ -106,7 +106,7 @@ export default function JaeriAssistant({
   onAsk: (question: string) => void;
   onOpenChat: () => void; // 느낌표가 떠 있을 때 재리를 누르면 상담 패널로
 }) {
-  const { lastActivity, remaining, unread, working, stage } = useChatActivity();
+  const { lastActivity, remaining, unread, working, stage, hasHistory } = useChatActivity();
   useEffect(() => {
     if (chatOpen && unread) clearUnreadReply();
   }, [chatOpen, unread]);
@@ -546,7 +546,9 @@ export default function JaeriAssistant({
             onOpenChat();
           } else if (open) close();
           else if (!loggedIn) setNudge(Date.now());
-          else if (remaining === 0) onOpenChat(); // 질문을 다 써 잠든 재리: 상담 패널(지난 대화·남은 수)을 연다
+          // 질문을 다 써 잠든 재리, 또는 이미 나눈 대화가 있으면: 도움 창 대신 상담 패널(지난 대화·남은 수)을 연다.
+          // "무엇을 도와 드릴까요?" 창은 대화가 없을 때만(사용자 결정 2026-11-27)
+          else if (remaining === 0 || hasHistory) onOpenChat();
           else setOpen(true);
         }}
         onContextMenu={(e) => {

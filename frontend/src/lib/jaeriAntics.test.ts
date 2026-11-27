@@ -110,7 +110,7 @@ describe("재리 혼자 놀기", () => {
 
   it("깨어 앉아 있을 때도 새 그림 묶음(놀이 전후에 크기가 튀지 않게)", () => {
     expect(restSprite(null, false)).toBe("tail_1");
-    expect(restSprite(null, true)).toBe("chubby_tail_1");
+    expect(restSprite(null, true)).toBe("chubby_tail_2"); // 통통해도 평소엔 눈 뜬 그림
     expect(restSprite("walk_2", false)).toBe("walk_2");
   });
 });
