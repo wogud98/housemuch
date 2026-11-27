@@ -50,7 +50,7 @@
   - 처리방침은 법률 검토 전 초안
 
 ## 다음 한 단계
-- specs/003: PR #40(평가 12개·코드 검토·화면 점검 반영) 사용자 병합·배포 승인 대기. 처리방침 2026-11-28 판이라 모두 다시 동의, 마이그레이션 3개(consult_profiles·feedback.contact 삭제·sensitive_enc). 미확인: 신생아·전세사기 디딤돌 방공제 면제(보수적으로 적용 중)
+- 운영: PR #40(사용자 상황별 대출) 배포 2026-11-27. 지금 브랜치 `feat/favorites-new`: 즐겨찾기 NEW(올라온 지 하루)·신고가(거래일 5주, 앞 거래 3건 이상), 지도 테마 안내 한 줄. 다음: 재리 옷장(feat/jaeri-hats, 스펙 Q7)
 - 멈춘 병렬 작업(5시간 한도): 즐겨찾기 NEW·색 구분 돕기·옷장(feat/jaeri-hats, 스펙 Q7 갱신)·방공제 원문 확인. .claude/worktrees/ 아래에 남아 있어 이어서 진행 가능
 0. 배포: 사용자가 aws·terraform 설치와 AWS 로그인 → docs/runbook.md 1~5단계(운영은 Gemini 유료 등급 필요, LLM_TIER=paid)
 1. 사용자가 knowledge/lease/ 7개 요지 최종 확인 → verified: human, status: stable → index-knowledge

@@ -54,7 +54,10 @@ export default function MyPagePanel({
           {items.map((f) => (
             <li key={f.id} className="flex items-center gap-2 pr-2 transition-colors hover:bg-[rgba(0,113,227,0.07)]">
               <button type="button" onClick={() => open(f)} className="min-w-0 flex-1 px-4 py-2.5 text-left">
-                <span className="block truncate text-[15px] font-semibold">{f.name}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[15px] font-semibold">{f.name}</span>
+                  <NewsBadges f={f} />
+                </span>
                 <span className="block truncate text-[12px] text-[#6e6e73]">
                   {f.level ? `${LEVEL_LABEL[f.level]} · ` : ""}
                   {f.place}
@@ -170,5 +173,28 @@ export default function MyPagePanel({
       </div>
       )}
     </section>
+  );
+}
+
+/**
+ * 즐겨찾기 NEW·신고가 표시(사용자 결정 2026-11-27, 서버 domain/favorite_news).
+ * NEW: 최근 하루 안에 올라온 거래가 있음(여러 건이면 수). 신고가: 최근 5주 거래 중 같은 단지·같은 면적의 이전 최고가를 넘은 거래.
+ * 픽셀 테마(검은 테두리·블록 그림자): NEW는 라임, 신고가는 오름 표시와 같은 빨강.
+ */
+function NewsBadges({ f }: { f: FavoriteItem }) {
+  const chip = "flex-none border-[1.5px] border-[#1d1d1f] px-1 text-[10px] font-extrabold leading-[14px] shadow-[2px_2px_0_#2c2c2e]";
+  return (
+    <>
+      {f.new_trades > 0 && (
+        <span className={`${chip} bg-[#c2ff2e] text-[#1d1d1f]`} title={`최근 하루 안에 올라온 거래 ${f.new_trades}건`}>
+          NEW{f.new_trades > 1 ? ` ${f.new_trades}` : ""}
+        </span>
+      )}
+      {f.new_high && (
+        <span className={`${chip} bg-[#ff3b30] text-white`} title="최근 5주 거래 중 같은 단지·같은 면적의 이전 최고가를 넘은 거래가 있어요">
+          신고가
+        </span>
+      )}
+    </>
   );
 }

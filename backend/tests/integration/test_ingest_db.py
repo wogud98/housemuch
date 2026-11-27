@@ -236,3 +236,51 @@ def test_cron_schedule_is_4am_kst_with_long_timeout() -> None:
     job = next(j for j in WorkerSettings.cron_jobs if j.name.endswith("daily_refresh"))
     assert job.hour == 4 and job.minute == 0
     assert job.timeout_s == 3600
+
+
+async def test_first_seen_is_kept_when_the_month_is_replaced(session: AsyncSession) -> None:
+    """즐겨찾기 NEW: 달을 통째로 교체해도 '처음 본 때'는 이어지고, 처음 보는 거래에만 매일 재수집 시각이 붙는다.
+    과거 일괄 수집(seen_now 없음)은 남기지 않는다."""
+    from datetime import UTC, datetime
+
+    def item(price: str, day: int) -> str:
+        return (
+            "<item><aptNm>테스트단지</aptNm><aptDong> </aptDong><buildYear>2000</buildYear>"
+            f"<dealAmount>{price}</dealAmount><dealYear>2026</dealYear><dealMonth>10</dealMonth>"
+            f"<dealDay>{day}</dealDay><dealingGbn>중개거래</dealingGbn><excluUseAr>84.9</excluUseAr>"
+            "<floor>3</floor><jibun>1</jibun><sggCd>30200</sggCd><umdNm>봉명동</umdNm>"
+            "<cdealType> </cdealType><cdealDay> </cdealDay></item>"
+        )
+
+    old, new = item("50,000", 5), item("60,000", 6)
+    responses = [[old], [old, new], [old, new]]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("getStanReginCdList"):
+            return fake_datago(request)
+        items = responses[0]
+        return httpx.Response(
+            200,
+            text="<response><header><resultCode>000</resultCode></header><body><items>"
+            + "".join(items)
+            + f"</items><totalCount>{len(items)}</totalCount></body></response>",
+        )
+
+    async def seen() -> dict[int, datetime | None]:
+        session.expire_all()
+        rows = (await session.scalars(select(Trade).where(Trade.region_code == "3020011100"))).all()
+        return {r.price_krw: r.first_seen_at for r in rows}
+
+    t1 = datetime(2026, 11, 27, 19, 0, tzinfo=UTC)
+    t2 = datetime(2026, 11, 28, 19, 0, tzinfo=UTC)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DatagoClient("test-key", http, rows=10_000)
+        await sync_regions(session, client)
+        await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610")  # 일괄 수집
+        assert await seen() == {500_000_000: None}
+        responses.pop(0)
+        await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610", seen_now=t1)
+        assert await seen() == {500_000_000: None, 600_000_000: t1}  # 처음 보는 거래만
+        responses.pop(0)
+        await ingest_month(session, client, HousingType.APARTMENT, "30200", "202610", seen_now=t2)
+    assert await seen() == {500_000_000: None, 600_000_000: t1}  # 다음 날 다시 받아도 그대로

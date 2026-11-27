@@ -9,7 +9,7 @@ ADR-0002) 늦은 신고와 해제가 반영된다.
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,8 +36,14 @@ async def refresh_recent(
 ) -> RefreshResult:
     target = recent_months(current_ym(today), months)
     # resume=False: 이미 받은 달도 다시 받는다(바뀐 내용을 반영하는 것이 목적이다).
+    # seen_now: 처음 보는 거래에 "처음 본 때"를 남긴다(즐겨찾기 NEW). 과거 일괄 수집은 남기지 않는다
     ingest = await backfill(
-        session, client, months=target, housing_types=list(HousingType), resume=False
+        session,
+        client,
+        months=target,
+        housing_types=list(HousingType),
+        resume=False,
+        seen_now=datetime.now(UTC),
     )
     result = RefreshResult(months=target, ingest=ingest)
     # 한도에 걸려 일부만 받았어도, 받은 만큼은 시세에 반영한다(받지 못한 곳은 어제 값이 남아 있다).
