@@ -1480,7 +1480,12 @@ export default function KoreaMap() {
    * 지역을 화면에 꽉 차게(이전 화면은 기록): 지도 더블클릭과 지역 패널의 "이 지역으로" 단추가 함께 쓴다.
    * 지도를 가리는 패널(오른쪽 패널·휴대폰 아래 시트)의 실제 자리를 재서 그 쪽을 비운다(lib/mapGestures paddingAvoiding)
    */
-  const fitRegion = (code: string, sel?: SelectionState) => {
+  /**
+   * 지역 가운데로 카메라 이동(한 곳): 경계의 가운데를 패널에 가리지 않은 영역의 가운데에 두고, 확대는 zoomFor가 정한다
+   * (fittedZoom = 경계가 다 보이는 확대). 되돌아가기 기록에 지금 카메라를 남긴다.
+   * 쓰는 곳: 지역으로 이동(더블클릭·패널 단추·즐겨찾기), 확대 단계 눈금(선택한 지역이 있을 때)
+   */
+  const moveToRegion = (code: string, zoomFor: (fittedZoom: number) => number, sel?: SelectionState) => {
     fetchRegionOutline(code, "z0")
       .then(([lod]) => {
         const map = mapRef.current;
@@ -1495,12 +1500,10 @@ export default function KoreaMap() {
           { width: box.width, height: box.height },
           cover ? { left: cover.left - box.left, top: cover.top - box.top, width: cover.width } : null,
         );
-        // 확대는 단계 규칙으로(동은 늘 같은 확대, lib/levels regionViewZoom). 가운데는 경계의 가운데를
-        // 패널에 가리지 않은 영역의 가운데에 둔다
         const fittedZoom = map.cameraForBounds(b, { padding })?.zoom ?? map.getZoom();
         map.easeTo({
           center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
-          zoom: regionViewZoom(code, fittedZoom),
+          zoom: zoomFor(fittedZoom),
           // 가린 쪽만큼 가운데를 옮긴다(padding 옵션은 지도에 남아 이후 이동까지 밀어서 쓰지 않는다)
           offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
           duration: reduce ? 0 : MOTION.moveMs,
@@ -1509,16 +1512,26 @@ export default function KoreaMap() {
       })
       .catch(() => undefined);
   };
+  /** 지역으로 이동: 확대는 단계 규칙으로(동은 늘 같은 확대, lib/levels regionViewZoom) */
+  const fitRegion = (code: string, sel?: SelectionState) => moveToRegion(code, (fitted) => regionViewZoom(code, fitted), sel);
   useEffect(() => {
     fitRegionRef.current = fitRegion;
   });
 
-  /** 확대 단계 눈금에서 단계 이름을 누름: 가운데는 그대로, 그 단계에서 가장 축소된 확대로 */
+  /**
+   * 확대 단계 눈금에서 단계 이름을 누름: 그 단계에서 가장 축소된 확대로. 선택한 지역이 있으면 그 지역 가운데로 옮기며,
+   * 없으면 지금 가운데 그대로 확대만 바꾼다(사용자 결정 2026-11-27)
+   */
   const goToStage = (stage: ZoomStage) => {
+    const zoom = stageEntryZoom(stage);
+    if (selectedCode) {
+      moveToRegion(selectedCode, () => zoom, selectionNow());
+      return;
+    }
     const map = mapRef.current;
     if (!map) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.easeTo({ zoom: stageEntryZoom(stage), duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+    map.easeTo({ zoom, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
   };
 
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
