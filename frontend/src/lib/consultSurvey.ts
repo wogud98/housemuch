@@ -2,7 +2,7 @@
  * 상담 전 설문 "내 상황"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
  * 화면은 "예/아니오/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
  */
-import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus } from "@/lib/api";
+import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus, LoanValues } from "@/lib/api";
 
 export type Tri = "yes" | "no" | "unknown";
 
@@ -62,7 +62,11 @@ export const NO_CONSENT: SurveyConsent = { situation: false, amounts: false, sen
 const triToBool = (t: Tri | null): boolean | null => (t === "yes" ? true : t === "no" ? false : null);
 const boolToTri = (b: boolean | null): Tri => (b === true ? "yes" : b === false ? "no" : "unknown");
 const MAN = 10_000;
-const toWon = (man: string): number | null => (man.trim() === "" ? null : Math.round(Number(man) * MAN));
+/** 만원 글 → 원. 비었거나 숫자가 아니면 null(쉼표는 지운다: "1,500"이 NaN으로 서버에 가지 않게) */
+const toWon = (man: string): number | null => {
+  const n = Number(man.replaceAll(",", "").trim());
+  return man.trim() === "" || !Number.isFinite(n) ? null : Math.round(n * MAN);
+};
 const toMan = (won: number | null): string => (won == null ? "" : String(Math.round(won / MAN)));
 
 /** 필수: 보유 주택, 세대주(모름도 답), 모은 돈, 연소득. 빠진 것의 이름 목록 */
@@ -185,5 +189,15 @@ export function chatProfileOf(a: SurveyAnswers): ChatProfile {
       spouse_income: body.amounts.spouse_income,
     },
     amounts: body.amounts,
+  };
+}
+
+/** 상담 답의 고치기·빠진 값 입력 칸(원 단위) → 입력창 값. 입력창이 값의 주인이라 여기에 먼저 반영하고 그 값으로 보낸다 */
+export function answersWithValues(a: SurveyAnswers, v: LoanValues): SurveyAnswers {
+  return {
+    ...a,
+    ...(v.savings != null ? { savings: toMan(v.savings) } : {}),
+    ...(v.annual_income != null ? { income: toMan(v.annual_income) } : {}),
+    ...(v.first_home != null ? { first: v.first_home ? ("yes" as const) : ("no" as const) } : {}),
   };
 }

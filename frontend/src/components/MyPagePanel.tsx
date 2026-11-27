@@ -9,8 +9,8 @@ import PanelResizer, { PANEL_WIDTH_CLASS } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import type { FavoriteItem, HousingType, Me } from "@/lib/api";
 import { formatKrwExact } from "@/lib/colors";
-import { submitSurvey, useConsultProfile } from "@/lib/consultProfile";
-import { NO_CONSENT, summaryOf } from "@/lib/consultSurvey";
+import { eraseSaved, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { summaryOf } from "@/lib/consultSurvey";
 import { deleteFavorite, reloadFavorites, useFavorites } from "@/lib/favorites";
 import { LEVEL_LABEL } from "@/lib/levels";
 
@@ -34,6 +34,7 @@ export default function MyPagePanel({
   // 내 상황(상담 전 설문): 언제든 고치거나 서버 저장을 지울 수 있다(specs/003 6-1)
   const profile = useConsultProfile();
   const [editing, setEditing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
   const summary = summaryOf(profile.answers);
   const [error, setError] = useState<string | null>(null);
   const complexes = favorites?.items.filter((f) => f.complex_id != null) ?? [];
@@ -120,11 +121,20 @@ export default function MyPagePanel({
               {summary ? "고치기" : "적기"}
             </button>
             {profile.saved && (
-              <button type="button" onClick={() => void submitSurvey(profile.answers, NO_CONSENT)} className="text-[#d70015] hover:underline">
+              <button
+                type="button"
+                onClick={() => void eraseSaved().then(setEraseError)}
+                className="text-[#d70015] hover:underline"
+              >
                 저장 지우기
               </button>
             )}
           </span>
+          {eraseError && (
+            <span role="alert" className="text-[12px] text-[#c4251b]">
+              {eraseError}
+            </span>
+          )}
         </section>
         <div className="flex items-baseline justify-between px-1">
           <span className="text-[17px] font-semibold">즐겨찾기</span>

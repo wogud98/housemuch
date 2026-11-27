@@ -29,7 +29,9 @@ export const DEFAULT_BUDGET_INPUTS: BudgetInputs = {
   minArea: 0,
 };
 
-const isNum = (x: unknown): x is string => typeof x === "string" && /^[\d.]*$/.test(x);
+// 예전에 쉼표를 넣어 저장한 값("1,500")도 숫자로 읽는다(지금 칸은 숫자만 받음)
+const isNum = (x: unknown): x is string => typeof x === "string" && /^[\d.,]*$/.test(x);
+const num = (x: unknown, fallback: string): string => (isNum(x) ? x.replaceAll(",", "") : fallback);
 
 /** 저장된 값을 읽는다. 형식이 다르거나 읽을 수 없으면 기본값(예전 v1 형식이면 옮겨 읽음) */
 export function parseBudgetInputs(raw: string | null, old: string | null = null): BudgetInputs {
@@ -41,12 +43,12 @@ export function parseBudgetInputs(raw: string | null, old: string | null = null)
         ...d,
         answers: {
           ...d.answers,
-          savings: isNum(v.savings) ? v.savings : d.answers.savings,
-          income: isNum(v.income) ? v.income : d.answers.income,
-          other: isNum(v.other) ? v.other : d.answers.other,
+          savings: num(v.savings, d.answers.savings),
+          income: num(v.income, d.answers.income),
+          other: num(v.other, d.answers.other),
           first: v.buyer === "first_home" ? "yes" : null,
         },
-        rateInput: isNum(v.rateInput) ? v.rateInput : "",
+        rateInput: typeof v.rateInput === "string" && /^[\d.]*$/.test(v.rateInput) ? v.rateInput : "",
         product: v.product === "mixed_5y" || v.product === "periodic_5y" ? v.product : "variable",
         years: v.years === 40 ? 40 : 30,
         minArea: v.minArea === 59 || v.minArea === 84 ? v.minArea : 0,
@@ -59,13 +61,13 @@ export function parseBudgetInputs(raw: string | null, old: string | null = null)
       linked: v.linked === true,
       answers: {
         ...a,
-        savings: isNum(a.savings) ? a.savings : d.answers.savings,
-        income: isNum(a.income) ? a.income : d.answers.income,
-        other: isNum(a.other) ? a.other : d.answers.other,
-        mine: isNum(a.mine) ? a.mine : "",
-        spouse: isNum(a.spouse) ? a.spouse : "",
+        savings: num(a.savings, d.answers.savings),
+        income: num(a.income, d.answers.income),
+        other: num(a.other, d.answers.other),
+        mine: num(a.mine, ""),
+        spouse: num(a.spouse, ""),
       },
-      rateInput: isNum(v.rateInput) ? v.rateInput : "",
+      rateInput: typeof v.rateInput === "string" && /^[\d.]*$/.test(v.rateInput) ? v.rateInput : "",
       product: v.product === "mixed_5y" || v.product === "periodic_5y" ? v.product : "variable",
       years: v.years === 40 ? 40 : 30,
       minArea: v.minArea === 59 || v.minArea === 84 ? v.minArea : 0,

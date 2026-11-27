@@ -175,7 +175,7 @@ export default function BudgetPanel({
         aria-label="내 예산"
         inert={collapsed}
         style={{ transform: collapsed ? "translateX(calc(-100% - 2rem))" : "translateX(0)" }}
-        className={`hm-sheet pointer-events-auto flex max-h-[calc(100dvh-var(--hm-top)-2rem)] w-full flex-col sm:max-h-[calc(100dvh-var(--hm-top)-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
+        className={`hm-sheet pointer-events-auto flex max-h-[calc(100dvh-var(--hm-top)-5.25rem)] w-full flex-col sm:max-h-[calc(100dvh-var(--hm-top)-2rem-var(--hm-legend-h,0px)-0.75rem)] overflow-y-auto transition-[transform,opacity] duration-[450ms] ease-[var(--hm-ease-in-out)] motion-reduce:transition-none ${
           collapsed ? "opacity-0" : "opacity-100"
         }`}
       >
@@ -234,7 +234,7 @@ export default function BudgetPanel({
             />
           </label>
           <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
-          <MoneyRow label="연소득 (부부 합산 가능)" value={income} onChange={setIncome} />
+          <MoneyRow label="연소득" value={income} onChange={setIncome} hint="부부 합산 가능" />
           <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
           {/* 내 상황 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
           <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[15px]">
@@ -411,9 +411,11 @@ export default function BudgetPanel({
               {mapCount.total.toLocaleString("ko-KR")}곳
             </span>
           )}
-          <span className="text-[#6e6e73]">
-            규제지역·수도권·지방마다 그 규정으로 계산한 최대 집값과 비교합니다. 거래가 5건 미만인 곳은 칠하지 않습니다. 지도에서
-            동네를 누르면 그 지역 규정으로 다시 계산합니다.
+          {/* 문장마다 한 줄(휴대폰 폭에서 문장 중간에 끊기지 않게 짧게) */}
+          <span className="flex flex-col whitespace-nowrap text-[#6e6e73]">
+            <span>지역 규정(규제지역·수도권·지방)으로 계산합니다.</span>
+            <span>거래가 5건 미만인 곳은 칠하지 않습니다.</span>
+            <span>동네를 누르면 그 지역 규정으로 다시 계산합니다.</span>
           </span>
         </div>
       </form>
@@ -436,7 +438,7 @@ function MoneyRow({
 }) {
   return (
     <label className="flex min-h-[46px] items-center justify-between gap-2 px-4 py-1.5 text-[15px]">
-      <span className="flex flex-col">
+      <span className="flex min-w-0 flex-col whitespace-nowrap">
         {label}
         {hint && <span className="whitespace-nowrap text-[11px] text-[#6e6e73]">{hint}</span>}
       </span>
@@ -444,10 +446,10 @@ function MoneyRow({
         <input
           inputMode="numeric"
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^\d,]/g, ""))}
-          className="w-24 bg-transparent text-right tabular-nums text-[#0071e3] outline-none"
+          onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))}
+          className="w-20 bg-transparent text-right tabular-nums text-[#0071e3] outline-none"
         />
-        <span className="text-[#6e6e73]">만원</span>
+        <span className="whitespace-nowrap text-[#6e6e73]">만원</span>
       </span>
     </label>
   );

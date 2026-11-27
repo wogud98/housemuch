@@ -56,14 +56,14 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
-| `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득은 `PROFILE_ENC_KEY`로 암호화, 민감정보는 별도 동의, 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
+| `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득과 민감정보(별도 동의)는 `PROFILE_ENC_KEY`로 암호화(키가 없으면 둘 다 저장 거절, 409), 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
 | `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |
 | `GET /complexes/{id}` | 단지 상세(주소·준공 연도·거래 전체, 같은 면적·층의 2년 안 앞 거래 가격 포함) — 구현됨 | 불필요 |
 | `GET /facilities?bbox=&kinds=` | 화면 범위 안의 생활 시설(학교·유치원·병원·약국·마트·공원) 마커. kinds는 여러 번(school·kindergarten·hospital·pharmacy·store·park) — 구현됨 | 불필요 |
 | `GET /search?q=` | 동네·단지 이름 검색(공백 무시, pg_trgm), 이동 범위(bbox) 포함 — 구현됨 | 불필요 |
-| `POST /feedback` | 의견 보내기 `{message, contact?, page?}`(비회원 가능, IP당 분당 1·하루 5번). 저장만 하고 매일 7시 원문 메일 한 통 — 구현됨 | 선택 |
+| `POST /feedback` | 의견 보내기 `{message, page?}`(답장은 하지 않아 연락처를 받지 않음)(비회원 가능, IP당 분당 1·하루 5번). 저장만 하고 매일 7시 원문 메일 한 통 — 구현됨 | 선택 |
 | `GET /health` | 상태 확인(요청 제한 제외) — 구현됨 | 불필요 |
 
 ## 데이터 모델
@@ -82,7 +82,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `chat_ratings` | user_id, conversation_id, turn(unique 셋), rating ±1, category, kind, question·answer(개인정보 지운 글), reason. 180일 뒤 삭제 | |
 | `chat_events` | 답마다 category, kind(answer·ask·refuse·error·failed), ms, calc. 글·계정 없음, 180일 뒤 삭제 | |
 | `favorites` | user_id, complex_id 또는 region_code(둘 중 하나, CHECK), created_at. (user_id, 대상) unique, 사용자·단지·지역 삭제 시 함께 삭제 | |
-| `feedback` | user_id?(회원이면), message, contact?, page?, emailed_at?(아침 메일 보낸 시각). 1년 뒤 삭제, 탈퇴 시 함께 삭제 | |
+| `feedback` | user_id?(회원이면), message, page?, emailed_at?(아침 메일 보낸 시각). 1년 뒤 삭제, 탈퇴 시 함께 삭제 | |
 
 ## 불변조건 (AGENTS.md에도 적음)
 - 금액은 원 단위 정수(bigint), 면적은 ㎡로 저장한다.

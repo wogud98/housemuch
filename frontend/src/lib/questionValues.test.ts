@@ -29,3 +29,20 @@ describe("질문에서 입력창 값 읽기", () => {
     expect(changedKeys(parseQuestion("모은 돈 1억 5천, 연봉 7천"), current)).toEqual(["income"]);
   });
 });
+
+describe("질문 글 읽기: 사실만, 금액 단위 조합", () => {
+  it("부정문과 상품 이름은 사실로 읽지 않는다", () => {
+    expect(parseQuestion("신혼 아니에요, 생애최초 아니고 한부모 아닌데 얼마까지?")).toEqual({});
+    expect(parseQuestion("신생아 특례 조건이 뭐야?")).toEqual({});
+    expect(parseQuestion("신혼부부 전용 대출 알려줘")).toEqual({});
+    // 사실을 말하면 읽는다
+    expect(parseQuestion("작년에 출산했고 신혼이에요")).toMatchObject({ newborn: true, newlywed: true });
+    expect(parseQuestion("생애최초로 사요")).toMatchObject({ first: "yes" });
+  });
+  it("천·백이 함께 온 금액", () => {
+    expect(parseManwon("3천5백만원")).toBe(3_500);
+    expect(parseManwon("1억 3천5백")).toBe(13_500);
+    expect(parseManwon("7천")).toBe(7_000);
+    expect(parseQuestion("연봉 3천5백만원, 모은 돈 1억 2천")).toMatchObject({ income: "3500", savings: "12000" });
+  });
+});

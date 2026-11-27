@@ -254,6 +254,8 @@ def profile_slots(req: ChatRequest) -> dict[str, Any] | None:
         if v is not None:
             out[key] = v
     out["situation"] = s.model_dump(mode="json")
+    # 생애최초 '모름'은 계산에서 아니요(부풀리지 않음)지만 '이렇게 이해했어요'에는 모름으로 보인다(코드 검토 2026-11-27)
+    out["first_home_unknown"] = no_home and s.first_home is None
     return out
 
 

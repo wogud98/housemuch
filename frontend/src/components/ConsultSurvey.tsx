@@ -100,8 +100,13 @@ export default function ConsultSurvey({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-1">
-        <span className="text-[13px] text-[#6e6e73]">
-          {auto.size > 0 ? "질문에서 읽은 값을 채웠어요. 확인해 주세요." : recheck ? "바뀐 것만 고쳐 주세요." : "모르면 '모름'으로 두세요."}
+        {/* 문장마다 한 줄(좁은 화면에서 문장 중간에 끊기지 않게) */}
+        <span className="flex flex-col whitespace-nowrap text-[13px] text-[#6e6e73]">
+          {(auto.size > 0 ? ["질문에서 읽은 값을 채웠어요.", "확인해 주세요."] : [recheck ? "바뀐 것만 고쳐 주세요." : "모르면 '모름'으로 두세요."]).map(
+            (line) => (
+              <span key={line}>{line}</span>
+            ),
+          )}
         </span>
         {/* 필수 채운 정도: 픽셀 막대(로딩 막대와 같은 테마) */}
         <span className="flex w-24 items-center gap-1.5 text-[11px] tabular-nums text-[#6e6e73]">
@@ -179,7 +184,8 @@ export default function ConsultSurvey({
           >
             자산·소득(암호화)
           </Check>
-          <Check checked={c.sensitive} disabled={!c.situation} onChange={(v) => setC({ ...c, sensitive: v })}>
+          {/* 민감정보도 암호화해 저장: 키가 없으면 자산·소득과 같이 고를 수 없다 */}
+          <Check checked={c.sensitive} disabled={!c.situation || !amountsSavingAvailable} onChange={(v) => setC({ ...c, sensitive: v })}>
             민감정보
           </Check>
           <p className="text-[11.5px] text-[#6e6e73]">안 고르면 로그인 중에만 · 30일 미접속 시 삭제</p>

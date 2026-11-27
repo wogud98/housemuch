@@ -28,3 +28,11 @@ describe("살 수 있는 곳 입력값 보관", () => {
     expect(v.years).toBe(40);
   });
 });
+
+describe("예전에 쉼표를 넣어 저장한 금액", () => {
+  it("쉼표를 지우고 숫자로 읽는다(기본값으로 바꾸지 않음)", () => {
+    const v = parseBudgetInputs(JSON.stringify({ answers: { savings: "1,500", income: "7,000" } }));
+    expect(v.answers.savings).toBe("1500");
+    expect(v.answers.income).toBe("7000");
+  });
+});

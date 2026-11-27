@@ -18,8 +18,8 @@ import {
   postChatStream,
 } from "@/lib/api";
 import { markChatActivity, markReplyArrived, setChatHasHistory, setChatWorking, POSE_ALT, poseForReply, poseForStage, poseSrc, setChatRemaining, formatHm, nextQuotaReset } from "@/lib/assistant";
-import { confirmUnchanged, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
-import { chatProfileOf, isComplete, type SurveyAnswers } from "@/lib/consultSurvey";
+import { confirmUnchanged, editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { answersWithValues, chatProfileOf, isComplete, type SurveyAnswers } from "@/lib/consultSurvey";
 import { changedKeys, parseQuestion } from "@/lib/questionValues";
 
 /** 입력창을 띄운 이유: 질문을 받아서(값을 채우고 확인) 또는 내 상황 고치기 */
@@ -94,7 +94,8 @@ export default function ChatPanel({
   const [surveyFor, setSurveyFor] = useState<SurveyFor | null>(null);
   const [recheckDone, setRecheckDone] = useState(false);
   const askRecheck = ready && profile.loaded && profile.complete && profile.needsRecheck && !recheckDone;
-  const canType = ready && surveyFor === null;
+  // 서버에 저장한 입력창 값을 받기 전에는 묻지 않는다(빈 입력창이 떠 저장분을 덮어쓰지 않게)
+  const canType = ready && profile.loaded && surveyFor === null;
 
   const ask = (text: string) => {
     const q = text.trim();
@@ -161,7 +162,7 @@ export default function ChatPanel({
   // 재리 말풍선에서 보낸 질문: 로그인 확인이 끝나면 한 번 보낸다
   const handled = useRef<number | null>(null);
   useEffect(() => {
-    if (!askRequest || !ready || handled.current === askRequest.id) return;
+    if (!askRequest || !ready || !profile.loaded || handled.current === askRequest.id) return;
     // 보낸 표시는 실제로 보낼 때 한다. 효과가 다시 돌며 앞 타이머를 지워도(개발 모드 이중 실행 등) 질문이 사라지지 않게
     const t = window.setTimeout(() => {
       if (handled.current === askRequest.id) return;
@@ -324,7 +325,13 @@ export default function ChatPanel({
               reply={m.reply}
               latest={i === lastAnswer}
               busy={busy}
-              onSend={(text, values) => void send(text, values)}
+              onSend={(text, values) => {
+                // 고치기·빠진 값 입력 칸: 입력창 값에 먼저 반영하고(값의 주인은 입력창) 그 입력창 값과 함께 보낸다.
+                // 입력창을 빼고 보내면 서버가 내 상황(집 보유 등)을 몰라 무주택처럼 계산한다(코드 검토 2026-11-27)
+                const next = answersWithValues(profile.answers, values);
+                editAnswers(next);
+                void send(text, values, chatProfileOf(next));
+              }}
             />
           ),
         )}

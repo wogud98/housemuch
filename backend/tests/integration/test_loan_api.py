@@ -164,3 +164,10 @@ async def test_options_validation(client: AsyncClient) -> None:
         "situation": {"children": -1},
     }
     assert (await client.post("/loan/options", json=bad)).status_code == 422
+
+
+async def test_options_zero_budget_has_no_best(client: AsyncClient) -> None:
+    # 모은 돈·소득이 0이면 모두 0원: 0원을 '가장 유리'로 보여 주지 않는다
+    body = {"region_code": "2611010100", "savings": 0, "annual_income": 0}
+    data = (await client.post("/loan/options", json=body)).json()
+    assert data["best"] is None

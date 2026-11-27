@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConsultProfile } from "./api";
-import { EMPTY_ANSWERS, fromProfile, isComplete, missingRequired, NO_CONSENT, summaryOf, toBody } from "./consultSurvey";
+import {
+  answersWithValues,
+  EMPTY_ANSWERS,
+  fromProfile,
+  isComplete,
+  missingRequired,
+  NO_CONSENT,
+  summaryOf,
+  toBody,
+} from "./consultSurvey";
 
 const filled = { ...EMPTY_ANSWERS, home: "no_home" as const, head: "unknown" as const, savings: "15000", income: "7000" };
 
@@ -46,5 +55,19 @@ describe("상담 전 설문 값 규칙", () => {
     expect(summaryOf(EMPTY_ANSWERS)).toBeNull();
     const a = { ...filled, head: "yes" as const, newlywed: true, kids: 1, disabled: true };
     expect(summaryOf(a)).toBe("집 없음 · 세대주 · 신혼 · 자녀 1명");
+  });
+});
+
+describe("상담 고치기 값 → 입력창, 금액 글 → 원", () => {
+  it("고친 금액(원)·생애최초를 입력창 값(만원 글)에 반영하고 나머지는 그대로", () => {
+    const a = { ...EMPTY_ANSWERS, home: "one_home" as const, savings: "10000", newborn: true };
+    const next = answersWithValues(a, { savings: 200_000_000, first_home: false });
+    expect(next).toMatchObject({ home: "one_home", savings: "20000", first: "no", newborn: true });
+    expect(answersWithValues(a, {})).toEqual(a);
+  });
+  it("쉼표가 든 금액도 원으로(NaN을 서버에 보내지 않음)", () => {
+    const body = toBody({ ...EMPTY_ANSWERS, home: "no_home", savings: "1,500", income: "abc" }, NO_CONSENT);
+    expect(body.amounts.savings).toBe(15_000_000);
+    expect(body.amounts.annual_income).toBeNull();
   });
 });

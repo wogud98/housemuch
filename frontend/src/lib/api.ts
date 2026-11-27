@@ -621,6 +621,9 @@ export const fetchConsultProfile = async (): Promise<ConsultProfile> =>
   (await (await memberRequest("/me/consult-profile", "GET")).json()) as ConsultProfile;
 export const putConsultProfile = async (body: ConsultProfileBody): Promise<ConsultProfile> =>
   (await (await memberRequest("/me/consult-profile", "PUT", body)).json()) as ConsultProfile;
+export const deleteConsultProfile = async (): Promise<void> => {
+  await memberRequest("/me/consult-profile", "DELETE");
+};
 
 /** 상담 질문과 함께 보내는 입력창 값(질문에서 읽은 값보다 우선, 사용자 결정 2026-11-27) */
 export interface ChatProfile {

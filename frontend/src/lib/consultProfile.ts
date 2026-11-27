@@ -9,7 +9,7 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 
-import { ApiError, fetchConsultProfile, putConsultProfile, type ConsultProfile } from "@/lib/api";
+import { ApiError, deleteConsultProfile, fetchConsultProfile, putConsultProfile, type ConsultProfile } from "@/lib/api";
 import {
   EMPTY_ANSWERS,
   fromProfile,
@@ -64,6 +64,8 @@ const INITIAL: ConsultState = {
 let state: ConsultState = typeof window === "undefined" ? INITIAL : { ...INITIAL, ...readLocal() };
 let loading: Promise<void> | null = null;
 let generation = 0; // 계정이 바뀌면 올려 앞 계정 요청의 늦은 응답을 버린다
+let edits = 0; // 값을 고칠 때마다 올린다: 저장 응답이 늦게 와도 그 뒤에 고친 값을 옛 값으로 되돌리지 않게
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<ConsultState>): void {
@@ -71,11 +73,13 @@ function set(patch: Partial<ConsultState>): void {
   for (const l of listeners) l();
 }
 
-function applyProfile(p: ConsultProfile): void {
+/** 서버 값 반영. keepAnswers: 이 요청 뒤에 화면에서 또 고쳤으면 값은 두고 상태(저장 여부 등)만.
+ *  서버에 저장이 없으면 동의도 꺼진 것으로(30일 미접속 삭제·다른 기기에서 지움 뒤 다시 묻지 않고 저장하지 않게) */
+function applyProfile(p: ConsultProfile, keepAnswers = false): void {
   const { answers, consent } = fromProfile(p, state.answers);
   set({
-    answers,
-    consent: p.saved ? consent : state.consent,
+    answers: keepAnswers ? state.answers : answers,
+    consent,
     saved: p.saved,
     needsRecheck: p.needs_recheck,
     amountsSavingAvailable: p.amounts_saving_available,
@@ -87,6 +91,7 @@ function applyProfile(p: ConsultProfile): void {
 function reset(): void {
   generation += 1;
   loading = null;
+  clearTimeout(saveTimer);
   try {
     window.localStorage.removeItem(KEY);
   } catch {
@@ -96,11 +101,9 @@ function reset(): void {
 }
 if (typeof window !== "undefined") {
   whenLoggedOut(reset);
-  onLoginResult(() => {
-    generation += 1;
-    loading = null;
-    set({ loaded: false });
-  });
+  // 새로 로그인하면 앞 세션 값은 버린다: 로그아웃을 못 보고 다른 계정으로 들어온 경우에도 앞 계정 값이 남지 않게.
+  // 동의하지 않은 값은 원래 "로그인 중에만"이라 같은 계정이어도 버리는 것이 맞고, 저장한 값은 서버에서 다시 받는다
+  onLoginResult(reset);
 }
 
 function load(): void {
@@ -118,24 +121,47 @@ function load(): void {
     });
 }
 
-/** 설문을 마치거나 고침: 이 브라우저에 남기고, 동의한 만큼 서버에 저장(동의를 끄면 서버에서 지움). 실패하면 안내 문구 */
+/**
+ * 설문을 마치거나 고침: 값은 바로 이 브라우저에 남기고, 동의한 만큼 서버에 저장(동의를 끄면 서버에서 지움).
+ * 동의(저장 여부)는 서버가 받아들인 뒤에만 바꾼다: 끄기가 실패했는데 끈 것처럼 보이거나, 켜기가 실패했는데 켠 것처럼 보이지 않게.
+ * 실패하면 안내 문구
+ */
 export async function submitSurvey(answers: SurveyAnswers, consent: SurveyConsent): Promise<string | null> {
-  set({ answers, consent });
+  const turningOff = state.consent.situation && !consent.situation;
+  edits += 1;
+  const mine = edits;
+  set({ answers });
   writeLocal(state);
   const gen = generation;
   try {
     const p = await putConsultProfile(toBody(answers, consent));
-    if (gen === generation) applyProfile(p);
+    if (gen === generation) applyProfile(p, mine !== edits);
     return null;
   } catch (e) {
+    if (turningOff) return "저장을 지우지 못했어요. 잠시 뒤 다시 해 주세요.";
     return e instanceof ApiError ? e.message : "저장하지 못했어요. 이번 로그인 동안만 쓸게요.";
   }
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** 서버에 저장한 내 상황 지우기(마이페이지). 이 브라우저 값은 로그인 중에만 그대로 둔다. 실패하면 안내 문구 */
+export async function eraseSaved(): Promise<string | null> {
+  const gen = generation;
+  try {
+    await deleteConsultProfile();
+    if (gen === generation) {
+      clearTimeout(saveTimer);
+      set({ consent: NO_CONSENT, saved: false });
+      writeLocal(state);
+    }
+    return null;
+  } catch {
+    return "저장을 지우지 못했어요. 잠시 뒤 다시 해 주세요.";
+  }
+}
 
-/** 예산 패널(연동)에서 고친 값: 바로 반영하고, 저장에 동의했으면 입력을 멈추고 1초 뒤 서버에 한 번 */
+/** 예산 패널(연동)·상담 고치기에서 고친 값: 바로 반영하고, 저장에 동의했으면 입력을 멈추고 1초 뒤 서버에 한 번 */
 export function editAnswers(answers: SurveyAnswers): void {
+  edits += 1;
   set({ answers });
   writeLocal(state);
   if (!state.consent.situation) return;

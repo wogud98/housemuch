@@ -79,7 +79,7 @@ async def test_nothing_is_stored_without_consent(
 
 
 async def test_situation_only_and_sensitive_needs_its_own_consent(
-    ctx: tuple[AsyncClient, AsyncSession, int],
+    ctx: tuple[AsyncClient, AsyncSession, int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, session, user_id = ctx
     out = (
@@ -88,7 +88,17 @@ async def test_situation_only_and_sensitive_needs_its_own_consent(
     assert out["saved"] and out["situation"]["newlywed"] is True
     assert out["sensitive"] is None and out["amounts"] is None  # 동의하지 않은 항목은 저장 안 함
     row = await _row(session, user_id)
-    assert row is not None and row.sensitive is None and row.amounts_enc is None
+    assert row is not None and row.sensitive_enc is None and row.amounts_enc is None
+    # 민감정보도 암호화: 키가 없으면 저장을 거절한다(평문으로 남기지 않음)
+    monkeypatch.setattr(svc, "_key", lambda: None)
+    no_key = await client.put(
+        "/me/consult-profile",
+        json={**BODY, "save_situation": True, "save_sensitive": True},
+        headers=CSRF,
+    )
+    assert no_key.status_code == 409
+    key = new_key()
+    monkeypatch.setattr(svc, "_key", lambda: key)
     out2 = (
         await client.put(
             "/me/consult-profile",
@@ -97,6 +107,8 @@ async def test_situation_only_and_sensitive_needs_its_own_consent(
         )
     ).json()
     assert out2["sensitive"] == {"disabled": True, "multicultural": False}
+    row = await _row(session, user_id)
+    assert row is not None and row.sensitive_enc and "disabled" not in row.sensitive_enc  # 암호문만
 
 
 async def test_amounts_are_encrypted_and_need_a_key(

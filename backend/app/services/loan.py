@@ -187,6 +187,9 @@ async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
     ]
     candidates = [("bank", bank.max_price)] if bank else []
     candidates += [(p.key, p.max_price or 0) for p in policy if p.status is Status.OK]
+    candidates = [
+        c for c in candidates if c[1] > 0
+    ]  # 0원은 '가장 유리'가 아니다(모은 돈·소득이 0일 때)
     best = max(candidates, key=lambda c: c[1])[0] if candidates else None
     return LoanOptionsResponse(
         bank=bank,
