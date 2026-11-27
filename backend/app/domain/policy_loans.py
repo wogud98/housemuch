@@ -58,7 +58,8 @@ class Situation:
 
     home: HomeStatus = HomeStatus.NO_HOME
     household_head: bool | None = None  # 세대주인가
-    first_home: bool = False  # 세대원 전원이 평생 집을 가진 적 없음
+    # 세대원 전원이 평생 집을 가진 적 없음. None = 모름: 생애최초가 조건인 상품은 확인 필요로, 높아지는 LTV·한도·우대는 적용 안 함
+    first_home: bool | None = False
     newlywed: bool = False  # 혼인신고 7년 이내 또는 3개월 안 결혼 예정
     newborn: bool = False  # 2년 안 출산·입양(2023-01-01 이후 출생, 태아 제외)
     children: int = 0  # 만 19세 미만 자녀 수
@@ -201,10 +202,10 @@ def _dti_principal(income: int, dti: float, other_monthly: int, rate: float, yea
 def _when(when: str, s: Situation) -> bool:
     return {
         "default": True,
-        "first_home": s.first_home,
+        "first_home": s.first_home is not False,
         "two_plus_children": s.children >= 2,
         "newlywed": s.newlywed,
-        "newlywed_first_home": s.newlywed and s.first_home,
+        "newlywed_first_home": s.newlywed and s.first_home is not False,
         "newborn": s.newborn,
         "youth_dream": s.youth_dream,
         "fraud_victim": s.fraud_victim,
@@ -261,6 +262,8 @@ def _didimdol(inp: LoanInput, s: Situation, rules: dict[str, Any], on: date) -> 
         no: list[str] = []
         check: list[str] = []
         notes: list[str] = []
+        if prod["when"] in ("first_home", "newlywed_first_home") and s.first_home is None:
+            check.append("생애최초(세대원 모두 집을 가진 적 없음)인지")
 
         # 집·세대 요건(디딤돌 공통)
         if s.home is not HomeStatus.NO_HOME:
@@ -507,7 +510,7 @@ def _bogeumjari(
             )
         ]
 
-    first_home = s.first_home and s.home is HomeStatus.NO_HOME
+    first_home = s.first_home is True and s.home is HomeStatus.NO_HOME
     limits = b["limits"]
     limit = int(limits["general"])
     if s.children >= 2:

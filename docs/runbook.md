@@ -61,6 +61,7 @@ p ORIGIN_SECRET "<terraform.tfvars의 origin_secret과 같은 값>"
 p LLM_TIER paid          # 운영은 유료 등급만 시작된다(ADR-0005, config.py 안전장치)
 p FORWARDED_CLIENT_HOPS 2   # 진짜 접속 IP는 X-Forwarded-For 오른쪽 2번째(CloudFront·Caddy). 없으면 서버가 시작하지 않음(config.py)
 p QUOTA_HASH_SECRET "$(openssl rand -hex 32)"   # IP 해시 비밀값. 없으면 서버가 시작하지 않음(config.py)
+p PROFILE_ENC_KEY "$(cd backend && uv run python -c 'from app.core.crypto import new_key; print(new_key())')"   # 상담 설문 자산·소득 암호화 키(Fernet). 없으면 금액 저장만 막힘. 바꾸면 저장된 금액은 버려지고 다시 입력받음
 p GEMINI_API_KEY ...     # 결제를 연결한 Google AI Studio 프로젝트의 키
 p DATA_GO_KR_SERVICE_KEY ...
 p VWORLD_API_KEY ...

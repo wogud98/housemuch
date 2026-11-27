@@ -4,6 +4,7 @@
 """
 
 import logging
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -17,6 +18,7 @@ from app.db.redis import KV, redis_dep
 from app.db.session import get_session
 from app.schemas.auth import ConsentRequest, MeResponse
 from app.services import auth as svc
+from app.services import consult_profile as consult_profile_svc
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -109,13 +111,17 @@ async def me(
     user = await svc.current_user(session, hm_session)
     if user is None:
         return MeResponse(logged_in=False, policy_version=svc.POLICY_VERSION)
-    return MeResponse(
+    me = MeResponse(
         logged_in=True,
         nickname=user.nickname,
         provider=await svc.provider_of(session, user),
         needs_consent=svc.needs_consent(user),
         policy_version=svc.POLICY_VERSION,
     )
+    # 접속 기록: 저장한 상담 설문은 30일 동안 접속하지 않으면 지운다(services/retention).
+    # 커밋하면 user가 만료되므로 응답을 다 만든 뒤에
+    await consult_profile_svc.touch(session, user.id, datetime.now(UTC))
+    return me
 
 
 @router.post("/auth/consent", status_code=204, dependencies=[Depends(require_csrf_header)])

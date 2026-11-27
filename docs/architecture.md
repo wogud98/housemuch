@@ -56,6 +56,7 @@ infra/      Terraform, docker-compose, Caddyfile
 | `GET /auth/{google\|kakao}/login[?popup=true]`, `GET /auth/{provider}/callback` | 소셜 로그인(인가 코드 + PKCE, state 1회용). 성공 시 HttpOnly 세션 쿠키. 결과는 프런트엔드 `/auth/done?login=…[&popup=1]`로: 팝업이면 원래 창에 알리고 닫힘(새로고침 없는 로그인), 아니면 지도 화면으로 — 구현됨 | — |
 | `GET /auth/me`, `POST /auth/consent`, `POST /auth/logout`, `DELETE /auth/account` | 로그인 상태·첫 동의(만 14세·처리방침)·로그아웃·탈퇴. 상태 변경은 X-Requested-With 헤더 필요 — 구현됨 | 쿠키 |
 | `POST /chat/rating` | 상담 답 👍/👎 `{conversation_id, turn, rating: 1|-1, reason?}`. 질문·답은 서버의 대화 상태(개인정보 지운 글)에서 꺼내 저장, 다시 누르면 바뀜. 로그인·첫 동의·CSRF 필요 — 구현됨 | 쿠키 |
+| `GET /me/consult-profile`, `PUT /me/consult-profile`, `DELETE /me/consult-profile` | 상담 전 설문 "내 상황"(specs/003 6-1). 저장에 동의한 항목만(아니면 아무것도 남기지 않음), 자산·소득은 `PROFILE_ENC_KEY`로 암호화, 민감정보는 별도 동의, 90일마다 재확인(`needs_recheck`), 30일 미접속 시 삭제(`services/retention`, 접속 = `/auth/me`). 로그인·첫 동의 필요 — 구현됨 | 쿠키 |
 | `GET /me/favorites`, `POST /me/favorites`, `DELETE /me/favorites/{id}` | 즐겨찾기(단지 `complex_id` 또는 지역 `region_code`, 1인 100개). 넣기·빼기는 새 목록 전체를 돌려줌. 로그인·첫 동의 필요(`api/v1/deps.require_member`) — 구현됨 | 쿠키 |
 | `GET /regions/{code}?type=` | 동네 상세: 대표 시세, 최고·최저, 월별 추이, 최근 거래 10건 — 구현됨 | 불필요 |
 | `GET /complexes?bbox=&type=` | 화면 범위 안의 단지 마커(최근 12개월 거래 수·㎡당 중위가) — 구현됨 | 불필요 |

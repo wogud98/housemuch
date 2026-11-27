@@ -144,7 +144,7 @@ async def options(req: LoanOptionsRequest) -> LoanOptionsResponse:
         bank = await estimate(
             LoanEstimateRequest(
                 **common,
-                buyer=Buyer.FIRST_HOME if s.first_home and no_home else Buyer.NO_HOME,
+                buyer=Buyer.FIRST_HOME if s.first_home is True and no_home else Buyer.NO_HOME,
                 no_home_household_head=no_home and s.household_head is True,
             )
         )

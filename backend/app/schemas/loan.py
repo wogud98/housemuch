@@ -5,7 +5,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.domain.loan_calc import Area, Binding, Buyer
-from app.domain.policy_loans import HomeStatus, HouseType, Status
+from app.domain.policy_loans import HouseType, Status
+from app.schemas.consult_profile import ConsultSensitive, ConsultSituation
 
 Product = Literal["variable", "mixed_5y", "periodic_5y"]
 
@@ -39,32 +40,13 @@ class LoanEstimateRequest(LoanBaseRequest):
     )
 
 
-class SituationIn(BaseModel):
-    """대출 조건을 바꾸는 상황(specs/003). 저장하지 않는다. null = 모름(모르는 조건은 된다고 계산하지 않음)."""
+class SituationIn(ConsultSituation, ConsultSensitive):
+    """계산에 쓰는 상황 = 설문 상황 + 민감정보 + 계산에만 필요한 값(저장하지 않는다). null = 모름."""
 
-    home: HomeStatus = Field(
-        HomeStatus.NO_HOME,
-        description="집 보유: 세대원 전원 무주택·처분조건부 1주택·1주택 유지·2주택 이상",
-    )
-    household_head: bool | None = Field(None, description="세대주인가")
-    first_home: bool = Field(False, description="세대원 전원이 평생 집을 가진 적 없음(생애최초)")
-    newlywed: bool = Field(False, description="혼인신고 7년 이내 또는 3개월 안 결혼 예정")
-    newborn: bool = Field(False, description="2년 안 출산·입양(2023-01-01 이후 출생)")
-    children: int = Field(0, ge=0, le=20, description="만 19세 미만 자녀 수")
-    single_parent: bool = False
-    disabled: bool = Field(False, description="장애인 가구(상이 국가유공자 포함)")
-    multicultural: bool = False
-    fraud_victim: bool = Field(False, description="전세사기피해자 결정을 받음")
-    youth_dream: bool = Field(False, description="청년 주택드림 청약통장 당첨 요건 충족")
-    dual_income: bool | None = Field(None, description="맞벌이")
     applicant_income: int | None = Field(
         None, ge=0, le=10**11, description="신청인 본인 연소득(원)"
     )
     spouse_income: int | None = Field(None, ge=0, le=10**11, description="배우자 연소득(원)")
-    net_assets_ok: bool | None = Field(
-        None, description="부부합산 순자산이 기준(2026년 5.11억원) 이하"
-    )
-    under30_single_head: bool | None = Field(None, description="만 30세 미만 단독세대주")
     house_type: HouseType | None = None
     area_m2: float | None = Field(None, gt=0, le=1000, description="전용면적(㎡)")
 
