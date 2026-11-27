@@ -226,6 +226,44 @@ async def recent_trades_for(
         )
     )
     # 둘 다에 든 거래는 한 번만(신고가 쪽 줄에 그 전 최고가가 있음)
-    by_id = {r[0]: RecentTrade(*r[1:]) for r in new_rows.all()}
-    by_id.update({r[0]: RecentTrade(*r[1:]) for r in high_rows.all()})
+    by_id = {r[0]: RecentTrade(*r) for r in new_rows.all()}
+    by_id.update({r[0]: RecentTrade(*r) for r in high_rows.all()})
     return list(by_id.values())
+
+
+@dataclass(frozen=True)
+class NewsTradeRow:
+    id: int
+    complex_id: int | None
+    complex_name: str | None
+    housing_type: HousingType
+    region_code: str
+    deal_date: date
+    price_krw: int
+    area_m2: float | None
+    floor: int | None
+
+
+async def news_trade_rows(session: AsyncSession, ids: list[int]) -> dict[int, NewsTradeRow]:
+    """보여 줄 거래(즐겨찾기 NEW·신고가)의 단지 이름·면적·층. 고른 몇 건만 읽는다."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(
+            Trade.id,
+            Trade.complex_id,
+            Complex.name,
+            Trade.housing_type,
+            Trade.region_code,
+            Trade.deal_date,
+            Trade.price_krw,
+            Trade.area_m2,
+            Trade.floor,
+        )
+        .outerjoin(Complex, Complex.id == Trade.complex_id)
+        .where(Trade.id.in_(ids))
+    )
+    return {
+        r[0]: NewsTradeRow(*r[:7], float(r[7]) if r[7] is not None else None, r[8])
+        for r in rows.all()
+    }

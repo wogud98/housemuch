@@ -10,7 +10,7 @@ from app.core.errors import ConflictError, NotFoundError
 from app.domain.favorite_news import news_for, windows
 from app.domain.housing import prefix_length
 from app.repositories import favorites as repo
-from app.schemas.favorites import FavoriteItem, FavoritesResponse, FavoriteTarget
+from app.schemas.favorites import FavoriteItem, FavoriteNewsTrade, FavoritesResponse, FavoriteTarget
 
 MAX_FAVORITES = 100  # 한 사람당. 넘치면 오래된 것을 지우고 넣게 안내한다
 
@@ -42,16 +42,37 @@ async def list_favorites(
         seen_since=seen_since,
         deal_since=deal_since,
     )
-    items = []
-    for r in rows:
-        news = news_for(
+    news = {
+        r.id: news_for(
             trades,
             seen_since=seen_since,
             deal_since=deal_since,
             complex_id=r.complex_id,
             region_prefix=prefixes.get(r.id),
         )
-        items.append(FavoriteItem(**asdict(r), new_trades=news.new_trades, new_high=news.new_high))
+        for r in rows
+    }
+    # 보여 줄 거래만 단지 이름·면적·층을 한 번에 읽는다
+    details = await repo.news_trade_rows(
+        session, sorted({p.trade_id for n in news.values() for p in n.picks})
+    )
+    items = [
+        FavoriteItem(
+            **asdict(r),
+            new_trades=news[r.id].new_trades,
+            new_high=news[r.id].new_high,
+            news=[
+                FavoriteNewsTrade(
+                    **{k: v for k, v in asdict(details[p.trade_id]).items() if k != "id"},
+                    is_new=p.is_new,
+                    is_high=p.is_high,
+                )
+                for p in news[r.id].picks
+                if p.trade_id in details
+            ],
+        )
+        for r in rows
+    ]
     return FavoritesResponse(items=items, limit=MAX_FAVORITES)
 
 
