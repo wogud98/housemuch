@@ -15,6 +15,8 @@ OUTPUT_NAMES = {
     "loan_cap": "총액한도",
     "dsr_limit": "DSR한도",
     "monthly_payment": "월상환액",
+    "policy_max_price": "정책집값",
+    "policy_loan": "정책대출",
 }
 # 사용자가 말한 값(받은 값) → 자리 표시 이름(대화 전체에 하나)
 INPUT_NAMES = {
@@ -22,6 +24,25 @@ INPUT_NAMES = {
     "annual_income": "연소득",
     "other_monthly_payment": "다른대출월상환",
 }
+
+# 비율 항목: LLM에는 "4.98%" 같은 글로 넘긴다(소수를 퍼센트로 바꾸는 계산을 LLM에 맡기지 않음, 코드 검토 2026-11-27)
+RATE_KEYS = ("ltv_rate", "dsr_ratio", "stress_rate", "dsr_rate", "rate", "policy_rate")
+
+
+def percent(v: float) -> str:
+    """0.0498 → "4.98%", 0.7 → "70%"."""
+    return f"{v * 100:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def with_percents(values: dict[str, Any]) -> dict[str, Any]:
+    """비율 항목만 퍼센트 글로 바꾼다(나머지는 그대로)."""
+    return {
+        k: percent(v)
+        if k in RATE_KEYS and isinstance(v, int | float) and not isinstance(v, bool)
+        else v
+        for k, v in values.items()
+    }
+
 
 _SLOT = re.compile(r"\{\{\s*([^{}\s]+)\s*\}\}")
 

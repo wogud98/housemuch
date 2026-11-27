@@ -108,6 +108,22 @@ class Trade(Base):
         # 최근 거래 목록: 큰 지역(시·도)에서 최신 날짜부터 읽다가 10건을 채우면 멈추게 한다.
         # 실측: 경기도 최근 10건 92ms → 1.2ms (2026-11-19)
         Index("ix_trades_type_date", "housing_type", text("deal_date DESC"), text("id DESC")),
+        # 즐겨찾기 NEW: 오늘 처음 본 거래만 빠르게 찾는다. 처음 본 때가 없는 행(NULL)이 대부분이라 그 행은 뺀다
+        Index(
+            "ix_trades_first_seen_at",
+            "first_seen_at",
+            postgresql_where=text("first_seen_at IS NOT NULL"),
+        ),
+        # 즐겨찾기 신고가: 같은 단지·같은 전용면적에서 이 거래 전의 최고가를 색인만 읽어 구한다(해제 제외, 가격 포함).
+        # 단지 색인으로 단지 거래 전체를 읽으면 서울 전체 즐겨찾기가 5초 걸렸다(로컬 480만 건, 2026-11-28)
+        Index(
+            "ix_trades_complex_area_date",
+            "complex_id",
+            "area_m2",
+            "deal_date",
+            postgresql_include=["price_krw", "id"],
+            postgresql_where=text("NOT canceled AND complex_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -140,6 +156,11 @@ class Trade(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # 이 거래가 우리 사이트에 처음 올라온 때(즐겨찾기 NEW·신고가, 사용자 결정 2026-11-27).
+    # 매일 재수집(services/refresh)이 처음 보는 거래에만 채운다. 수집은 달마다 지우고 다시 넣으므로
+    # 지우기 전에 읽어 둔 값을 다시 넣을 때 이어 준다(services/ingest, repositories/trades.first_seen_map).
+    # NULL = 이 칸을 만들기 전부터 있던 행, 또는 과거 거래 일괄 수집으로 들어온 행 → NEW로 치지 않는다.
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PriceStat(Base):

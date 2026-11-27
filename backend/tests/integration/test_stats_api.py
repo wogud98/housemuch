@@ -226,3 +226,22 @@ async def test_affordable_share_per_region_and_class(
         "/stats/affordable", params={**limits, "max_regulated": 300_000_000, "level": "sigungu"}
     )
     assert {i["code"]: i["inside"] for i in cheaper.json()["items"]}["1117000000"] == 1  # 3억 1건
+
+    # 면적 상한 대출(디딤돌 85㎡): 은행 3억 + 59㎡ 거래(3·4·4억)는 4억까지 → 3억·4억·4억 = 3건(84㎡ 5억 이상은 안 됨)
+    capped = {
+        "capped_area_m2": 85,
+        "capped_max_regulated": 400_000_000,
+        "capped_max_capital": 0,
+        "capped_max_local": 0,
+    }
+    both = await client.get(
+        "/stats/affordable",
+        params={**limits, **capped, "max_regulated": 300_000_000, "level": "sigungu"},
+    )
+    assert {i["code"]: i["inside"] for i in both.json()["items"]}["1117000000"] == 3
+    assert "afford:prices:v1:apartment:202610:0:max85" in kv.data
+    # 넷 중 일부만 보내면 거절(조용히 무시하지 않음)
+    half = await client.get(
+        "/stats/affordable", params={**limits, "level": "sigungu", "capped_area_m2": 85}
+    )
+    assert half.status_code == 422

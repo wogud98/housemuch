@@ -1,6 +1,7 @@
 """상담 챗봇이 쓰는 도구(T-007, ADR-0004). 대화 흐름(app.ai)에는 이 함수들을 넘겨준다(계층: services → ai).
 
 - loan_calc: 지역 이름을 법정동 코드로 바꾸고 대출 계산기(services.loan.estimate)를 실행해 영수증을 남긴다.
+  입력창의 내 정보가 있으면 정책대출 비교(services.loan.options)의 가장 유리한 정책대출 요약도 영수증에 담는다.
 - attest_receipt: 영수증 입력으로 계산을 다시 돌려 지문이 같은지 확인한다(LLM이 결과를 바꿔 쓰지 않았는지).
 """
 
@@ -9,12 +10,18 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.chat_graph import RegionNotFoundError
+from app.ai.chat_graph import CalcRefusedError, RegionNotFoundError
 from app.domain.attest import Receipt, make_receipt
 from app.domain.loan_calc import Buyer
+from app.domain.policy_loans import HomeStatus
 from app.schemas.chat import LoanCalcArgs
-from app.schemas.loan import LoanEstimateRequest
-from app.services.loan import estimate
+from app.schemas.loan import (
+    LoanEstimateRequest,
+    LoanOptionsRequest,
+    LoanOptionsResponse,
+    SituationIn,
+)
+from app.services.loan import estimate, options
 from app.services.search import search
 
 TOOL_LOAN_CALC = "loan_calc"
@@ -71,6 +78,44 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
     return ResolvedRegion(region.code, full)
 
 
+def _options_request(inputs: dict[str, Any]) -> LoanOptionsRequest | None:
+    """영수증 입력 → 정책대출 비교 요청. 입력창의 내 정보가 없으면 None(정책대출은 상황 없이 판단하지 않음)."""
+    if inputs.get("situation") is None:
+        return None
+    return LoanOptionsRequest(
+        region_code=inputs["region_code"],
+        savings=inputs["savings"],
+        annual_income=inputs["annual_income"],
+        other_monthly_payment=inputs["other_monthly_payment"],
+        rate=inputs["rate"],
+        product=inputs["product"],
+        years=inputs["years"],
+        situation=SituationIn.model_validate(inputs["situation"]),
+    )
+
+
+def _policy_summary(o: LoanOptionsResponse) -> dict[str, Any]:
+    """답변 쓰기에 넘길 정책대출 요약: 가능한(ok) 것 중 가장 유리한 하나. 은행이 더 크거나 없으면 이름 null.
+    확인 필요·안 됨의 자세한 조건은 화면 비교 카드가 보여 준다(LLM에 넘기지 않아 금액이 섞이지 않게)."""
+    best = next((p for p in o.policy if p.key == o.best), None)
+    area = best.max_area_m2 if best else None
+    return {
+        "policy_best": best.name if best else None,
+        "policy_max_price": best.max_price if best else None,
+        "policy_loan": best.loan if best else None,
+        "policy_rate": best.rate if best else None,
+        # 85.0 → 85(글에 "85.0㎡"로 쓰지 않게)
+        "policy_area_m2": int(area) if area is not None and area.is_integer() else area,
+        "policy_check": [p.name for p in o.policy if p.status == "check"],
+    }
+
+
+async def options_for(receipt: Receipt) -> LoanOptionsResponse | None:
+    """화면 비교 카드: 영수증과 같은 입력으로 계산(결정적이라 영수증 요약과 같다)."""
+    req = _options_request(receipt.inputs)
+    return await options(req) if req is not None else None
+
+
 async def _run(inputs: dict[str, Any]) -> tuple[dict[str, Any], str]:
     req = LoanEstimateRequest(
         region_code=inputs["region_code"],
@@ -78,17 +123,38 @@ async def _run(inputs: dict[str, Any]) -> tuple[dict[str, Any], str]:
         annual_income=inputs["annual_income"],
         other_monthly_payment=inputs["other_monthly_payment"],
         buyer=Buyer.FIRST_HOME if inputs["first_home"] else Buyer.NO_HOME,
+        no_home_household_head=inputs.get("no_home_household_head", False),
         rate=inputs["rate"],
         product=inputs["product"],
         years=inputs["years"],
     )
     r = await estimate(req)
     data = r.model_dump(mode="json")
-    return {k: data[k] for k in _OUTPUT_KEYS}, r.rules_version
+    out = {k: data[k] for k in _OUTPUT_KEYS}
+    if (oreq := _options_request(inputs)) is not None:
+        out |= _policy_summary(await options(oreq))
+    return out, r.rules_version
 
 
 async def loan_calc(session: AsyncSession, args: LoanCalcArgs) -> Receipt:
     region = await resolve_region(session, args.region_name)
+    if args.situation is not None and args.situation.home in (
+        HomeStatus.ONE_HOME,
+        HomeStatus.MULTI,
+    ):
+        # 집을 유지한 채 추가로 사는 경우: 계산기가 다루지 않는다. 정책대출이 안 되는 이유도 계산 규칙에서 그대로
+        o = await options(
+            LoanOptionsRequest(
+                region_code=region.code,
+                savings=args.savings,
+                annual_income=args.annual_income,
+                other_monthly_payment=args.other_monthly_payment,
+                situation=args.situation,
+            )
+        )
+        reasons = list(dict.fromkeys(r for p in o.policy for r in p.reasons))
+        lines = [o.bank_note or "", *(f"정책대출: {r}" for r in reasons)]
+        raise CalcRefusedError("\n".join(x for x in lines if x))
     inputs = {
         **args.model_dump(mode="json"),
         "region_code": region.code,

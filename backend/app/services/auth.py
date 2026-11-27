@@ -35,7 +35,10 @@ SESSION_COOKIE = "hm_session"
 LOGIN_COOKIE = "hm_login"  # 로그인을 시작한 브라우저 표시(state 값, 10분)
 SESSION_DAYS = 30
 STATE_TTL_S = 10 * 60
-POLICY_VERSION = "2026-11-27"  # docs/privacy-policy.md 버전(2026-11-27: 상담 답 평가·이용 통계 추가 → 다음 로그인 때 다시 동의)
+# docs/privacy-policy.md 버전. 바꾸면 다음 로그인 때 다시 동의를 받는다
+# (2026-11-28: 상담 전 설문·자산 암호화 저장·민감정보 별도 동의, 2026-11-28.2: 재리 꾸미기 아이템(옷장),
+#  2026-11-28.3: 저장 동의를 "내 정보 저장" 하나로, 민감정보는 저장하지 않음)
+POLICY_VERSION = "2026-11-28.3"
 
 
 class AuthError(Exception):

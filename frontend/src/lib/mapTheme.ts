@@ -139,7 +139,7 @@ export function budgetThemeHint(t: MapTheme): string | null {
     const [, a, b] = hexToOklab(c);
     return Math.hypot(a, b) >= 0.04;
   });
-  return vivid ? null : "회색에 가까워 '예산 안 거래 없음(회색)'과 구분이 어려워요.";
+  return vivid ? null : "회색에 가까워 '거래 없음' 칸과 헷갈려요.";
 }
 
 /**
@@ -155,13 +155,13 @@ export function themeSelectionColor(ramp: readonly string[], assist = false): st
   return chroma > 0.04 && hue >= 220 && hue <= 290 ? SELECTION_COLOR_ON_BLUE : SELECTION_COLOR;
 }
 
-/** 직접 고른 두 색에 대한 안내(없으면 null): 너무 비슷하거나, 낮은 값 색이 더 진할 때 */
+/** 직접 고른 두 색에 대한 안내(없으면 null): 너무 비슷하거나, 낮은 값 색이 더 진할 때. 안내는 한 문장, 한 줄(사용자 요청 2026-11-27) */
 export function customThemeHint(t: MapTheme): string | null {
   if (t.preset !== "custom") return null;
   const p = hexToOklab(t.low);
   const q = hexToOklab(t.high);
   if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.12) return "두 색이 비슷해 단계가 잘 구분되지 않아요.";
-  if (p[0] < q[0]) return "낮은 값 색이 더 진해요. 값이 높은 곳이 옅게 보입니다.";
+  if (p[0] < q[0]) return "낮은 값이 더 진하게 보여요.";
   return null;
 }
 

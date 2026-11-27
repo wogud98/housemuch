@@ -161,3 +161,72 @@ async def test_deleting_account_removes_favorites(
     await client.post("/me/favorites", json={"complex_id": apt_id}, headers=CSRF)
     assert (await client.delete("/auth/account", headers=CSRF)).status_code == 204
     assert await session.scalar(select(func.count()).select_from(Favorite)) == 0
+
+
+async def test_new_and_record_high_badges(
+    ctx: tuple[AsyncClient, AsyncSession, int, str, str],
+) -> None:
+    """NEW = 최근 하루 안에 올라온 거래, 신고가 = 최근 5주 안 거래끼리 비교해 같은 단지·면적의 앞 거래보다 비쌈."""
+    from datetime import UTC, datetime
+
+    client, session, apt_id, mine, _ = ctx
+    client.cookies.set("hm_session", mine)
+    await client.post("/me/favorites", json={"complex_id": apt_id}, headers=CSRF)
+    await client.post("/me/favorites", json={"region_code": DONG}, headers=CSRF)
+
+    def badges(items: list[dict]) -> dict[str, tuple[int, bool]]:  # type: ignore[type-arg]
+        return {
+            "complex" if i["complex_id"] else "region": (i["new_trades"], i["new_high"])
+            for i in items
+        }
+
+    # 10일 전 6억 2천: 5주 안 앞 거래가 없다(40일 전은 5주 밖) → 신고가 아님. 올라온 때가 없어 NEW도 아님
+    first = (await client.get("/me/favorites")).json()["items"]
+    assert badges(first) == {"complex": (0, False), "region": (0, False)}
+
+    now = datetime.now(UTC)
+    for n, (days, price, seen, canceled) in enumerate(
+        [
+            (300, 900_000_000, None, False),  # 5주 밖의 더 비싼 거래는 비교하지 않는다
+            (
+                3,
+                700_000_000,
+                now,
+                False,
+            ),  # 오늘 올라온 신고가(5주 안 앞 거래 10일 전 6억 2천보다 비쌈)
+            (2, 9_000_000_000, now, True),  # 해제된 거래는 NEW·신고가 모두 아님
+        ]
+    ):
+        session.add(
+            Trade(
+                dedup_key=f"n{n}",
+                housing_type=HousingType.APARTMENT,
+                region_code=DONG,
+                complex_id=apt_id,
+                deal_date=date.today() - timedelta(days=days),
+                price_krw=price,
+                area_m2=Decimal("84.00"),
+                floor=5,
+                deal_kind=DealKind.BROKERED,
+                canceled=canceled,
+                first_seen_at=seen,
+            )
+        )
+    await session.flush()
+    after = (await client.get("/me/favorites")).json()["items"]
+    assert badges(after) == {"complex": (1, True), "region": (1, True)}
+    # 그 거래도 보여 준다(누르면 그 단지를 연다): 단지 이름·면적·층·가격, NEW·신고가 표시
+    news = next(i for i in after if i["complex_id"])["news"]
+    assert [
+        (
+            n["complex_id"],
+            n["complex_name"],
+            n["price_krw"],
+            n["area_m2"],
+            n["floor"],
+            n["is_new"],
+            n["is_high"],
+        )
+        for n in news
+    ] == [(apt_id, "봉명아파트", 700_000_000, 84.0, 5, True, True)]
+    assert next(i for i in after if i["region_code"])["news"] == news  # 지역(봉명동)도 같은 거래

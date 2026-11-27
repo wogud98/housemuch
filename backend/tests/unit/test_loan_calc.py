@@ -121,3 +121,51 @@ def test_invalid_inputs() -> None:
         calculate(LoanInput(SEOUL, savings=-1, annual_income=0), RULES, TODAY)
     with pytest.raises(ValueError):
         calculate(LoanInput(SEOUL, savings=0, annual_income=0, product="nope"), RULES, TODAY)
+
+
+# ── 서민·실수요자 단계(규제지역 LTV 60%, 금융위 「10.15 대책」 FAQ 주5, research/A L6) ──────────
+def _seoul(savings: int, income: int, **kw: object) -> LoanInput:
+    return LoanInput(SEOUL, savings=savings, annual_income=income, **kw)  # type: ignore[arg-type]
+
+
+def test_low_income_owner_gets_60_percent_in_regulated_area() -> None:
+    # 모은 돈 2억, 소득 8천만, 집 없는 세대주: P - 2억 ≤ 0.6P → P ≤ 5억(대출 3억, DSR 한도 약 4억 안)
+    r = calculate(_seoul(2 * EOK, 8_000 * MAN, no_home_household_head=True), RULES, TODAY)
+    assert r.ltv_rate == 0.6 and r.max_price == 5 * EOK and r.binding is Binding.LTV
+    assert any("서민·실수요자" in n for n in r.notes)
+    assert any("85466" in s.url for s in r.sources)  # 근거: 10.15 대책 FAQ
+
+
+def test_low_income_owner_needs_every_condition() -> None:
+    # 세대주가 아니거나(모르면 False) 소득이 9천만원을 넘으면 기본 40%: P ≤ 2억/0.6 ≈ 3.33억
+    for inp in (
+        _seoul(2 * EOK, 8_000 * MAN),
+        _seoul(2 * EOK, 9_000 * MAN + 1, no_home_household_head=True),
+    ):
+        r = calculate(inp, RULES, TODAY)
+        assert r.ltv_rate == 0.4
+        assert r.max_price == pytest.approx(int(2 * EOK / 0.6), abs=MAN)
+
+
+def test_low_income_owner_stops_at_house_price_limit() -> None:
+    # 모은 돈 3.6억, 소득 9천만: 60%면 9억까지 되지만 단계는 집값 8억 이하에만 → 8억에서 멈춘다
+    # (8억 넘는 집은 40%: P ≤ 3.6억/0.6 = 6억이라 그보다 비싼 집은 안 됨)
+    r = calculate(_seoul(36_000 * MAN, 9_000 * MAN, no_home_household_head=True), RULES, TODAY)
+    assert r.max_price == 8 * EOK and r.ltv_rate == 0.6
+
+
+def test_first_home_keeps_70_percent_with_household_head() -> None:
+    r = calculate(
+        _seoul(2 * EOK, 8_000 * MAN, buyer=Buyer.FIRST_HOME, no_home_household_head=True),
+        RULES,
+        TODAY,
+    )
+    assert r.ltv_rate == 0.7
+
+
+def test_unknown_eligibility_is_rejected_not_ignored() -> None:
+    rules = json.loads(json.dumps(RULES))
+    tier = next(x for x in rules["ltv"] if x.get("tier") == "low_income_owner")
+    tier["eligibility"]["max_net_assets"] = 1  # 계산기가 모르는 요건
+    with pytest.raises(RuleError):
+        calculate(_seoul(2 * EOK, 8_000 * MAN, no_home_household_head=True), rules, TODAY)

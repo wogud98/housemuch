@@ -1,7 +1,7 @@
 """실거래 원본·정제 거래·단지 테이블 쓰기."""
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import case, delete, exists, func, select, tuple_, update
@@ -102,20 +102,37 @@ async def upsert_complexes(
     return found
 
 
+def _month(housing_type: HousingType, sigungu_code: str, deal_ym: str) -> list[Any]:
+    """한 유형·한 시·군·구·한 달의 거래 조건(지우기·처음 본 때 읽기가 같은 범위를 쓰게 한 곳에)."""
+    year, month = int(deal_ym[:4]), int(deal_ym[4:])
+    start = date(year, month, 1)
+    end = date(year + month // 12, month % 12 + 1, 1)
+    return [
+        Trade.housing_type == housing_type,
+        Trade.region_code.between(*code_range(sigungu_code)),
+        Trade.deal_date >= start,
+        Trade.deal_date < end,
+    ]
+
+
+async def first_seen_map(
+    session: AsyncSession, housing_type: HousingType, sigungu_code: str, deal_ym: str
+) -> dict[str, datetime | None]:
+    """지우기 전 그 달 거래의 dedup_key → 처음 본 때. 다시 넣을 때 이어 줘서 매일 모든 거래가 NEW가 되지 않게 한다."""
+    rows = await session.execute(
+        select(Trade.dedup_key, Trade.first_seen_at).where(
+            *_month(housing_type, sigungu_code, deal_ym)
+        )
+    )
+    return {k: v for k, v in rows.all()}
+
+
 async def delete_month(
     session: AsyncSession, housing_type: HousingType, sigungu_code: str, deal_ym: str
 ) -> int:
     """한 유형·한 시·군·구·한 달의 거래를 모두 지운다. 새로 받은 전체로 교체하기 직전에 부른다."""
-    year, month = int(deal_ym[:4]), int(deal_ym[4:])
-    start = date(year, month, 1)
-    end = date(year + month // 12, month % 12 + 1, 1)
     result = await session.execute(
-        delete(Trade).where(
-            Trade.housing_type == housing_type,
-            Trade.region_code.between(*code_range(sigungu_code)),
-            Trade.deal_date >= start,
-            Trade.deal_date < end,
-        )
+        delete(Trade).where(*_month(housing_type, sigungu_code, deal_ym))
     )
     return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
@@ -126,11 +143,15 @@ async def upsert_trades(
     *,
     raw_trade_id: int,
     complex_ids: dict[ComplexKey, int],
+    first_seen: dict[str, datetime | None] | None = None,
+    seen_now: datetime | None = None,
 ) -> int:
     """정제 거래를 저장한다. 보통은 delete_month 직후라 새로 넣기만 한다.
 
-    dedup_key가 이미 있으면(같은 달을 지우지 않고 다시 넣는 경우) 바뀔 수 있는 값만 갱신한다.
+    dedup_key가 이미 있으면(같은 달을 지우지 않고 다시 넣는 경우) 바뀔 수 있는 값만 갱신한다(처음 본 때는 그대로).
+    처음 본 때: first_seen(지우기 전 값)에 있으면 그 값, 없으면 seen_now(매일 재수집일 때만, 일괄 수집은 None).
     """
+    first_seen = first_seen or {}
     if not records:
         return 0
     unique = {r.dedup_key: r for r in records}
@@ -154,6 +175,7 @@ async def upsert_trades(
             "canceled": r.canceled,
             "canceled_on": r.canceled_on,
             "raw_trade_id": raw_trade_id,
+            "first_seen_at": first_seen[r.dedup_key] if r.dedup_key in first_seen else seen_now,
         }
         for r in unique.values()
     ]

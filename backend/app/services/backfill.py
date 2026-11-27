@@ -8,6 +8,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +48,7 @@ async def backfill(
     months: Sequence[str],
     housing_types: Sequence[HousingType],
     resume: bool = True,
+    seen_now: datetime | None = None,
 ) -> BackfillResult:
     result = BackfillResult()
     sigungus = await region_repo.list_trade_sigungu_codes(session)
@@ -68,7 +70,9 @@ async def backfill(
                     result.skipped += 1
                     continue
                 try:
-                    r = await ingest_month(session, client, htype, sgg, ym, index=index)
+                    r = await ingest_month(
+                        session, client, htype, sgg, ym, index=index, seen_now=seen_now
+                    )
                 except DatagoError as e:
                     await session.rollback()
                     if QUOTA_ERROR in str(e):

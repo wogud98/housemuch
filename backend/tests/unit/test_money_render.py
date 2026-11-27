@@ -1,6 +1,6 @@
 """금액은 코드만 쓴다(domain/money_render.py): 자리 표시 만들기·채우기."""
 
-from app.domain.money_render import fill, mask, money_table, won
+from app.domain.money_render import fill, mask, money_table, percent, with_percents, won
 
 
 def test_won_formats() -> None:
@@ -32,3 +32,19 @@ def test_mask_hides_money_only() -> None:
         {"max_price": 468_590_000, "rate": 0.0498, "binding": "dsr"}, {"max_price": "집값"}, "1"
     )
     assert masked == {"max_price": "{{집값1}}", "rate": 0.0498, "binding": "dsr"}
+
+
+def test_rates_go_to_llm_as_percent_text() -> None:
+    # LLM이 소수를 퍼센트로 바꾸는 계산을 하지 않게 글로 넘긴다
+    assert percent(0.0498) == "4.98%" and percent(0.7) == "70%" and percent(0.0265) == "2.65%"
+    out = with_percents(
+        {"rate": 0.0498, "policy_rate": 0.0265, "ltv_rate": 0.7, "max_price": 5, "x": True}
+    )
+    assert out == {
+        "rate": "4.98%",
+        "policy_rate": "2.65%",
+        "ltv_rate": "70%",
+        "max_price": 5,
+        "x": True,
+    }
+    assert with_percents({"policy_rate": None}) == {"policy_rate": None}

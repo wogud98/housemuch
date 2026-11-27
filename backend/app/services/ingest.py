@@ -6,11 +6,13 @@
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.datago import TRADE_APIS, DatagoClient
+from app.clients.datago import TRADE_APIS, DatagoClient, TradePage
 from app.domain.housing import HousingType, RegionLevel, level_of, validate_region_code
 from app.domain.regions import RegionIndex
 from app.domain.trade_mapping import TradeRecord, assign_dedup_keys, map_item
@@ -68,13 +70,33 @@ async def ingest_month(
     deal_ym: str,
     *,
     index: RegionIndex | None = None,
+    seen_now: datetime | None = None,
 ) -> IngestResult:
     """한 유형·한 시·군·구·한 달을 받아 그 달의 거래를 통째로 교체한다.
 
     거래마다 상태를 갱신하지 않고 통째로 교체하는 이유: API는 해제된 신고와 다시 한 신고를 둘 다 주고,
     거래 고유번호가 없어서 "같은 거래"를 확실히 가려낼 수 없다. 최신 응답 전체를 그대로 저장하는 쪽이
     가장 정확하다(ADR-0002). 지우기와 넣기는 한 트랜잭션이라, 중간에 실패하면 이전 상태가 그대로 남는다.
+    seen_now: 매일 재수집이면 지금 시각 → 처음 보는 거래의 "처음 본 때"(즐겨찾기 NEW). 과거 일괄 수집은 None.
     """
+    pages = [p async for p in client.iter_trade_pages(housing_type, sigungu_code, deal_ym)]
+    return await store_month(
+        session, housing_type, sigungu_code, deal_ym, pages, index=index, seen_now=seen_now
+    )
+
+
+async def store_month(
+    session: AsyncSession,
+    housing_type: HousingType,
+    sigungu_code: str,
+    deal_ym: str,
+    pages: Sequence[TradePage],
+    *,
+    index: RegionIndex | None = None,
+    seen_now: datetime | None = None,
+) -> IngestResult:
+    """받은 응답 페이지(원본)를 저장하고 정제해 그 달의 거래를 통째로 교체한다.
+    API로 받은 페이지(ingest_month)와 다른 DB에서 옮겨 온 원본 페이지(services/history_transfer)가 같은 길로 저장된다."""
     # 일괄 수집에서는 index를 한 번 만들어 넘겨받는다(매번 2만 행을 다시 읽지 않도록).
     index = index or await region_repo.load_region_index(session)
     if len(index) == 0:
@@ -84,7 +106,7 @@ async def ingest_month(
     api = TRADE_APIS[housing_type]
     records: list[TradeRecord] = []
     raw_ids: list[int] = []
-    async for page in client.iter_trade_pages(housing_type, sigungu_code, deal_ym):
+    for page in pages:
         result.pages += 1
         result.items += len(page.items)
         raw_ids.append(
@@ -107,11 +129,14 @@ async def ingest_month(
             records.append(map_item(item, housing_type, code))
 
     records = assign_dedup_keys(records)
+    # 통째로 교체하더라도 "처음 본 때"는 이어 준다(지우기 전에 읽어 둠)
+    first_seen = await trade_repo.first_seen_map(session, housing_type, sigungu_code, deal_ym)
     await trade_repo.delete_month(session, housing_type, sigungu_code, deal_ym)
     complex_ids = await trade_repo.upsert_complexes(session, records)
     # raw_trade_id는 그 달의 첫 페이지를 가리킨다(원본은 페이지 단위로 남아 있다).
     result.saved = await trade_repo.upsert_trades(
-        session, records, raw_trade_id=raw_ids[0], complex_ids=complex_ids
+        session, records, raw_trade_id=raw_ids[0], complex_ids=complex_ids,
+        first_seen=first_seen, seen_now=seen_now,
     ) if raw_ids else 0  # fmt: skip
     await session.commit()
 

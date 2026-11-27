@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import date
+from sys import intern
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
@@ -59,8 +60,13 @@ async def fetch_trades_for_stats(
         Trade.deal_date >= window_start(base_ym),
         Trade.deal_date < window_end_exclusive(base_ym),
     )
-    rows = await session.execute(stmt)
-    return [TradeForStats(*row) for row in rows]
+    # 조금씩 흘려 받는다: 결과 전체를 한 번 더 들고 있지 않게(서울 1년치 수십만 건, 2026-11-28 메모리 측정)
+    result = await session.stream(stmt.execution_options(yield_per=5_000))
+    # 지역 코드 글자는 같은 것을 하나만 두고(intern), 면적은 실수로: 거래 수십만 건이라 한 건당 바이트가 크게 쌓인다
+    return [
+        TradeForStats(intern(rc), ht, d, p, float(a) if a is not None else None, c)
+        async for rc, ht, d, p, a, c in result
+    ]
 
 
 async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat]) -> int:
@@ -173,13 +179,15 @@ async def dong_prices(
     housing_type: HousingType,
     base_ym: str,
     min_area_m2: int | None = None,
+    max_area_m2: int | None = None,
 ) -> dict[str, list[int]]:
     """읍·면·동 코드 앞 8자리 → 최근 12개월 유효 거래 가격(원) 오름차순 목록("살 수 있는 곳" 재료).
 
-    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2가 있으면 그 면적 이상 거래만
+    취소된 거래는 뺀다(시세 집계와 같은 기준). min_area_m2·max_area_m2가 있으면 그 면적 안 거래만
     (전용면적이 없는 단독·다가구는 연면적으로). 예산별 비율은 이 목록으로 서비스가 센다(services/stats.py).
     """
     dong = func.left(Trade.region_code, 8).label("dong")
+    area = func.coalesce(Trade.area_m2, Trade.total_floor_area_m2)
     stmt = (
         select(dong, func.array_agg(aggregate_order_by(Trade.price_krw, Trade.price_krw)))
         .where(
@@ -187,11 +195,8 @@ async def dong_prices(
             Trade.canceled.is_(False),
             Trade.deal_date >= window_start(base_ym),
             Trade.deal_date < window_end_exclusive(base_ym),
-            *(
-                [func.coalesce(Trade.area_m2, Trade.total_floor_area_m2) >= min_area_m2]
-                if min_area_m2
-                else []
-            ),
+            *([area >= min_area_m2] if min_area_m2 else []),
+            *([area <= max_area_m2] if max_area_m2 else []),
         )
         .group_by(dong)
     )
