@@ -21,7 +21,6 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 
 from app.domain.housing import STAT_LEVELS, HousingType, RegionLevel, region_code_at
 
@@ -30,7 +29,7 @@ HIGH_DISPERSION_CV = 0.35  # 임시값 (T-004에서 확정)
 PERIOD_STEPS_MONTHS = (3, 6, 12)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TradeForStats:
     """집계에 필요한 거래 정보만 담은 값 객체. DB 모델과 분리해 domain을 순수하게 유지한다."""
 
@@ -38,14 +37,16 @@ class TradeForStats:
     housing_type: HousingType
     deal_date: date
     price_krw: int
-    area_m2: Decimal | None  # 전용면적. 단독·다가구는 None
+    area_m2: (
+        float | None
+    )  # 전용면적(㎡). 단독·다가구는 None. 계산에는 실수로만 써서 읽을 때 바꾼다(메모리)
     canceled: bool
 
     @property
     def price_per_m2(self) -> float | None:
         if self.area_m2 is None:
             return None
-        return self.price_krw / float(self.area_m2)
+        return self.price_krw / self.area_m2
 
 
 @dataclass(frozen=True)

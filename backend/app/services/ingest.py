@@ -6,12 +6,13 @@
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.datago import TRADE_APIS, DatagoClient
+from app.clients.datago import TRADE_APIS, DatagoClient, TradePage
 from app.domain.housing import HousingType, RegionLevel, level_of, validate_region_code
 from app.domain.regions import RegionIndex
 from app.domain.trade_mapping import TradeRecord, assign_dedup_keys, map_item
@@ -78,6 +79,24 @@ async def ingest_month(
     가장 정확하다(ADR-0002). 지우기와 넣기는 한 트랜잭션이라, 중간에 실패하면 이전 상태가 그대로 남는다.
     seen_now: 매일 재수집이면 지금 시각 → 처음 보는 거래의 "처음 본 때"(즐겨찾기 NEW). 과거 일괄 수집은 None.
     """
+    pages = [p async for p in client.iter_trade_pages(housing_type, sigungu_code, deal_ym)]
+    return await store_month(
+        session, housing_type, sigungu_code, deal_ym, pages, index=index, seen_now=seen_now
+    )
+
+
+async def store_month(
+    session: AsyncSession,
+    housing_type: HousingType,
+    sigungu_code: str,
+    deal_ym: str,
+    pages: Sequence[TradePage],
+    *,
+    index: RegionIndex | None = None,
+    seen_now: datetime | None = None,
+) -> IngestResult:
+    """받은 응답 페이지(원본)를 저장하고 정제해 그 달의 거래를 통째로 교체한다.
+    API로 받은 페이지(ingest_month)와 다른 DB에서 옮겨 온 원본 페이지(services/history_transfer)가 같은 길로 저장된다."""
     # 일괄 수집에서는 index를 한 번 만들어 넘겨받는다(매번 2만 행을 다시 읽지 않도록).
     index = index or await region_repo.load_region_index(session)
     if len(index) == 0:
@@ -87,7 +106,7 @@ async def ingest_month(
     api = TRADE_APIS[housing_type]
     records: list[TradeRecord] = []
     raw_ids: list[int] = []
-    async for page in client.iter_trade_pages(housing_type, sigungu_code, deal_ym):
+    for page in pages:
         result.pages += 1
         result.items += len(page.items)
         raw_ids.append(

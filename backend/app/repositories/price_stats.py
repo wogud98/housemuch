@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import date
+from sys import intern
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
@@ -59,8 +60,13 @@ async def fetch_trades_for_stats(
         Trade.deal_date >= window_start(base_ym),
         Trade.deal_date < window_end_exclusive(base_ym),
     )
-    rows = await session.execute(stmt)
-    return [TradeForStats(*row) for row in rows]
+    # 조금씩 흘려 받는다: 결과 전체를 한 번 더 들고 있지 않게(서울 1년치 수십만 건, 2026-11-28 메모리 측정)
+    result = await session.stream(stmt.execution_options(yield_per=5_000))
+    # 지역 코드 글자는 같은 것을 하나만 두고(intern), 면적은 실수로: 거래 수십만 건이라 한 건당 바이트가 크게 쌓인다
+    return [
+        TradeForStats(intern(rc), ht, d, p, float(a) if a is not None else None, c)
+        async for rc, ht, d, p, a, c in result
+    ]
 
 
 async def upsert_price_stats(session: AsyncSession, stats: Sequence[RegionStat]) -> int:
