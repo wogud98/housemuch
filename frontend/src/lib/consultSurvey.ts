@@ -158,9 +158,9 @@ const HOME_LABEL: Record<HomeStatus, string> = {
   multi: "2채 이상",
 };
 
-/** 마이페이지 한 줄 요약(예: "집 없음 · 세대주 · 신혼 · 자녀 1명"). 아직 안 적었으면 null */
+/** 한 줄 요약(예: "집 없음 · 세대주 · 신혼 · 자녀 1명", 마이페이지·예산 패널). 보유 주택도 안 골랐으면 null */
 export function summaryOf(a: SurveyAnswers): string | null {
-  if (!isComplete(a) || !a.home) return null;
+  if (!a.home) return null;
   const parts = [HOME_LABEL[a.home]];
   if (a.head === "yes") parts.push("세대주");
   if (a.first === "yes") parts.push("생애최초");

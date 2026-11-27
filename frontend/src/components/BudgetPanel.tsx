@@ -5,10 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import InfoNote from "@/components/InfoNote";
 import PanelIconButton from "@/components/PanelIconButton";
 import MorphBox from "@/components/MorphBox";
+import ConsultSurvey from "@/components/ConsultSurvey";
 import Segment from "@/components/Segment";
 import { formatArea, useAreaUnit } from "@/lib/areaUnit";
 import Term from "@/components/Term";
 import { estimateLoan, type LoanBuyer, type LoanEstimate, type LoanProduct } from "@/lib/api";
+import { editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
+import { summaryOf, type SurveyAnswers } from "@/lib/consultSurvey";
 import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
 import { loadBudgetInputs, saveBudgetInputs } from "@/lib/budgetInputs";
 import { formatKrwExact } from "@/lib/colors";
@@ -66,10 +69,20 @@ export default function BudgetPanel({
 }) {
   // 처음 값: 로그인해 있는 동안 이 브라우저에 남긴 입력(없으면 기본값). 이 패널은 로그인 뒤에만 열린다
   const [initial] = useState(loadBudgetInputs);
-  const [savings, setSavings] = useState(initial.savings);
-  const [income, setIncome] = useState(initial.income);
-  const [other, setOther] = useState(initial.other);
-  const [buyer, setBuyer] = useState<LoanBuyer>(initial.buyer);
+  // 자산·소득과 내 상황 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
+  const profile = useConsultProfile();
+  const [linked, setLinked] = useState(initial.linked);
+  const [own, setOwn] = useState<SurveyAnswers>(initial.answers);
+  const [editing, setEditing] = useState(false);
+  const a = linked ? profile.answers : own;
+  const setA = (next: SurveyAnswers) => (linked ? editAnswers(next) : setOwn(next));
+  const { savings, income, other } = a;
+  const setSavings = (v: string) => setA({ ...a, savings: v });
+  const setIncome = (v: string) => setA({ ...a, income: v });
+  const setOther = (v: string) => setA({ ...a, other: v });
+  // 은행 계산의 차주 유형은 조건에서 한 곳에서만: 생애최초·집 없는 세대주는 '예'일 때만(모름은 낮은 LTV)
+  const buyer: LoanBuyer = a.first === "yes" && a.home === "no_home" ? "first_home" : "no_home";
+  const householdHead = a.home === "no_home" && a.head === "yes";
   const areaUnit = useAreaUnit(); // 최소 면적 선택의 표기(㎡/평)
   const [rateInput, setRateInput] = useState(initial.rateInput); // 비우면 서버 기본 금리
   const [product, setProduct] = useState<LoanProduct>(initial.product);
@@ -77,8 +90,8 @@ export default function BudgetPanel({
   // 지도 히트맵에서 셀 거래의 최소 면적(0 = 전체). 원룸·소형 거래로 비율이 부풀려지는 것을 거를 때
   const [minArea, setMinArea] = useState<0 | 59 | 84>(initial.minArea);
   useEffect(() => {
-    saveBudgetInputs({ savings, income, other, buyer, rateInput, product, years, minArea });
-  }, [savings, income, other, buyer, rateInput, product, years, minArea]);
+    saveBudgetInputs({ linked, answers: own, rateInput, product, years, minArea });
+  }, [linked, own, rateInput, product, years, minArea]);
   // 왼쪽으로 밀어 넣기(지도를 넓게 볼 때). 입력과 지도 색칠은 그대로 유지된다
   const [result, setResult] = useState<LoanEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +118,7 @@ export default function BudgetPanel({
             annual_income: manToWon(income),
             other_monthly_payment: manToWon(other),
             buyer,
+            no_home_household_head: householdHead,
             rate: rate !== undefined && Number.isFinite(rate) ? rate : undefined,
             product,
             years,
@@ -134,7 +148,7 @@ export default function BudgetPanel({
       controller.abort();
       window.clearTimeout(t);
     };
-  }, [regionCode, savings, income, other, buyer, rateInput, product, years, minArea]);
+  }, [regionCode, savings, income, other, buyer, householdHead, rateInput, product, years, minArea]);
 
   const provisional = result?.notes.filter((n) => n.includes("예고")) ?? [];
   const stressSources = result?.sources.filter((s) => s.title.includes("스트레스")) ?? [];
@@ -176,8 +190,12 @@ export default function BudgetPanel({
           <h2 className="text-[26px] font-bold tracking-[-0.03em]">내 예산</h2>
           {/* 안내는 창 크기와 상관없이 문장마다 한 줄(줄바꿈 없이, 사용자 요청 2026-11-26) */}
           <p className="mt-0.5 flex flex-col whitespace-nowrap text-[11px] tracking-[-0.01em] text-[#6e6e73]">
-            <span>입력값은 서버에 저장하지 않습니다.</span>
-            <span>이 브라우저에만 남고, 로그아웃하면 지워집니다.</span>
+            {(linked
+              ? ["상담 입력과 같은 값을 써요."]
+              : ["입력값은 서버에 저장하지 않습니다.", "이 브라우저에만 남고, 로그아웃하면 지워집니다."]
+            ).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </p>
         </div>
         <PanelIconButton
@@ -191,23 +209,49 @@ export default function BudgetPanel({
         </PanelIconButton>
       </div>
 
+      {editing ? (
+        <ConsultSurvey
+          initial={{ answers: a, consent: profile.consent }}
+          showConsent={linked}
+          amountsSavingAvailable={profile.amountsSavingAvailable}
+          submitLabel="적용"
+          onSubmit={async (next, consent) => {
+            if (linked) {
+              const msg = await submitSurvey(next, consent);
+              if (!msg) setEditing(false);
+              return msg;
+            }
+            setOwn(next);
+            setEditing(false);
+            return null;
+          }}
+        />
+      ) : (
       <form className="flex flex-col gap-3.5 px-4 pb-4" onSubmit={(e) => e.preventDefault()}>
         <div className="hm-group divide-y divide-black/[0.06] overflow-hidden">
-          <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
-          <MoneyRow label="연소득 (부부 합산 가능)" value={income} onChange={setIncome} />
-          <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
           <label className="flex min-h-[46px] items-center justify-between px-4 text-[15px]">
-            <span>
-              <Term k="firstHome">생애최초</Term> 구입
-            </span>
+            <span>상담 입력과 연동</span>
             <input
               type="checkbox"
               role="switch"
-              checked={buyer === "first_home"}
-              onChange={(e) => setBuyer(e.target.checked ? "first_home" : "no_home")}
+              checked={linked}
+              onChange={(e) => setLinked(e.target.checked)}
               className="h-[31px] w-[51px] cursor-pointer appearance-none rounded-full bg-[#e9e9eb] transition-colors before:block before:size-[27px] before:translate-x-[2px] before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-[#34c759] checked:before:translate-x-[22px]"
             />
           </label>
+          <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
+          <MoneyRow label="연소득 (부부 합산 가능)" value={income} onChange={setIncome} />
+          <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
+          {/* 내 상황 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
+          <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[15px]">
+            <span className="min-w-0">
+              <span className="block">내 상황</span>
+              <span className="block truncate text-[12px] text-[#6e6e73]">{summaryOf(a) ?? "조건을 고르면 더 정확해요"}</span>
+            </span>
+            <button type="button" onClick={() => setEditing(true)} className="flex-none text-[13px] font-semibold text-[#0066cc] hover:underline">
+              조건
+            </button>
+          </div>
         </div>
 
         <div className="hm-group divide-y divide-black/[0.06] overflow-hidden">
@@ -362,6 +406,7 @@ export default function BudgetPanel({
           </span>
         </div>
       </form>
+      )}
       </section>
     </div>
   );

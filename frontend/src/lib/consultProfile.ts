@@ -132,6 +132,17 @@ export async function submitSurvey(answers: SurveyAnswers, consent: SurveyConsen
   }
 }
 
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 예산 패널(연동)에서 고친 값: 바로 반영하고, 저장에 동의했으면 입력을 멈추고 1초 뒤 서버에 한 번 */
+export function editAnswers(answers: SurveyAnswers): void {
+  set({ answers });
+  writeLocal(state);
+  if (!state.consent.situation) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void submitSurvey(state.answers, state.consent), 1000);
+}
+
 /** 90일 재확인에서 "그대로": 같은 값으로 다시 저장해 확인한 때를 새로 한다 */
 export const confirmUnchanged = () => submitSurvey(state.answers, state.consent);
 

@@ -253,6 +253,7 @@ export interface LoanEstimateRequest {
   annual_income: number;
   other_monthly_payment: number;
   buyer: LoanBuyer;
+  no_home_household_head?: boolean; // 집 없는 세대주(서민·실수요자 단계 요건)
   rate?: number; // 없으면 서버 기본값
   product?: LoanProduct;
   years?: 30 | 40;
