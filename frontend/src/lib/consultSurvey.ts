@@ -1,5 +1,5 @@
 /**
- * 상담 전 설문 "내 상황"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
+ * 상담 전 설문 "내 정보"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
  * 화면은 "예/아니오/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
  */
 import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus, LoanValues } from "@/lib/api";
@@ -29,10 +29,10 @@ export interface SurveyAnswers {
   other: string;
 }
 
+/** 저장 동의: "내 정보 저장" 하나(자산·소득은 암호화, 키가 있을 때). 민감정보는 저장하지 않는다(2026-11-28) */
 export interface SurveyConsent {
   situation: boolean;
-  amounts: boolean;
-  sensitive: boolean;
+  amounts: boolean; // 자산·소득도 저장됐는가(= 동의 + 서버에 암호화 키가 있음)
 }
 
 export const EMPTY_ANSWERS: SurveyAnswers = {
@@ -57,7 +57,7 @@ export const EMPTY_ANSWERS: SurveyAnswers = {
   other: "",
 };
 
-export const NO_CONSENT: SurveyConsent = { situation: false, amounts: false, sensitive: false };
+export const NO_CONSENT: SurveyConsent = { situation: false, amounts: false };
 
 const triToBool = (t: Tri | null): boolean | null => (t === "yes" ? true : t === "no" ? false : null);
 const boolToTri = (b: boolean | null): Tri => (b === true ? "yes" : b === false ? "no" : "unknown");
@@ -111,12 +111,10 @@ export function toBody(a: SurveyAnswers, c: SurveyConsent): ConsultProfileBody {
       net_assets_ok: triToBool(a.assets),
       under30_single_head: a.under30 === "yes" ? true : a.under30 === "no" ? false : null,
     },
-    sensitive: { disabled: a.disabled, multicultural: a.multicultural },
     amounts: amountsOf(a),
     save_situation: c.situation,
-    // 자산·소득·민감정보 저장은 "내 상황 저장" 위에서만
+    // 자산·소득 저장은 "내 정보 저장" 위에서만
     save_amounts: c.situation && c.amounts,
-    save_sensitive: c.situation && c.sensitive,
   };
 }
 
@@ -140,7 +138,6 @@ export function fromProfile(p: ConsultProfile, local: SurveyAnswers): { answers:
       kids: s.children,
       fraud: s.fraud_victim,
       youth: s.youth_dream,
-      ...(p.sensitive ? { disabled: p.sensitive.disabled, multicultural: p.sensitive.multicultural } : {}),
       ...(amounts
         ? {
             savings: toMan(amounts.savings),
@@ -151,7 +148,7 @@ export function fromProfile(p: ConsultProfile, local: SurveyAnswers): { answers:
           }
         : {}),
     },
-    consent: { situation: true, amounts: amounts != null, sensitive: p.sensitive != null },
+    consent: { situation: true, amounts: amounts != null },
   };
 }
 
@@ -184,7 +181,8 @@ export function chatProfileOf(a: SurveyAnswers): ChatProfile {
   return {
     situation: {
       ...body.situation,
-      ...body.sensitive,
+      disabled: a.disabled, // 민감정보는 저장하지 않지만 이번 계산에는 쓴다(로그인 중에만)
+      multicultural: a.multicultural,
       applicant_income: body.amounts.applicant_income,
       spouse_income: body.amounts.spouse_income,
     },
@@ -200,4 +198,59 @@ export function answersWithValues(a: SurveyAnswers, v: LoanValues): SurveyAnswer
     ...(v.annual_income != null ? { income: toMan(v.annual_income) } : {}),
     ...(v.first_home != null ? { first: v.first_home ? ("yes" as const) : ("no" as const) } : {}),
   };
+}
+
+/**
+ * 서로 맞지 않는 답을 맞춘다(사용자 요청 2026-11-28: 한 칸이 다른 칸과 반대되면 고려). 방금 고친 칸(next에서 바뀐 칸)이 이긴다.
+ * 근거: 생애최초 = 세대원 모두 집을 가진 적 없음(집이 있으면 아님), 단독세대주 = 세대원 없이 혼자인 세대주
+ * (신혼·맞벌이·한부모·자녀와 함께일 수 없음), 한부모는 배우자가 없음(신혼·맞벌이와 함께일 수 없음), 출산·한부모는 자녀가 있음.
+ * notes: 무엇을 왜 바꿨는지 한 문장씩(화면에 알림).
+ */
+export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: SurveyAnswers; notes: string[] } {
+  const a = { ...next };
+  const notes: string[] = [];
+  const changed = (k: keyof SurveyAnswers) => prev[k] !== next[k];
+  const family = (x: SurveyAnswers) => x.newlywed || x.dual || x.singleParent || x.kids > 0;
+  const owns = (h: HomeStatus | null) => h === "one_home" || h === "multi" || h === "disposal_one";
+
+  if (changed("home") && owns(a.home) && a.first === "yes") {
+    a.first = "no";
+    notes.push("집이 있어 생애최초를 '아니오'로 바꿨어요.");
+  }
+  if (changed("first") && a.first === "yes" && owns(a.home)) {
+    a.home = "no_home";
+    notes.push("생애최초라 보유 주택을 '없음'으로 바꿨어요.");
+  }
+  if (changed("under30") && a.under30 === "yes") {
+    const before = { ...a };
+    if (a.head !== "yes") a.head = "yes";
+    Object.assign(a, { newlywed: false, dual: false, singleParent: false, kids: 0 });
+    if (before.head !== "yes" || family(before)) notes.push("단독세대주(혼자인 세대주)라 세대주 '예', 가족 항목은 비웠어요.");
+  }
+  if (changed("head") && a.head !== "yes" && a.under30 === "yes") {
+    a.under30 = "no";
+    notes.push("세대주가 아니어서 단독세대주를 '아니오'로 바꿨어요.");
+  }
+  const familyNow = (["newlywed", "dual", "singleParent", "kids"] as const).some((k) => changed(k)) && family(a);
+  if (familyNow && a.under30 === "yes") {
+    a.under30 = "no";
+    notes.push("가족이 있어 단독세대주를 '아니오'로 바꿨어요.");
+  }
+  if (changed("singleParent") && a.singleParent && (a.newlywed || a.dual)) {
+    Object.assign(a, { newlywed: false, dual: false });
+    notes.push("한부모라 신혼·맞벌이를 뺐어요.");
+  }
+  if ((changed("newlywed") || changed("dual")) && (a.newlywed || a.dual) && a.singleParent) {
+    a.singleParent = false;
+    notes.push("배우자가 있어 한부모를 뺐어요.");
+  }
+  if ((changed("newborn") || changed("singleParent")) && (a.newborn || a.singleParent) && a.kids === 0) {
+    a.kids = 1;
+    notes.push("자녀를 1명으로 맞췄어요.");
+  }
+  if (changed("kids") && a.kids === 0 && (a.newborn || a.singleParent)) {
+    Object.assign(a, { newborn: false, singleParent: false });
+    notes.push("자녀가 없어 출산·한부모를 뺐어요.");
+  }
+  return { answers: a, notes };
 }

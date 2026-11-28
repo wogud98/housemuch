@@ -1,7 +1,7 @@
-"""상담 전 설문 "내 상황"(specs/003 6-1, 사용자 결정 2026-11-27).
+"""상담 전 설문 "내 정보"(specs/003 6-1, 사용자 결정 2026-11-27).
 
 - 저장은 동의한 사람만: save_situation이 false면 아무것도 남기지 않는다(있던 것도 지움). 그때는 화면이 로그인 중에만 들고 있다.
-- 민감정보(장애·다문화)는 별도 동의(save_sensitive) 때만, 자산·소득은 동의(save_amounts) 때만, 둘 다 암호화해 저장.
+- 자산·소득은 동의(save_amounts) 때만 암호화해 저장. 민감정보(장애·다문화)는 저장하지 않는다(별도 동의 칸을 없앰, 2026-11-28).
   암호화 키가 없으면 두 가지 모두 저장을 거절한다(평문으로 남기지 않음).
 - 확인한 지 RECHECK_DAYS가 지나면 다시 확인(needs_recheck). 30일 미접속이면 삭제(services/retention).
 """
@@ -20,7 +20,6 @@ from app.schemas.consult_profile import (
     ConsultAmounts,
     ConsultProfileIn,
     ConsultProfileOut,
-    ConsultSensitive,
     ConsultSituation,
 )
 from app.services.retention import CONSULT_PROFILE_INACTIVE_DAYS
@@ -62,7 +61,6 @@ def _empty() -> ConsultProfileOut:
     return ConsultProfileOut(
         saved=False,
         situation=None,
-        sensitive=None,
         amounts=None,
         confirmed_at=None,
         needs_recheck=False,
@@ -78,16 +76,14 @@ async def get_profile(session: AsyncSession, user_id: int, now: datetime) -> Con
     if row is None:
         return _empty()
     # 커밋하면 행이 만료되므로 값을 먼저 꺼낸다(만료된 값을 다시 읽으면 비동기 세션에서 MissingGreenlet)
-    situation, sensitive_enc = row.situation, row.sensitive_enc
+    situation = row.situation
     amounts_enc, confirmed_at = row.amounts_enc, row.confirmed_at
     await repo.touch(session, user_id, now)
     await session.commit()
     amounts = _open(amounts_enc, ConsultAmounts)
-    sensitive = _open(sensitive_enc, ConsultSensitive)
     return ConsultProfileOut(
         saved=True,
         situation=ConsultSituation.model_validate(situation),
-        sensitive=sensitive,
         amounts=amounts,
         confirmed_at=confirmed_at,
         needs_recheck=now - confirmed_at > timedelta(days=RECHECK_DAYS),
@@ -106,12 +102,10 @@ async def save_profile(
         await session.commit()
         return _empty()
     amounts_enc = _seal(body.amounts.model_dump()) if body.save_amounts else None
-    sensitive_enc = _seal(body.sensitive.model_dump()) if body.save_sensitive else None
     await repo.upsert(
         session,
         user_id,
         situation=body.situation.model_dump(mode="json"),
-        sensitive_enc=sensitive_enc,
         amounts_enc=amounts_enc,
         now=now,
     )

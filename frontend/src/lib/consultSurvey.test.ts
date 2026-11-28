@@ -8,6 +8,7 @@ import {
   isComplete,
   missingRequired,
   NO_CONSENT,
+  reconcile,
   summaryOf,
   toBody,
 } from "./consultSurvey";
@@ -20,14 +21,15 @@ describe("상담 전 설문 값 규칙", () => {
     expect(isComplete(filled)).toBe(true);
   });
 
-  it("모름은 null, 금액은 만원 → 원, 저장 동의는 '내 상황 저장' 위에서만", () => {
-    const b = toBody({ ...filled, first: "yes", dual: true }, { situation: false, amounts: true, sensitive: true });
+  it("모름은 null, 금액은 만원 → 원, 저장 동의는 '내 정보 저장' 위에서만, 민감정보는 보내지 않음", () => {
+    const b = toBody({ ...filled, first: "yes", dual: true, disabled: true }, { situation: false, amounts: true });
     expect(b.situation.household_head).toBeNull();
     expect(b.situation.first_home).toBe(true);
     expect(b.situation.dual_income).toBe(true);
     expect(b.amounts.savings).toBe(150_000_000);
     expect(b.amounts.spouse_income).toBeNull();
-    expect([b.save_situation, b.save_amounts, b.save_sensitive]).toEqual([false, false, false]);
+    expect([b.save_situation, b.save_amounts]).toEqual([false, false]);
+    expect("sensitive" in b).toBe(false);
   });
 
   it("저장된 설문을 화면 값으로(저장 안 한 금액은 이 브라우저 값 유지)", () => {
@@ -35,7 +37,6 @@ describe("상담 전 설문 값 규칙", () => {
     const profile: ConsultProfile = {
       saved: true,
       situation: { ...body.situation, newlywed: true },
-      sensitive: null,
       amounts: null,
       confirmed_at: "2026-11-27T00:00:00Z",
       needs_recheck: false,
@@ -47,7 +48,7 @@ describe("상담 전 설문 값 규칙", () => {
     expect(answers.newlywed).toBe(true);
     expect(answers.head).toBe("unknown");
     expect(answers.savings).toBe("9000");
-    expect(consent).toEqual({ situation: true, amounts: false, sensitive: false });
+    expect(consent).toEqual({ situation: true, amounts: false });
     expect(fromProfile({ ...profile, saved: false }, filled).answers).toBe(filled);
   });
 
@@ -69,5 +70,42 @@ describe("상담 고치기 값 → 입력창, 금액 글 → 원", () => {
     const body = toBody({ ...EMPTY_ANSWERS, home: "no_home", savings: "1,500", income: "abc" }, NO_CONSENT);
     expect(body.amounts.savings).toBe(15_000_000);
     expect(body.amounts.annual_income).toBeNull();
+  });
+});
+
+describe("서로 맞지 않는 답 맞추기(방금 고친 칸이 이김)", () => {
+  const base = { ...EMPTY_ANSWERS, home: "no_home" as const, head: "yes" as const };
+  it("집이 있으면 생애최초 아님, 생애최초면 집 없음", () => {
+    const r = reconcile({ ...base, first: "yes" }, { ...base, first: "yes", home: "one_home" });
+    expect(r.answers.first).toBe("no");
+    expect(r.notes).toHaveLength(1);
+    const r2 = reconcile({ ...base, home: "multi" }, { ...base, home: "multi", first: "yes" });
+    expect(r2.answers.home).toBe("no_home");
+  });
+  it("단독세대주(혼자인 세대주)면 세대주 예, 가족 항목은 비움 — 집 보유와는 상관없음", () => {
+    const prev = { ...base, head: "no" as const, newlywed: true, kids: 2 };
+    const r = reconcile(prev, { ...prev, under30: "yes" });
+    expect(r.answers).toMatchObject({ head: "yes", newlywed: false, kids: 0, home: "no_home" });
+  });
+  it("가족을 고르면 단독세대주 아니오, 세대주가 아니면 단독세대주 아니오", () => {
+    const solo = { ...base, under30: "yes" as const };
+    expect(reconcile(solo, { ...solo, dual: true }).answers.under30).toBe("no");
+    expect(reconcile(solo, { ...solo, kids: 1 }).answers.under30).toBe("no");
+    expect(reconcile(solo, { ...solo, head: "no" }).answers.under30).toBe("no");
+  });
+  it("한부모와 신혼·맞벌이는 함께일 수 없고, 출산·한부모는 자녀가 있다", () => {
+    const married = { ...base, newlywed: true, dual: true };
+    const r = reconcile(married, { ...married, singleParent: true });
+    expect(r.answers).toMatchObject({ singleParent: true, newlywed: false, dual: false, kids: 1 });
+    const sp = { ...base, singleParent: true, kids: 1 };
+    expect(reconcile(sp, { ...sp, dual: true }).answers.singleParent).toBe(false);
+    expect(reconcile(base, { ...base, newborn: true }).answers.kids).toBe(1);
+    const nb = { ...base, newborn: true, kids: 1 };
+    expect(reconcile(nb, { ...nb, kids: 0 }).answers.newborn).toBe(false);
+  });
+  it("맞지 않는 것이 없으면 그대로", () => {
+    const r = reconcile(base, { ...base, fraud: true });
+    expect(r.answers).toEqual({ ...base, fraud: true });
+    expect(r.notes).toEqual([]);
   });
 });

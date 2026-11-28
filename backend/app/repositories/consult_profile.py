@@ -19,13 +19,11 @@ async def upsert(
     user_id: int,
     *,
     situation: dict[str, Any],
-    sensitive_enc: str | None,
     amounts_enc: str | None,
     now: datetime,
 ) -> None:
     values = {
         "situation": situation,
-        "sensitive_enc": sensitive_enc,
         "amounts_enc": amounts_enc,
         "confirmed_at": now,
         "last_seen_at": now,

@@ -33,7 +33,7 @@ export default function MyPagePanel({
   onOpenRegion: (code: string, name: string) => void;
 }) {
   const favorites = useFavorites();
-  // 내 상황(상담 전 설문): 언제든 고치거나 서버 저장을 지울 수 있다(specs/003 6-1)
+  // 내 정보(상담 전 설문): 언제든 고치거나 서버 저장을 지울 수 있다(specs/003 6-1)
   const profile = useConsultProfile();
   const [editing, setEditing] = useState(false);
   const [eraseError, setEraseError] = useState<string | null>(null);
@@ -161,7 +161,7 @@ export default function MyPagePanel({
       <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
         <section className="flex flex-col gap-1.5 rounded-[14px] bg-white px-4 py-3 shadow-[0_0_0_0.5px_rgba(0,0,0,0.06)]">
           <span className="flex items-center justify-between">
-            <span className="text-[17px] font-semibold">내 상황</span>
+            <span className="text-[17px] font-semibold">내 정보</span>
             <span className="text-[12px] text-[#6e6e73]">{profile.saved ? "저장됨" : "로그인 중에만"}</span>
           </span>
           <span className="text-[13px] text-[#3a3a3c]">{summary ?? "아직 적지 않았어요."}</span>
