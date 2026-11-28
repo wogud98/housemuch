@@ -1018,7 +1018,7 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   background: transparent;
 }
 
-/* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·열림, 첫 로그인 수박 폭죽 */
+/* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·떠 있기, 카드 튀어나오기 */
 /* 묘신급 황금 바탕 + 빛줄기: 빛줄기가 카드 밖에서 들어와 밖으로 나가서 이어지는 자리가 보이지 않는다
    (예전엔 바탕 그러데이션을 옮기다 처음으로 돌아가며 뚝 끊겼다, 사용자 보고 2026-11-28) */
 .hm-divine {
@@ -1039,7 +1039,6 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   0% { transform: translateX(-120%); }
   60%, 100% { transform: translateX(120%); }
 }
-.hm-chest-shake { animation: hm-chest-shake 0.5s ease-in-out 2; }
 @keyframes hm-chest-shake {
   0%, 100% { transform: rotate(0); }
   25% { transform: rotate(-8deg); }
@@ -1054,11 +1053,6 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 @keyframes hm-pop-in {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: scale(1); }
-}
-.hm-firework { animation: hm-firework 1.1s ease-out forwards; }
-@keyframes hm-firework {
-  0% { opacity: 1; transform: translate(0, 0) scale(0.4); }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
 }
 /* 보물상자 여는 연출(ChestOpening): 위에서 내리꽂는 원뿔 빛, 회전 빛줄기, 흩날렸다 떨어지는 픽셀, 카드 주변 반짝임 */
 .hm-spotlight { clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); filter: blur(2px); }
@@ -1091,5 +1085,5 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hm-divine::after, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
+  .hm-divine::after, .hm-chest-bob, .hm-pop-in { animation: none; }
 }

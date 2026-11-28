@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { HatCard } from "@/components/HatReveal";
+import HatCard from "@/components/HatCard";
 import PixelChest from "@/components/PixelChest";
 import type { HatTier } from "@/lib/api";
 
@@ -73,12 +73,19 @@ export default function ChestOpening({
       window.clearTimeout(c);
     };
   }, []);
-  // 2) 결과가 오고 최소한 흔든 뒤 열기
+  // 2) 결과가 오고 최소한 흔든 뒤 열기. 열 수 없다는 답(오늘 다 엶·대기 중·연결 오류)이면 뚜껑을 열지 않고 바로 안내
   useEffect(() => {
     if (phase !== "shake" || !result || !minShakeDone) return;
-    const a = window.setTimeout(() => setPhase("burst"), 0);
+    const a = window.setTimeout(() => setPhase("error" in result ? "reveal" : "burst"), 0);
     return () => window.clearTimeout(a);
   }, [phase, result, minShakeDone]);
+  // 카드가 뜬 뒤 Esc로 닫기
+  useEffect(() => {
+    if (phase !== "reveal") return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, onClose]);
   // 3) 연 뒤 0.9초에 카드(열기와 따로: 한 효과에 두면 단계가 바뀌며 카드 예약까지 지워졌다)
   useEffect(() => {
     if (phase !== "burst") return;
@@ -88,7 +95,8 @@ export default function ChestOpening({
 
   const tier: HatTier | "miss" = result && "hat" in result ? result.tier : "miss";
   const c = COLORS[tier];
-  const lit = phase === "burst" || phase === "reveal";
+  const failed = !!result && "error" in result;
+  const lit = (phase === "burst" || phase === "reveal") && !failed;
   const cx = typeof window === "undefined" ? 0 : window.innerWidth / 2;
   const cy = typeof window === "undefined" ? 0 : window.innerHeight / 2;
   const pos = atCenter ? { x: cx, y: cy - (phase === "reveal" ? 150 : 0) } : from;

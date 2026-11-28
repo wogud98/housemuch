@@ -207,6 +207,24 @@ export function answersWithValues(a: SurveyAnswers, v: LoanValues): SurveyAnswer
  * notes: 무엇을 왜 바꿨는지 한 문장씩(화면에 알림).
  */
 export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: SurveyAnswers; notes: string[] } {
+  // 한 규칙이 바꾼 칸이 다른 규칙과 또 어긋날 수 있어(예: 단독세대주 → 자녀 0 → 출산 빼기) 더 바뀌지 않을 때까지 되풀이
+  // (코드 리뷰 2026-11-28: 한 번만 돌면 다시 맞출 때 결과가 달라졌다)
+  const notes: string[] = [];
+  let before = prev;
+  let cur = next;
+  for (let i = 0; i < 4; i++) {
+    const r = reconcileOnce(before, cur);
+    for (const n of r.notes) if (!notes.includes(n)) notes.push(n);
+    const same = (Object.keys(cur) as (keyof SurveyAnswers)[]).every((k) => cur[k] === r.answers[k]);
+    if (same) break;
+    before = cur;
+    cur = r.answers;
+  }
+  return { answers: cur, notes };
+}
+
+// 한 번 맞추기. 여러 칸이 한꺼번에 바뀌면(질문 글 자동 채움 등) 위 규칙이 먼저 이긴다(보유 주택이 생애최초보다 앞)
+function reconcileOnce(prev: SurveyAnswers, next: SurveyAnswers): { answers: SurveyAnswers; notes: string[] } {
   const a = { ...next };
   const notes: string[] = [];
   const changed = (k: keyof SurveyAnswers) => prev[k] !== next[k];
@@ -224,7 +242,7 @@ export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: 
   if (changed("under30") && a.under30 === "yes") {
     const before = { ...a };
     if (a.head !== "yes") a.head = "yes";
-    Object.assign(a, { newlywed: false, dual: false, singleParent: false, kids: 0 });
+    Object.assign(a, { newlywed: false, dual: false, singleParent: false, newborn: false, kids: 0 });
     if (before.head !== "yes" || family(before)) notes.push("단독세대주(혼자인 세대주)라 세대주 '예', 가족 항목은 비웠어요.");
   }
   if (changed("head") && a.head !== "yes" && a.under30 === "yes") {
