@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 
 import AccountDeleteButton from "@/components/AccountDeleteButton";
 import WardrobeSection from "@/components/WardrobeSection";
@@ -67,7 +67,7 @@ export default function MyPagePanel({
               <button type="button" onClick={() => open(f)} className="min-w-0 flex-1 px-4 py-2.5 text-left">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-[15px] font-semibold">{f.name}</span>
-                  <NewsBadges f={f} />
+                  <NewsBadges f={f} onToggle={() => toggleNews(f.id)} />
                 </span>
                 <span className="block truncate text-[12px] text-[#6e6e73]">
                   {f.level ? `${LEVEL_LABEL[f.level]} · ` : ""}
@@ -228,23 +228,55 @@ export default function MyPagePanel({
  * NEW: 최근 하루 안에 올라온 거래가 있음(여러 건이면 수). 신고가: 최근 5주 거래 중 같은 단지·같은 면적의 이전 최고가를 넘은 거래.
  * 픽셀 테마(검은 테두리·블록 그림자): NEW는 라임, 신고가는 오름 표시와 같은 빨강.
  */
-function NewsBadges({ f }: { f: FavoriteItem }) {
-  return <NewsChips isNew={f.new_trades > 0} isHigh={f.new_high} newCount={f.new_trades} />;
+function NewsBadges({ f, onToggle }: { f: FavoriteItem; onToggle: () => void }) {
+  return (
+    <NewsChips isNew={f.new_trades > 0} isHigh={f.new_high} newCount={f.new_trades} onToggle={f.news.length > 0 ? onToggle : undefined} />
+  );
 }
 
 const CHIP = "flex-none border-[1.5px] border-[#1d1d1f] px-1 text-[10px] font-extrabold leading-[14px] shadow-[2px_2px_0_#2c2c2e]";
 
-/** NEW·신고가 칩. newCount: 즐겨찾기 줄에서는 NEW 거래 수(2건 이상이면 붙임), 거래 한 줄에서는 없음 */
-function NewsChips({ isNew, isHigh, newCount }: { isNew: boolean; isHigh: boolean; newCount?: number }) {
+/**
+ * NEW·신고가 칩. newCount: 즐겨찾기 줄에서는 NEW 거래 수(2건 이상이면 붙임), 거래 한 줄에서는 없음.
+ * onToggle(즐겨찾기 줄): 칩을 누르면 단지·지역으로 옮기지 않고 옆 "거래" 목록을 여닫는다(사용자 요청 2026-11-28).
+ * 칩은 줄 전체를 여는 단추 안에 있어 따로 초점을 받지 않는다(단추 안 단추 금지). 키보드는 옆 "거래" 단추로 같은 일을 한다
+ */
+function NewsChips({
+  isNew,
+  isHigh,
+  newCount,
+  onToggle,
+}: {
+  isNew: boolean;
+  isHigh: boolean;
+  newCount?: number;
+  onToggle?: () => void;
+}) {
+  const tap = onToggle
+    ? (e: MouseEvent) => {
+        e.stopPropagation(); // 줄을 여는 단추까지 가지 않게
+        onToggle();
+      }
+    : undefined;
+  const hint = onToggle ? "\n누르면 거래를 펼쳐요" : "";
+  const press = onToggle ? "cursor-pointer active:translate-x-px active:translate-y-px active:shadow-none" : "";
   return (
     <>
       {isNew && (
-        <span className={`${CHIP} bg-[#c2ff2e] text-[#1d1d1f]`} title={newCount ? `최근 하루 안에 올라온 거래 ${newCount}건` : "최근 하루 안에 올라온 거래"}>
+        <span
+          onClick={tap}
+          className={`${CHIP} ${press} bg-[#c2ff2e] text-[#1d1d1f]`}
+          title={(newCount ? `최근 하루 안에 올라온 거래 ${newCount}건` : "최근 하루 안에 올라온 거래") + hint}
+        >
           NEW{newCount && newCount > 1 ? ` ${newCount}` : ""}
         </span>
       )}
       {isHigh && (
-        <span className={`${CHIP} bg-[#ff3b30] text-white`} title="최근 5주 거래 중 같은 단지·같은 면적의 앞 거래보다 비싸게 팔렸어요">
+        <span
+          onClick={tap}
+          className={`${CHIP} ${press} bg-[#ff3b30] text-white`}
+          title={`최근 5주 거래 중 같은 단지·같은 면적의 앞 거래보다 비싸게 팔렸어요${hint}`}
+        >
           신고가
         </span>
       )}
