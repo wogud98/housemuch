@@ -27,6 +27,11 @@ export const BASEMAP_PLACE_LABELS = ["label_city", "label_city_capital", "label_
 /** 배경 지도의 OpenMapTiles 벡터 소스 이름. 역 표시가 이 소스를 쓴다. */
 export const BASEMAP_VECTOR_SOURCE = "openmaptiles";
 
+/** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). 큰 지도와 미니맵이 함께 쓴다 */
+export const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
+/** 지역마다 이름 지점 1개(scripts/build-tiles.sh 6단계). 큰 지도와 미니맵이 함께 쓴다 */
+export const LABELS_TILES_PATH = "/tiles/region-labels.pmtiles";
+
 /** 지하철·광역철도 노선 타일(노선 색 포함). scripts/build-tiles.sh 4단계가 OpenStreetMap에서 만든다. */
 export const SUBWAY_TILES_PATH = "/tiles/subway.pmtiles";
 

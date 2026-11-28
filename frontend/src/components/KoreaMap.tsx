@@ -27,9 +27,10 @@ import Compass from "@/components/Compass";
 import ZoomScale from "@/components/ZoomScale";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
+import MiniMap, { type MiniMapTarget } from "@/components/MiniMap";
 import MorphBox from "@/components/MorphBox";
 import MyPagePanel from "@/components/MyPagePanel";
-import { useSavedPanelWidth } from "@/components/PanelResizer";
+import { PANEL_LEFT_EDGE, useSavedPanelWidth } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -70,7 +71,8 @@ import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
-import { COMPLEX_MIN_ZOOM, stageEntryZoom, type ZoomStage } from "@/lib/zoomScale";
+import { COMPLEX_MIN_ZOOM, stageAt, stageEntryZoom, type ZoomStage, type ZoomStageKey } from "@/lib/zoomScale";
+import { type LngLat, miniMapCode } from "@/lib/miniMap";
 import {
   budgetSteps,
   DEFAULT_BUDGET_THEME,
@@ -93,9 +95,11 @@ import {
   HIDDEN_BASEMAP_LAYERS,
   ISLAND_LABELS,
   KOREAN_NAME,
+  LABELS_TILES_PATH,
   outlineLodFor,
   pitchForZoom,
   REDEVELOPMENT_TILES_PATH,
+  REGIONS_TILES_PATH,
   redevColorExpression,
   SELECTION_COLOR,
   SELECTION_FROST,
@@ -139,10 +143,6 @@ import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, paddingAvoiding, type SelectionState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
 import { seaPattern } from "@/lib/seaTexture";
-
-/** 행정구역 경계 타일. scripts/build-tiles.sh가 만들어 frontend/public/tiles/에 둔다(배포 때는 S3·CloudFront). */
-const REGIONS_TILES_PATH = "/tiles/regions.pmtiles";
-const LABELS_TILES_PATH = "/tiles/region-labels.pmtiles"; // 지역마다 이름 지점 1개(scripts/build-tiles.sh 6단계)
 
 const LEVELS = ALL_LEVELS;
 /** 지도를 계속 움직여 이전 요청을 취소한 것(실패가 아님) */
@@ -262,6 +262,11 @@ export default function KoreaMap() {
     setSelectedCode(code);
     setSelectedName(code ? name : null);
   };
+  // 고른 지역의 선택 테두리(지금 그리는 벌). 받아 오는 곳은 선택 테두리 effect(4) 한 곳이고, 미니맵이 같은 데이터를 다시 쓴다.
+  // 받지 못했으면 geometry null. 다른 지역을 고르면 새 테두리가 올 때까지 앞 지역 것이 남는다(code로 구분)
+  const [selectionOutline, setSelectionOutline] = useState<MiniMapTarget | null>(null);
+  // 지금 확대 단계(확대 단계 눈금의 네 단계). 미니맵은 단지·3D 단계에서만 뜬다. 단계가 바뀔 때만 다시 그린다
+  const [zoomStage, setZoomStage] = useState<ZoomStageKey>(stageAt(KOREA_INITIAL_VIEW.zoom).key);
   // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
   const [mode, setMode] = useState<"price" | "budget">("price");
   // 대출 규제지역(규칙 파일 기준). 지도 테두리·범례·상세 패널 배지에 쓴다
@@ -277,6 +282,7 @@ export default function KoreaMap() {
   // 범례 접기(사용자 결정 2026-11-26): 1024px보다 좁은 창에서 오른쪽 패널(지역·단지·상담)이 열렸거나,
   // 상담 창을 왼쪽에 붙였으면(창 크기와 상관없이 범례와 같은 자리) 범례를 작은 단추로 접는다
   const narrow = useMediaQuery("(max-width: 1023px)");
+  const phone = useMediaQuery("(max-width: 639px)"); // 휴대폰 폭: 오른쪽 패널이 아래 시트가 된다
   // 처음 로딩 화면: 첫 시세 색까지 다 그렸는가(지도가 처음 한가해진 순간)
   const [firstPaint, setFirstPaint] = useState(false);
   const [loaderTimedOut, setLoaderTimedOut] = useState(false);
@@ -987,6 +993,10 @@ export default function KoreaMap() {
     });
 
     const onZoom = () => setLevel(levelForZoom(map.getZoom()));
+    // 확대 단계(단지·3D 여부)는 움직이는 중에도 바로(미니맵이 14를 넘는 순간 뜨게). 같은 단계면 React가 다시 그리지 않는다
+    const onStage = () => setZoomStage(stageAt(map.getZoom()).key);
+    map.on("zoom", onStage);
+    map.once("load", onStage);
     // 오른쪽 버튼을 제자리에서 눌렀다 떼기(끌면 3D 회전이므로 4px 넘게 움직였으면 무시):
     // 한 번 = 선택 해제, 두 번 = 이전 화면, 세 번 = 첫 화면. 몇 번인지 알려고 마지막 클릭 뒤 0.3초 기다렸다 처리한다
     let rightDown: { x: number; y: number } | null = null;
@@ -1393,6 +1403,8 @@ export default function KoreaMap() {
     const setGeometry = (geometry: OutlineLod["geometry"]) => {
       if (!geometry) return false;
       traceSource?.setData({ type: "Feature", geometry, properties: {} });
+      // 미니맵도 이 테두리를 쓴다(새로 받지 않게 상태로 넘김)
+      setSelectionOutline({ code: selectedCode!, geometry });
       return true;
     };
     const loadLod = async (name: string): Promise<OutlineLod["geometry"]> => {
@@ -1447,19 +1459,32 @@ export default function KoreaMap() {
     wanted = first;
     loadLod(first)
       .then((geometry) => {
-        if (mode) return;
+        if (wanted !== first) return; // 그 사이 다른 단계로 넘어감(그쪽 벌을 showLod가 넣는다)
+        // 0.4초가 지나 이미 "나타남"으로 그리는 중이어도 테두리는 넣어 둔다: 미니맵이 이 데이터를 쓰고,
+        // 확대 단계를 넘을 때 벌을 바꿔 끼우는 기준(shown)도 된다(나타남 모드에서는 이 선을 그리지 않아 화면은 같다)
+        if (!mode && geometry) {
+          window.clearTimeout(fallback);
+          onSource = (e) => {
+            if (e.sourceId !== "selection-outline" || !e.isSourceLoaded) return;
+            map.off("sourcedata", onSource!);
+            onSource = null;
+            requestAnimationFrame(() => run("trace"));
+          };
+          map.on("sourcedata", onSource);
+        }
+        if (setGeometry(geometry)) {
+          shown = first;
+          return;
+        }
+        // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로(미니맵은 더 확대해 원본 벌을 받을 때까지 숨김)
+        setSelectionOutline({ code: selectedCode, geometry: null });
         window.clearTimeout(fallback);
-        onSource = (e) => {
-          if (e.sourceId !== "selection-outline" || !e.isSourceLoaded) return;
-          map.off("sourcedata", onSource!);
-          onSource = null;
-          requestAnimationFrame(() => run("trace"));
-        };
-        map.on("sourcedata", onSource);
-        if (setGeometry(geometry)) shown = first;
-        else run("appear"); // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로
+        run("appear");
       })
-      .catch(() => undefined); // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
+      .catch((e: unknown) => {
+        // 못 받으면 fallback 타이머가 "나타남"으로 진행한다. 미니맵은 맞출 테두리가 없어 숨긴다(다른 지역을 골라 취소된 것은 제외)
+        if (!isAbort(e)) setSelectionOutline({ code: selectedCode, geometry: null });
+      });
     return () => {
       controller.abort();
       window.clearTimeout(fallback);
@@ -1562,6 +1587,19 @@ export default function KoreaMap() {
     map.easeTo({ zoom, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
   };
 
+  /** 미니맵을 누름: 큰 지도를 그 지점으로(확대·기울기·방향은 그대로). 이전 화면을 기록해 오른쪽 두 번 클릭으로 돌아온다 */
+  const jumpFromMiniMap = (to: LngLat) => {
+    const map = mapRef.current;
+    if (!map) return;
+    historyRef.current.push(cameraOf(map));
+    syncBack();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.easeTo({ center: to, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
+  };
+  // 미니맵에 그릴 동(아니면 숨김·인스턴스 없음): 동을 골라 두고 단지·3D 단계, 휴대폰 폭이 아닐 때(lib/miniMap miniMapCode)
+  const outlineMissing = selectionOutline?.code === selectedCode && !selectionOutline.geometry;
+  const miniCode = mapInstance && !phone ? miniMapCode(selectedCode, zoomStage, outlineMissing) : null;
+
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
     code: selectedCode,
@@ -1633,6 +1671,29 @@ export default function KoreaMap() {
           휴대폰은 왼쪽에 예산 패널·범례가 차지해 숨긴다 */}
       <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 max-sm:hidden">
         <ZoomScale map={mapInstance} onStage={goToStage} />
+      </div>
+      {/* 3D 단계 미니맵(사용자 요청 2026-11-28) 자리: 오른쪽 패널(지역·단지) 바로 왼쪽, 패널 아래 끝(5.5rem)과 같은 높이.
+          미니맵은 동을 골라 둔 동안만 뜨고 그때는 늘 오른쪽 패널이 열려 있어서, 패널 왼쪽 아래가 "보이는 지도"의 오른쪽 아래 구석이다.
+          왼쪽은 확대 단계 눈금·범례·예산 패널, 아래 가운데는 단추 줄(바닥에서 24~68px)이라 넓은 창에서는 아무것과도 겹치지 않는다.
+          겹침 순서는 확대 단계 눈금처럼 지도 바로 위(z 없음, 다른 표시보다 앞서 둠): 좁은 창에서 범례·재리·정비구역 카드·상담 창이
+          닿으면 그쪽이 덮는다(미니맵은 보조 정보라 가려져도 되고, 조작 단추를 가리면 안 된다).
+          패널 뒤에서 미끄러져 나온다(side right). 휴대폰 폭은 오른쪽 패널이 아래 시트라 자리가 없어 그리지 않는다(miniCode) */}
+      <div className="pointer-events-none absolute bottom-[5.5rem] [&>*]:pointer-events-auto" style={{ right: `calc(${PANEL_LEFT_EDGE} + 0.75rem)` }}>
+        <SlidePresence
+          value={miniCode}
+          side="right"
+          render={(code) =>
+            mapInstance && (
+              <MiniMap
+                map={mapInstance}
+                code={code}
+                target={selectionOutline?.code === code ? selectionOutline : null}
+                name={selectedCode === code ? selectedName : null}
+                onJump={jumpFromMiniMap}
+              />
+            )
+          }
+        />
       </div>
       <SplashLoader stage={loadStage} />
       {/* 위쪽 막대: 이름+검색, 지도 모드, 주택 유형(애플 HIG 시안 1번).

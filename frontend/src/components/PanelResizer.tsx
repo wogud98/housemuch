@@ -6,6 +6,8 @@ const KEY = "hm.panelWidth";
 export const PANEL_MIN = 400; // 기본 폭(25rem): 거래 줄의 날짜·면적·층이 한 줄에 들어가게(2026-11-26, 23.75rem에서 넓힘)
 /** 오른쪽 패널(지역·단지) 폭: 사용자가 끈 폭(--hm-panel-w), 없으면 기본 25rem. 창보다 넓어지지 않게 */
 export const PANEL_WIDTH_CLASS = "sm:w-[var(--hm-panel-w,25rem)] sm:max-w-[calc(100vw-2rem)]";
+/** 화면 오른쪽 끝에서 오른쪽 패널 왼쪽 가장자리까지(CSS 값, 컴퓨터 화면): 오른쪽 여백(right-4) + 패널 폭(위 PANEL_WIDTH_CLASS와 같은 규칙). 패널 옆에 붙는 미니맵이 쓴다 */
+export const PANEL_LEFT_EDGE = "calc(1rem + min(var(--hm-panel-w, 25rem), 100vw - 2rem))";
 const RIGHT_GAP = 16; // 패널 오른쪽 여백(right-4)
 
 function maxWidth(): number {
