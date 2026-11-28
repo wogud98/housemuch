@@ -89,6 +89,30 @@
     "k-20241106": {
       "title": "정책브리핑: 디딤돌대출 맞춤형 관리방안(2024.11.6, 12.2 신규 신청분부터)",
       "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148935934"
+    },
+    "nhuf-n1267": {
+      "title": "주택도시기금 공지: 디딤돌대출 맞춤형 관리방안 시행(2024.11.06 게시, 2024.12.2 신규 신청분부터), 첨부 FAQ",
+      "url": "https://nhuf.molit.go.kr/FP/FP08/FP0804/FP080402.jsp?id=3&mode=S&currentPage=2&articleId=1267"
+    },
+    "nhuf-didimdol-faq": {
+      "title": "주택도시기금 내집마련 디딤돌 자주하는 질문(2026-11-28 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030103.jsp"
+    },
+    "nhuf-newborn-faq": {
+      "title": "주택도시기금 신생아 특례 디딤돌 자주하는 질문(2026-11-28 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030807.jsp"
+    },
+    "nhuf-youth-faq": {
+      "title": "주택도시기금 청년 주택드림 디딤돌 자주하는 질문(2026-11-28 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030905.jsp"
+    },
+    "nhuf-fraud-guarantee": {
+      "title": "주택도시기금 전세사기피해자 특례구입자금보증 안내(2026-11-28 조회)",
+      "url": "https://nhuf.molit.go.kr/FP/FP05/FP0507/FP05070004.jsp"
+    },
+    "hf-purchase-guarantee": {
+      "title": "한국주택금융공사 구입자금보증 안내(2026-11-28 조회)",
+      "url": "https://www.hf.go.kr/ko/sub02/sub02_02_06.do"
     }
   },
   "areas": {
@@ -883,7 +907,7 @@
       "fraud_victim_dti": 1.0
     },
     "room_deduction": {
-      "description": "방공제: 최우선변제 소액임차보증금(주택임대차보호법 시행령 제10조 제1항)을 대출금에서 뺀다. min(공제방수 × 지역 금액, 집값 × 1/2). research/E",
+      "description": "방공제: 최우선변제 소액임차보증금(주택임대차보호법 시행령 제10조 제1항)을 대출금에서 뺀다. min(공제방수 × 지역 금액, 집값 × 1/2). research/E 디딤돌은 HF 구입자금보증에 가입하면 빼지 않는다: 수도권 아파트 의무 대상 상품은 보증 불가(부부합산 연소득 4천만원 이하가 3억원 이하 집을 사면 제외), 보증마다 집값 상한.",
       "source": "law-lease-decree",
       "standard_source": "hf-didimdol-standard",
       "policy_source": "k-20241106",
@@ -909,14 +933,35 @@
       "capital_non_seoul": "overcrowded",
       "price_ratio_max": 0.5,
       "rooms_apartment_or_rowhouse": 1,
-      "didimdol_capital_apartment": true,
+      "didimdol_capital_apartment_products": [
+        "didimdol",
+        "didimdol_first_home",
+        "didimdol_two_children",
+        "didimdol_newlywed",
+        "newlywed_exclusive"
+      ],
+      "didimdol_capital_apartment_source": "nhuf-n1267",
       "didimdol_exempt_income_max": 40000000,
       "didimdol_exempt_price_max": 300000000,
+      "guarantee_price_max": {
+        "default": 300000000,
+        "first_home": 600000000,
+        "fraud_victim_didimdol": 500000000
+      },
+      "guarantee_source": "hf-purchase-guarantee",
+      "guarantee_faq": {
+        "default": "nhuf-didimdol-faq",
+        "newborn": "nhuf-newborn-faq",
+        "youth_dream": "nhuf-youth-faq",
+        "fraud_victim_didimdol": "nhuf-fraud-guarantee"
+      },
       "bogeumjari_apartment": false,
       "notes": {
         "capital_non_seoul": "수도권(서울 밖)은 과밀억제권역 목록을 대조하기 전이라 가장 큰 4,800만원을 뺍니다(지역에 따라 2,800만원일 수 있음).",
-        "newborn_fraud": "2024년 발표에는 신생아 특례·전세사기 전용이 방공제 의무에서 빠졌다고 했지만 현행 기준에서 확인하지 못해 빼고 계산했습니다.",
-        "detached": "단독·다가구는 임대차 없는 방 수만큼 빼서 방 수에 따라 한도가 더 줄 수 있습니다."
+        "detached": "단독·다가구는 임대차 없는 방 수만큼 빼서 방 수에 따라 한도가 더 줄 수 있습니다.",
+        "guarantee": "방공제를 빼지 않은 한도는 한국주택금융공사 구입자금보증에 가입했을 때입니다(보증료가 따로 듭니다).",
+        "over_guarantee": "보증은 집값 상한이 있어(생애최초 6억원, 그 밖 3억원, 전세사기피해자 5억원) 넘으면 지역과 관계없이 방공제를 뺍니다.",
+        "not_mandated": "신생아 특례·청년 주택드림·전세사기 전용은 수도권 아파트 방공제 의무 대상이 아니지만, 집값이 보증 상한을 넘으면 보증을 받을 수 없어 뺍니다."
       },
       "capital_metro_prefixes": [
         "41220",
