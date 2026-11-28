@@ -1,0 +1,623 @@
+{
+  "description": "rules.json 값마다 공식 원문 근거(사용자 지적 2026-11-28: 출처가 값을 뒷받침하지 않던 문제 재발 방지). 형식·검사는 backend/app/domain/rule_evidence.py, 원문 대조는 scripts/check_rule_sources.py. JSON 포인터 → {source, quote[, derived]} 또는 {decision}. 객체 포인터는 그 아래 값을 함께 덮는다.",
+  "documents": {
+    "fsc-20250520": [
+      "https://www.fsc.go.kr/no010101/84617",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=84617&fileTy=ATTACH&fileNo=1",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=84617&fileTy=ATTACH&fileNo=7"
+    ],
+    "fsc-20250627": [
+      "https://www.fsc.go.kr/no010101/84824",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=84824&fileTy=ATTACH&fileNo=7",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=84824&fileTy=ATTACH&fileNo=10"
+    ],
+    "fsc-20251015": [
+      "https://www.fsc.go.kr/no010101/85437",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=85437&fileTy=ATTACH&fileNo=1"
+    ],
+    "fsc-20260630": [
+      "https://www.fsc.go.kr/no010101/87222",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=87222&fileTy=ATTACH&fileNo=2"
+    ],
+    "fsc-87550": [
+      "https://www.fsc.go.kr/no010102/87550",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=87550&fileTy=ATTACH&fileNo=2"
+    ],
+    "fsc-faq-20251017": [
+      "https://www.fsc.go.kr/po020201/85466",
+      "https://www.fsc.go.kr/comm/getFile?srvcId=BBSTY1&upperNo=85466&fileTy=ATTACH&fileNo=1"
+    ],
+    "fsc-notice-2026-362": [
+      "https://better.fsc.go.kr/fsc_new/status/adminMap/PrvntcDetail.do?muNo=144&postNo=5349&stNo=11"
+    ],
+    "hf-bogeumjari": [
+      "https://www.hf.go.kr/ko/sub01/sub01_01_01.do",
+      "https://www.hf.go.kr/ko/sub01/sub01_01_04.do"
+    ],
+    "hf-bogeumjari-standard": [
+      "https://www.hf.go.kr/_res/hf/ko/etc/01_06_01_261019.pdf"
+    ],
+    "hf-didimdol-standard": [
+      "https://www.hf.go.kr/_res/hf/ko/etc/sub01_sub01_02_01_261019.pdf"
+    ],
+    "hf-rate-20261102": [
+      "https://www.hf.go.kr/ko/sub05/sub05_04_05.do?mode=view&articleNo=600738"
+    ],
+    "k0973": [
+      "https://www.korea.kr/news/policyNewsView.do?newsId=148950973"
+    ],
+    "law-lease-decree": [
+      "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=287183&efYd=20260701&chrClsCd=010202"
+    ],
+    "nhuf-didimdol": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp",
+      "https://nhuf.molit.go.kr/init/include/NewBabyGetInform.jsp?newBabyGetBuySelect=newMearryHouse&productgb=F"
+    ],
+    "nhuf-fraud": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0507/FP05070001.jsp"
+    ],
+    "nhuf-fraud-guarantee": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0507/FP05070004.jsp"
+    ],
+    "nhuf-n1298": [
+      "https://nhuf.molit.go.kr/FP/FP08/FP0804/FP080402.jsp?id=3&mode=S&currentPage=1&articleId=1298"
+    ],
+    "nhuf-n1316": [
+      "https://nhuf.molit.go.kr/FP/FP08/FP0804/FP080402.jsp?id=3&mode=S&currentPage=1&articleId=1316",
+      "https://nhuf.molit.go.kr/cms/cwboard/skin/download.jsp?id=3&fileId=1800"
+    ],
+    "nhuf-newborn": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030801.jsp",
+      "https://nhuf.molit.go.kr/init/include/NewBabyGetInform.jsp?newBabyGetBuySelect=newMearryHouse&productgb=S"
+    ],
+    "nhuf-newlywed": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030601.jsp",
+      "https://nhuf.molit.go.kr/init/include/NewBabyGetInform.jsp?newBabyGetBuySelect=newMearryHouse&productgb=H"
+    ],
+    "nhuf-youth": [
+      "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030901.jsp",
+      "https://nhuf.molit.go.kr/init/include/NewBabyGetInform.jsp?newBabyGetBuySelect=newMearryHouse&productgb=Y"
+    ]
+  },
+  "evidence": {
+    "/areas/regulated/0": {
+      "source": "k0973",
+      "quote": "조정대상지역과 투기과열지구는 기존 강남구, 서초구, 송파구, 용산구 4개 자치구는 지정을 유지하고, 그 외 서울 21개 자치구 전체와 경기도 12개 지역은 새로 지정한다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/1": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/10": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/11": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/12": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/13": {
+      "source": "fsc-20260630",
+      "quote": "동탄구 , 기흥구, 구리시 의 규제지역 (투기과열지역, 조정대상지역) 지정 에 따라 LTV (70% → 40%) 등 강화 된 대출 규제 즉시 적용 (7.1일～) … 경기도 화성시 동탄구, 용인시 기흥구, 구리시의 규제지역(투기과열지역, 조정대상지역) 추가 지정에 따라"
+    },
+    "/areas/regulated/14": {
+      "source": "fsc-20260630",
+      "quote": "동탄구 , 기흥구, 구리시 의 규제지역 (투기과열지역, 조정대상지역) 지정 에 따라 LTV (70% → 40%) 등 강화 된 대출 규제 즉시 적용 (7.1일～) … 경기도 화성시 동탄구, 용인시 기흥구, 구리시의 규제지역(투기과열지역, 조정대상지역) 추가 지정에 따라"
+    },
+    "/areas/regulated/15": {
+      "source": "fsc-20260630",
+      "quote": "동탄구 , 기흥구, 구리시 의 규제지역 (투기과열지역, 조정대상지역) 지정 에 따라 LTV (70% → 40%) 등 강화 된 대출 규제 즉시 적용 (7.1일～) … 경기도 화성시 동탄구, 용인시 기흥구, 구리시의 규제지역(투기과열지역, 조정대상지역) 추가 지정에 따라"
+    },
+    "/areas/regulated/2": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/3": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/4": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/5": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/6": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/7": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/8": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/areas/regulated/9": {
+      "source": "k0973",
+      "quote": "경기 12개 지역은 과천시, 광명시, 성남시 분당·수정·중원구, 수원시 영통·장안·팔달구, 안양시 동안구, 용인시 수지구, 의왕시, 하남시다. … 10월 20일부터 계약 체결을 하고자 하는 자는 계약 체결 전에 허가관청으로부터 허가를 받아야"
+    },
+    "/defaults": {
+      "decision": "규정이 아닌 계산 기본값(2026-11-23 #11): 금리는 한국은행 ECOS 예금은행 주택담보대출 금리를 12시간마다 받고, 받지 못했을 때만 4.0%를 임시로 쓴다(rate_note). 만기 30년은 계산 기본값으로 화면에서 바꿀 수 있다"
+    },
+    "/dsr/bank_limit": {
+      "source": "fsc-faq-20251017",
+      "quote": "금융권 대출은 DSR 규제 (은행권 40% , 2금융권 50%, 규제지역 동일)"
+    },
+    "/loan_caps/0/brackets": {
+      "source": "fsc-20251015",
+      "quote": "15억원 이하 주택은 현행과 동일하게 6억원 한도를 유지하되, 15억원 초과, 25억원 이하 주택은 대출한도를 4억원으로, 25억원 초과 주택은 대출한도를 2억원으로 적용하여"
+    },
+    "/ltv/0/rate": {
+      "source": "fsc-20251015",
+      "quote": "주담대 LTV 비율이 70%에서 40%로 축소되고"
+    },
+    "/ltv/1/eligibility/max_income": {
+      "source": "fsc-faq-20251017",
+      "quote": "①부부합산 연소득 9천만원 이하"
+    },
+    "/ltv/1/eligibility/max_price": {
+      "source": "fsc-faq-20251017",
+      "quote": "②주택가격 8억원 이하"
+    },
+    "/ltv/1/rate": {
+      "source": "fsc-faq-20251017",
+      "quote": "서민· 실수요자5) LTV 70% 60%"
+    },
+    "/ltv/2/rate": {
+      "source": "fsc-87550",
+      "quote": "생애최초 LTV 우대혜택(수도권·규제지역 70%, 그 외 80%)"
+    },
+    "/ltv/3/rate": {
+      "source": "fsc-20250627",
+      "quote": "처분 조건부 1주택자)에는 무주택자와 동일하게 비규제지역 LTV 70%, 규제지역 LTV 50%를 적용한다."
+    },
+    "/ltv/4/rate": {
+      "source": "fsc-20250627",
+      "quote": "수도권 ․ 규제지역내 생애 최초 주택구입 목적 주담대(이하 ‘생초 주담대’)의 LTV를 강화(80% → 70%)하고, 전입의무(6개월 이내)를 부과한다."
+    },
+    "/ltv/5/rate": {
+      "source": "fsc-20250627",
+      "quote": "처분 조건부 1주택자)에는 무주택자와 동일하게 비규제지역 LTV 70%, 규제지역 LTV 50%를 적용한다."
+    },
+    "/ltv/6/rate": {
+      "source": "fsc-87550",
+      "quote": "생애최초 LTV 우대혜택(수도권·규제지역 70%, 그 외 80%)"
+    },
+    "/policy_loans/bogeumjari/dti": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "60% 이내 (1) 담보주택 소재지가 규제지역인 경우 10%p 차감하여 적용"
+    },
+    "/policy_loans/bogeumjari/dti_regulated": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "60% 이내 (1) 담보주택 소재지가 규제지역인 경우 10%p 차감하여 적용",
+      "derived": {
+        "": "60% - 10%p = 50%"
+      }
+    },
+    "/policy_loans/bogeumjari/fraud_victim_dti": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "DTI □ 100% 이내"
+    },
+    "/policy_loans/bogeumjari/fraud_victim_ltv": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "전세사기피해자 특례구입자금보증을 이용하는 경우 LTV는 주택유형에 관계없이 80% 이내"
+    },
+    "/policy_loans/bogeumjari/fraud_victim_price_max": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "승인일 현재 담보주택의 평가액이 9억원 이하인 주택"
+    },
+    "/policy_loans/bogeumjari/income": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "부부 합산 연소득 70백만원 이하 … 신혼가구 85백만원, 1자녀가구 90백만원, 다자녀가구 1억원)을 초과할 경우 부부 중 1인(채무자)의 연소득이 70백만원 이하이면 소득요건을 충족한 것으로 간주"
+    },
+    "/policy_loans/bogeumjari/limits": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "담보주택 당 한도 : 3.6억원(다자녀가구·전세사기피해자등 4억원, 생애최초 주택구입자 4.2억원) 이내"
+    },
+    "/policy_loans/bogeumjari/ltv": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "아파트는 70%, 기타주택은 65% 이내 … 규제지역* 60% 55%"
+    },
+    "/policy_loans/bogeumjari/ltv/first_home": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "80% 이내. 다만, 담보주택이 수도권(서울특별시·인천광역시·경기도) 또는 규제지역에 소재하는 경우 70% 이내"
+    },
+    "/policy_loans/bogeumjari/ltv/first_home_capital_or_regulated": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "80% 이내. 다만, 담보주택이 수도권(서울특별시·인천광역시·경기도) 또는 규제지역에 소재하는 경우 70% 이내"
+    },
+    "/policy_loans/bogeumjari/preference/cap": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "아래 표에 따라 우대금리를 적용하며, 최대 1.0%p를 한도로 중복적용 가능",
+      "derived": {
+        "": "1.0%p = 1%"
+      }
+    },
+    "/policy_loans/bogeumjari/preference/children_income_max": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신청일 기준 부부 합산 연소득 1억원 이하로 신청인(배우자)의 만 19세 미만 자녀가 2인"
+    },
+    "/policy_loans/bogeumjari/preference/fraud_victim": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "전세사기피해자등 제14장 전세사기피해자 보금자리론을 적용하는 경우 1.0%p",
+      "derived": {
+        "": "1.0%p = 1%"
+      }
+    },
+    "/policy_loans/bogeumjari/preference/income_max": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "저소득청년 신청일 기준 부부 합산 연소득 7천만원 이하로 채무자가 만 40세 미만인 경우 0.1%p"
+    },
+    "/policy_loans/bogeumjari/preference/newborn": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신청일 기준 부부 합산 연소득 7천만원 이하인 신생아출산가구 * 신혼가구 우대금리와 중복 적용 불가 0.2%p"
+    },
+    "/policy_loans/bogeumjari/preference/newlywed": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신혼가구 신청일 기준 부부 합산 연소득 7천만원 이하인 신혼가구 0.3%p"
+    },
+    "/policy_loans/bogeumjari/preference/social_each": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "한부모가구 신청일 기준 부부 합산 연소득 7천만원 이하로 … 각 항목별 0.7%p, 최대 2가지 항목 중복적용 가능"
+    },
+    "/policy_loans/bogeumjari/preference/social_max_items": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "각 항목별 0.7%p, 최대 2가지 항목 중복적용 가능"
+    },
+    "/policy_loans/bogeumjari/preference/three_plus_children": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신청일 기준 부부 합산 연소득 1억원 이하로 신청인(배우자)의 만 19세 미만 자녀가 3인 이상(세대분리된 자녀 포함)인 가구 0.7%p"
+    },
+    "/policy_loans/bogeumjari/preference/two_children": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신청일 기준 부부 합산 연소득 1억원 이하로 신청인(배우자)의 만 19세 미만 자녀가 2인(세대분리된 자녀 포함)인 가구 0.5%p"
+    },
+    "/policy_loans/bogeumjari/price_max": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "승인일 현재 담보주택의 평가액이 6억원 이하인 주택"
+    },
+    "/policy_loans/bogeumjari/rates": {
+      "source": "hf-bogeumjari",
+      "quote": "공시일 : 2026년 11월 09일 … 아낌e보금자리론 5.00 5.10 5.15 5.20 5.25 5.30",
+      "derived": {
+        "/10": "5.00% = 5%",
+        "/15": "5.10% = 5.1%",
+        "/20": "5.15% = 5.15%",
+        "/30": "5.20% = 5.2%",
+        "/40": "5.25% = 5.25%",
+        "/50": "5.30% = 5.3%"
+      }
+    },
+    "/policy_loans/bogeumjari/rates/10": {
+      "source": "hf-rate-20261102",
+      "quote": "‘아낌e-보금자리론‘ 기준으로 연 5.00(10년) ~ 5.30%(50년)가 적용되며",
+      "derived": {
+        "": "5.00% = 5%"
+      }
+    },
+    "/policy_loans/bogeumjari/rates/50": {
+      "source": "hf-rate-20261102",
+      "quote": "‘아낌e-보금자리론‘ 기준으로 연 5.00(10년) ~ 5.30%(50년)가 적용되며",
+      "derived": {
+        "": "5.30% = 5.3%"
+      }
+    },
+    "/policy_loans/bogeumjari/real_demand": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "담보주택 가격이 6억원 이하 ② 부부 합산 연소득 7천만원 이하"
+    },
+    "/policy_loans/bogeumjari/regulated_rate_add": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "신청일 기준 담보주택이 규제지역에 소재한 경우 0.2%p 가산금리를 적용"
+    },
+    "/policy_loans/bogeumjari/terms": {
+      "source": "hf-bogeumjari-standard",
+      "quote": "10년, 15년, 20년, 30년, 40년, 50년 중 선택 가능"
+    },
+    "/policy_loans/didimdol/area_max_m2": {
+      "source": "nhuf-didimdol",
+      "quote": "공부상 주거 전용면적이 85㎡(수도권을 제외한 도시지역이 아닌 읍 또는 면 지역 100㎡) 이하"
+    },
+    "/policy_loans/didimdol/area_max_m2_rural": {
+      "source": "nhuf-didimdol",
+      "quote": "공부상 주거 전용면적이 85㎡(수도권을 제외한 도시지역이 아닌 읍 또는 면 지역 100㎡) 이하"
+    },
+    "/policy_loans/didimdol/dti": {
+      "source": "nhuf-didimdol",
+      "quote": "DTI : 60% 이내"
+    },
+    "/policy_loans/didimdol/net_assets_max": {
+      "source": "nhuf-n1298",
+      "quote": "2026년 1월 1일부터 기금 주택구입자금, 주택전월세자금 순자산기준이 아래와 같이 변경됩니다 … 변경 5.11억원",
+      "derived": {
+        "": "5.11억원 = 51,100만원"
+      }
+    },
+    "/policy_loans/didimdol/preference": {
+      "source": "nhuf-didimdol",
+      "quote": "① 연소득 6천만원 이하 한부모가구 연 0.5%p ② 장애인가구 연 0.2%p ③ 다문화가구 연 0.2%p ④ 신혼가구 연 0.2%p (대출실행일로부터 최대 5년 적용) ⑤ 생애최초주택구입자 연 0.2%p (대출실행일로부터 최대 5년 적용) ⑥ 다자녀가구 연 0.7%p, 2자녀가구 연 0.5%p, 1자녀가구 연 0.3%p … 우대금리 적용 상한은 0.5%p로 하되, 다자녀가구는 0.7%p로 한다"
+    },
+    "/policy_loans/didimdol/products/0": {
+      "source": "nhuf-didimdol",
+      "quote": "합산 총소득이 연간 6천만원 이하 … 평가액이 5억원(신혼가구 또는 2자녀 이상 가구 6억원) 이하 … 일반 2억원(생애최초 주택구입자 2.4억원, 신혼가구 또는 2자녀 이상 가구 3.2억원) 이내 … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70% … 최종금리가 연 1.5% 미만인 경우에는 연 1.5%로 적용"
+    },
+    "/policy_loans/didimdol/products/1": {
+      "source": "nhuf-didimdol",
+      "quote": "생애최초주택구입자, 다자녀가구, 2자녀 가구는 연간 7천만원 이하 … 평가액이 5억원(신혼가구 또는 2자녀 이상 가구 6억원) 이하 … 일반 2억원(생애최초 주택구입자 2.4억원, 신혼가구 또는 2자녀 이상 가구 3.2억원) 이내 … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70% … 최종금리가 연 1.5% 미만인 경우에는 연 1.5%로 적용"
+    },
+    "/policy_loans/didimdol/products/2": {
+      "source": "nhuf-didimdol",
+      "quote": "생애최초주택구입자, 다자녀가구, 2자녀 가구는 연간 7천만원 이하 … 평가액이 5억원(신혼가구 또는 2자녀 이상 가구 6억원) 이하 … 일반 2억원(생애최초 주택구입자 2.4억원, 신혼가구 또는 2자녀 이상 가구 3.2억원) 이내 … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70% … 최종금리가 연 1.5% 미만인 경우에는 연 1.5%로 적용"
+    },
+    "/policy_loans/didimdol/products/3": {
+      "source": "nhuf-didimdol",
+      "quote": "신혼가구는 연간 8.5천만원 이하 단, 부부합산 총 소득이 연간 8.5천만원을 초과하는 신혼가구는 부부 중 1인(대출신청인)의 소득이 연간 6천만원 이하인 경우 대출 가능 … 평가액이 5억원(신혼가구 또는 2자녀 이상 가구 6억원) 이하 … 일반 2억원(생애최초 주택구입자 2.4억원, 신혼가구 또는 2자녀 이상 가구 3.2억원) 이내 … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70% … 최종금리가 연 1.5% 미만인 경우에는 연 1.5%로 적용",
+      "derived": {
+        "/income_max": "8.5천만원 = 8,500만원"
+      }
+    },
+    "/policy_loans/didimdol/products/4": {
+      "source": "nhuf-newlywed",
+      "quote": "합산 총소득이 연간 8.5천만원 이하인 자 단, 부부합산 총 소득이 연간 8.5천만원을 초과하는 신혼가구는 부부 중 1인(대출신청인)의 소득이 연간 6천만원 이하인 경우 대출 가능 … 담보주택의 평가액이 6억원 이하인 주택 … 3.2억원 이내(LTV, DTI 적용) … LTV : 80%(수도권·규제지역 소재 주택은 LTV 70% … 최종금리가 연 1.2% 미만인 경우에는 연 1.2%로 적용",
+      "derived": {
+        "/income_max": "8.5천만원 = 8,500만원"
+      }
+    },
+    "/policy_loans/didimdol/products/5": {
+      "source": "nhuf-newborn",
+      "quote": "합산 총소득이 연간 1.3억원 이하, 다만 대출신청인과 배우자가 모두 소득이 있는 경우 합산 총소득이 2억원 이하인 자(부부 각 1인의 소득이 1.3억원 이하) … 담보주택의 평가액이 9억원 이하 … 4억원 이내 (LTV, DTI 적용) … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70%"
+    },
+    "/policy_loans/didimdol/products/6": {
+      "source": "nhuf-youth",
+      "quote": "미혼인 경우 연간 총소득 7천만원, 신혼가구 인 경우 대출신청인과 배우자의 합산 총소득이 연간 1억원 이하인 자 단, 부부합산 총 소득이 연간 1억원을 초과하는 신혼가구는 부부 중 1인(대출신청인)의 소득이 연간 7천만원 이하인 경우 대출 가능 … 담보주택의 평가액이 6억원 이하인 주택 … 최고 3억원(신혼가구 4억원) 이내(LTV, DTI 적용) … LTV : 70%(생애최초 주택구입자 LTV 80%. 단, 수도권·규제지역 소재 주택은 LTV 70%"
+    },
+    "/policy_loans/didimdol/products/7": {
+      "source": "nhuf-fraud",
+      "quote": "합산 총소득이 연간 7천만원 이하인 자 단, 신혼부부 합산소득이 7천만원을 초과하는 경우 부부 중 1인(대출신청인)의 소득이 7천만원 이하인 경우 대출 신청 가능 … 담보주택의 평가액이 5억원 이하인 주택 … 1. 최고 4억원 이내(LTV, DTI 적용) DTI : 100% 이내 LTV : 80% 이내 … 최종금리가 연 1.2%p 미만인 경우에는 연 1.2%p로 적용"
+    },
+    "/policy_loans/didimdol/rate_method_add_max": {
+      "source": "nhuf-didimdol",
+      "quote": "5년 단위 변동금리 선택 시 0.1%p, 고정금리 10년 적용 시 0.2%p, 순수 고정 금리 선택 시 0.3%p 가산"
+    },
+    "/policy_loans/didimdol/rate_tables/didimdol/0": {
+      "source": "nhuf-didimdol",
+      "quote": "~ 2천만원 이하 … \"LOANRATE\" : \"2.85\",\"LOANRATE1\" : \"2.95\",\"LOANRATE2\" : \"3.05\",\"LOANRATE3\" : \"3.10\"",
+      "bare_percent": true,
+      "note": "페이지 표의 1번째 구간 줄을 데이터(F)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/didimdol/1": {
+      "source": "nhuf-didimdol",
+      "quote": "2천만원 초과 ~ 4천만원 이하 … \"LOANRATE4\" : \"3.20\",\"LOANRATE5\" : \"3.30\",\"LOANRATE6\" : \"3.40\",\"LOANRATE7\" : \"3.45\"",
+      "bare_percent": true,
+      "note": "페이지 표의 2번째 구간 줄을 데이터(F)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/didimdol/2": {
+      "source": "nhuf-didimdol",
+      "quote": "4천만원 초과 ~ 7천만원 이하 … \"LOANRATE8\" : \"3.55\",\"LOANRATE9\" : \"3.65\",\"LOANRATE10\" : \"3.75\",\"LOANRATE11\" : \"3.80\"",
+      "bare_percent": true,
+      "note": "페이지 표의 3번째 구간 줄을 데이터(F)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/didimdol/3": {
+      "source": "nhuf-didimdol",
+      "quote": "7천만원 초과 ~ 8.5천만원 이하 … \"LOANRATE12\" : \"3.90\",\"LOANRATE13\" : \"4.00\",\"LOANRATE14\" : \"4.10\",\"LOANRATE15\" : \"4.15\"",
+      "bare_percent": true,
+      "note": "페이지 표의 4번째 구간 줄을 데이터(F)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/fraud/0": {
+      "source": "nhuf-fraud",
+      "quote": "~ 2천만원 이하 연 1.85% 연 1.95% 연 2.05% 연 2.10%"
+    },
+    "/policy_loans/didimdol/rate_tables/fraud/1": {
+      "source": "nhuf-fraud",
+      "quote": "2천만원 초과 ~ 4천만원 이하 연 2.20% 연 2.30% 연 2.40% 연 2.45%"
+    },
+    "/policy_loans/didimdol/rate_tables/fraud/2": {
+      "source": "nhuf-fraud",
+      "quote": "4천만원 초과 ~ 7천만원 이하 연 2.45% 연 2.55% 연 2.65% 연 2.70%"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/0": {
+      "source": "nhuf-newborn",
+      "quote": "~ 2천만원 이하 … \"LOANRATE\" : \"1.8\",\"LOANRATE1\" : \"1.90\",\"LOANRATE2\" : \"2.00\",\"LOANRATE3\" : \"2.05\"",
+      "bare_percent": true,
+      "note": "페이지 표의 1번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/1": {
+      "source": "nhuf-newborn",
+      "quote": "2천만원 초과 ~ 4천만원 이하 … \"LOANRATE4\" : \"2.15\",\"LOANRATE5\" : \"2.25\",\"LOANRATE6\" : \"2.35\",\"LOANRATE7\" : \"2.40\"",
+      "bare_percent": true,
+      "note": "페이지 표의 2번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/2": {
+      "source": "nhuf-newborn",
+      "quote": "4천만원 초과 ~ 6천만원 이하 … \"LOANRATE8\" : \"2.40\",\"LOANRATE9\" : \"2.50\",\"LOANRATE10\" : \"2.60\",\"LOANRATE11\" : \"2.65\"",
+      "bare_percent": true,
+      "note": "페이지 표의 3번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/3": {
+      "source": "nhuf-newborn",
+      "quote": "6천만원 초과 ~ 8.5천만원 이하 … \"LOANRATE12\" : \"2.65\",\"LOANRATE13\" : \"2.75\",\"LOANRATE14\" : \"2.85\",\"LOANRATE15\" : \"2.90\"",
+      "bare_percent": true,
+      "note": "페이지 표의 4번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/4": {
+      "source": "nhuf-newborn",
+      "quote": "8.5천만원 초과 ~ 1억원 이하 … \"LOANRATE16\" : \"2.90\",\"LOANRATE17\" : \"3.00\",\"LOANRATE18\" : \"3.10\",\"LOANRATE19\" : \"3.20\"",
+      "bare_percent": true,
+      "note": "페이지 표의 5번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/5": {
+      "source": "nhuf-newborn",
+      "quote": "1억원 초과 ~ 1.3억원 이하 … \"LOANRATE20\" : \"3.20\",\"LOANRATE21\" : \"3.30\",\"LOANRATE22\" : \"3.40\",\"LOANRATE23\" : \"3.50\"",
+      "bare_percent": true,
+      "note": "페이지 표의 6번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/6": {
+      "source": "nhuf-newborn",
+      "quote": "(맞벌이) 1.3억원 초과 ~ 1.5억원 이하 … \"LOANRATE24\" : \"3.50\",\"LOANRATE25\" : \"3.60\",\"LOANRATE26\" : \"3.70\",\"LOANRATE27\" : \"3.80\"",
+      "bare_percent": true,
+      "note": "페이지 표의 7번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/7": {
+      "source": "nhuf-newborn",
+      "quote": "(맞벌이) 1.5억원 초과 ~ 1.7억원 이하 … \"LOANRATE28\" : \"3.85\",\"LOANRATE29\" : \"3.95\",\"LOANRATE30\" : \"4.05\",\"LOANRATE31\" : \"4.15\"",
+      "bare_percent": true,
+      "note": "페이지 표의 8번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newborn/8": {
+      "source": "nhuf-newborn",
+      "quote": "(맞벌이) 1.7억원 초과 ~ 2억원 이하 … \"LOANRATE32\" : \"4.20\",\"LOANRATE33\" : \"4.30\",\"LOANRATE34\" : \"4.40\",\"LOANRATE35\" : \"4.50\"",
+      "bare_percent": true,
+      "note": "페이지 표의 9번째 구간 줄을 데이터(S)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newlywed/0": {
+      "source": "nhuf-newlywed",
+      "quote": "~ 2천만원 이하 … \"LOANRATE\" : \"2.55\",\"LOANRATE1\" : \"2.65\",\"LOANRATE2\" : \"2.75\",\"LOANRATE3\" : \"2.80\"",
+      "bare_percent": true,
+      "note": "페이지 표의 1번째 구간 줄을 데이터(H)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newlywed/1": {
+      "source": "nhuf-newlywed",
+      "quote": "2천만원 초과 ~ 4천만원 이하 … \"LOANRATE4\" : \"2.90\",\"LOANRATE5\" : \"3.00\",\"LOANRATE6\" : \"3.10\",\"LOANRATE7\" : \"3.15\"",
+      "bare_percent": true,
+      "note": "페이지 표의 2번째 구간 줄을 데이터(H)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newlywed/2": {
+      "source": "nhuf-newlywed",
+      "quote": "4천만원 초과 ~ 7천만원 이하 … \"LOANRATE8\" : \"3.25\",\"LOANRATE9\" : \"3.35\",\"LOANRATE10\" : \"3.45\",\"LOANRATE11\" : \"3.50\"",
+      "bare_percent": true,
+      "note": "페이지 표의 3번째 구간 줄을 데이터(H)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/newlywed/3": {
+      "source": "nhuf-newlywed",
+      "quote": "7천만원 초과 ~ 8.5천만원 이하 … \"LOANRATE12\" : \"3.60\",\"LOANRATE13\" : \"3.70\",\"LOANRATE14\" : \"3.80\",\"LOANRATE15\" : \"3.85\"",
+      "bare_percent": true,
+      "note": "페이지 표의 4번째 구간 줄을 데이터(H)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/youth/0": {
+      "source": "nhuf-youth",
+      "quote": "~ 2천만원 이하 … \"LOANRATE\" : \"2.4\",\"LOANRATE1\" : \"2.45\",\"LOANRATE2\" : \"2.55\",\"LOANRATE3\" : \"2.70\"",
+      "bare_percent": true,
+      "note": "페이지 표의 1번째 구간 줄을 데이터(Y)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/youth/1": {
+      "source": "nhuf-youth",
+      "quote": "2천만원 초과 ~ 4천만원 이하 … \"LOANRATE4\" : \"2.80\",\"LOANRATE5\" : \"2.85\",\"LOANRATE6\" : \"2.95\",\"LOANRATE7\" : \"3.10\"",
+      "bare_percent": true,
+      "note": "페이지 표의 2번째 구간 줄을 데이터(Y)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/youth/2": {
+      "source": "nhuf-youth",
+      "quote": "4천만원 초과 ~ 7천만원 이하 … \"LOANRATE8\" : \"3.20\",\"LOANRATE9\" : \"3.25\",\"LOANRATE10\" : \"3.35\",\"LOANRATE11\" : \"3.50\"",
+      "bare_percent": true,
+      "note": "페이지 표의 3번째 구간 줄을 데이터(Y)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/youth/3": {
+      "source": "nhuf-youth",
+      "quote": "7천만원 초과 ~ 8.5천만원 이하 … \"LOANRATE12\" : \"3.55\",\"LOANRATE13\" : \"3.60\",\"LOANRATE14\" : \"3.70\",\"LOANRATE15\" : \"3.85\"",
+      "bare_percent": true,
+      "note": "페이지 표의 4번째 구간 줄을 데이터(Y)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/rate_tables/youth/4": {
+      "source": "nhuf-youth",
+      "quote": "8.5천만원 초과 ~ 1억원 이하 … \"LOANRATE16\" : \"3.90\",\"LOANRATE17\" : \"3.95\",\"LOANRATE18\" : \"4.05\",\"LOANRATE19\" : \"4.15\"",
+      "bare_percent": true,
+      "note": "페이지 표의 5번째 구간 줄을 데이터(Y)의 LOANRATE… 순서(td id 순)로 채움(페이지 스크립트 기준)"
+    },
+    "/policy_loans/didimdol/single_income_rate_add": {
+      "source": "nhuf-n1316",
+      "quote": "만기(디딤돌) 및 임차보증금(버팀목)별 최고 소득구간 금리에 0.3%p 가산금리를 적용합니다"
+    },
+    "/policy_loans/didimdol/terms": {
+      "source": "nhuf-didimdol",
+      "quote": "이용기간 10년, 15년, 20년, 30년"
+    },
+    "/policy_loans/room_deduction/amounts": {
+      "source": "law-lease-decree",
+      "quote": "1. 서울특별시: 5천500만원 2. 「수도권정비계획법」 에 따른 과밀억제권역(서울특별시는 제외한다), 세종특별자치시, 용인시, 화성시 및 김포시: 4천800만원 3. 광역시( 「수도권정비계획법」 에 따른 과밀억제권역에 포함된 지역과 군지역은 제외한다), 안산시, 광주시, 파주시, 이천시 및 평택시: 2천800만원 4. 그 밖의 지역: 2천500만원",
+      "derived": {
+        "/seoul": "5천500만원 = 55,000,000원",
+        "/overcrowded": "4천800만원 = 48,000,000원",
+        "/metro": "2천800만원 = 28,000,000원",
+        "/other": "2천500만원 = 25,000,000원"
+      }
+    },
+    "/policy_loans/room_deduction/didimdol_exempt_income_max": {
+      "source": "hf-didimdol-standard",
+      "quote": "수도권 소재 아파트의 경우 지역별 소액임차보증금 공제 의무 적용. 단, 연소득 4천만원 이하 가구가 3억원 이하 저가 주택을 구입하는 경우 제외"
+    },
+    "/policy_loans/room_deduction/didimdol_exempt_price_max": {
+      "source": "hf-didimdol-standard",
+      "quote": "수도권 소재 아파트의 경우 지역별 소액임차보증금 공제 의무 적용. 단, 연소득 4천만원 이하 가구가 3억원 이하 저가 주택을 구입하는 경우 제외"
+    },
+    "/policy_loans/room_deduction/guarantee_price_max/default": {
+      "source": "hf-didimdol-standard",
+      "quote": "일반구입자금보증은 주택가격 3억원 이하 LTV 70% 이내 대출에만 적용 가능"
+    },
+    "/policy_loans/room_deduction/guarantee_price_max/first_home": {
+      "source": "hf-didimdol-standard",
+      "quote": "주택가격 6억원 이하 LTV 70% 이내인 경우 지역별 소액임차보증금에 대해 일반구입자금보증 적용 가능"
+    },
+    "/policy_loans/room_deduction/guarantee_price_max/fraud_victim_didimdol": {
+      "source": "nhuf-fraud-guarantee",
+      "quote": "대출접수일 현재 담보주택의 평가액이 5억원 이하인 주택 또는 준주택(오피스텔에 한함)"
+    },
+    "/policy_loans/room_deduction/price_ratio_max": {
+      "source": "hf-didimdol-standard",
+      "quote": "‘공제방수 × 지역별 최우선변제 소액보증금※’과 ‘주택 평가액 × 50%’ 중 작은 금액 적용"
+    },
+    "/policy_loans/room_deduction/rooms_apartment_or_rowhouse": {
+      "source": "hf-didimdol-standard",
+      "quote": "아파트 1개 이상 1개연립주택, 다세대주택",
+      "note": "<공제방수적용기준> 표가 글로 뽑히며 칸이 섞임: 행 '아파트 / 연립주택, 다세대주택'(병합) · 임대차 없는 방수 '1개 이상' · 공제방수 '1개'. 다음 행 단독주택 n개 → n개, 저가 단독주택 3개 이하 1개·4개 이상 2개"
+    },
+    "/products": {
+      "decision": "규정이 아닌 금리 방식 구분(2026-11-23 #11): 변동·혼합형·주기형의 고정 기간(0·5·5년)은 스트레스 DSR 적용비율을 고르는 데 쓰는 상품 정의다. 적용비율 자체의 근거는 /stress"
+    },
+    "/stress/0/rate": {
+      "source": "fsc-notice-2026-362",
+      "quote": "1)수도권·규제지역 주담대(오피스텔 포함)는 스트레스금리 3.0% 이상",
+      "note": "원문은 하한(3.0% 이상). 계산은 하한을 쓴다(2026년 산출값이 하한보다 큰지는 미확인)"
+    },
+    "/stress/0/ratios/mixed_5y": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 × 60% → 80%",
+      "note": "<표3> 30년 만기 5년 고정·주기 = '30%미만' 칸(혼합형 2단계 60%→3단계 80%, 주기형 30%→40%). 지방은 2단계 값. 2026-11-29 PDF 그림으로 확인. 계산 만기는 30·40년만 허용(schemas/loan.py)이라 5년 고정 비중이 16.7%·12.5%로 늘 '30%미만' 칸"
+    },
+    "/stress/0/ratios/periodic_5y": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 × 30% → 40%",
+      "note": "<표3> 30년 만기 5년 고정·주기 = '30%미만' 칸(혼합형 2단계 60%→3단계 80%, 주기형 30%→40%). 지방은 2단계 값. 2026-11-29 PDF 그림으로 확인. 계산 만기는 30·40년만 허용(schemas/loan.py)이라 5년 고정 비중이 16.7%·12.5%로 늘 '30%미만' 칸"
+    },
+    "/stress/0/ratios/variable": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 ×100%"
+    },
+    "/stress/1/rate": {
+      "source": "fsc-20250520",
+      "quote": "‘지방(서울․경기․인천 지역 제외) 주담대’에 대해서는 2단계 스트레스 금리인 0.75%를 금년 12월말까지 적용할 예정이다.",
+      "note": "이 문장은 2025년 12월말까지의 값이다. 2026년 하반기 지방 적용값은 공고 2026-362호(산출 스트레스금리 × 50%, 범위 1.5~3.0%)와 은행연합회 2026.6.30 보도자료 본문('현행과 동일하게 2단계 스트레스 DSR 적용')으로 같은 값으로 보이지만, 산출값이 적힌 첨부 PDF를 2026-11-29 다시 받지 못해 확인 못 함 → rules.json provisional(임시) 유지, 화면에 임시값 안내"
+    },
+    "/stress/1/ratios/mixed_5y": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 × 60% → 80%",
+      "note": "<표3> 30년 만기 5년 고정·주기 = '30%미만' 칸(혼합형 2단계 60%→3단계 80%, 주기형 30%→40%). 지방은 2단계 값. 2026-11-29 PDF 그림으로 확인. 계산 만기는 30·40년만 허용(schemas/loan.py)이라 5년 고정 비중이 16.7%·12.5%로 늘 '30%미만' 칸. 지방은 '→' 앞의 2단계 값(표 아래 '※ 지방 주담대는 혼합형·주기형에 대한 스트레스 금리 적용비율도 2단계를 적용')"
+    },
+    "/stress/1/ratios/periodic_5y": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 × 30% → 40%",
+      "note": "<표3> 30년 만기 5년 고정·주기 = '30%미만' 칸(혼합형 2단계 60%→3단계 80%, 주기형 30%→40%). 지방은 2단계 값. 2026-11-29 PDF 그림으로 확인. 계산 만기는 30·40년만 허용(schemas/loan.py)이라 5년 고정 비중이 16.7%·12.5%로 늘 '30%미만' 칸. 지방은 '→' 앞의 2단계 값(표 아래 '※ 지방 주담대는 혼합형·주기형에 대한 스트레스 금리 적용비율도 2단계를 적용')"
+    },
+    "/stress/1/ratios/variable": {
+      "source": "fsc-20250520",
+      "quote": "ST금리 ×100%"
+    }
+  }
+}
