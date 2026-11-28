@@ -1,11 +1,10 @@
 /**
- * 3D 단계 미니맵(사용자 요청 2026-11-28): 동을 골라 두고 단지 단계(확대 14 이상)로 들어가면, 작은 지도에
- * 고른 동 전체·둘레 동 경계와 이름·큰 지도가 지금 보는 범위를 함께 보여 준다(components/MiniMap.tsx).
+ * 3D 단계 미니맵(사용자 요청 2026-11-28): 단지 단계(확대 14 이상)면 고른 지역과 상관없이, 작은 지도에
+ * 지금 보는 지점이 속한 동 전체·둘레 동 경계와 이름·큰 지도가 지금 보는 범위를 함께 보여 준다(components/MiniMap.tsx).
  * 여기에는 순수 계산만 둔다(테스트): 언제 보이나, 미니맵 확대, 가장자리 화살표, 미니맵 지도 스타일.
  */
 import type { MapOptions } from "maplibre-gl";
 
-import { levelOfCode } from "@/lib/levels";
 import { LABELS_TILES_PATH, REGIONS_TILES_PATH } from "@/lib/mapStyle";
 import type { ZoomStageKey } from "@/lib/zoomScale";
 
@@ -24,18 +23,20 @@ export const MINIMAP_MAX_ZOOM_OUT = 1.5;
 export const MINIMAP_MIN_ZOOM = 9;
 /** 미니맵을 가장 확대하는 한계(아주 작은 동·잘못된 경계로 무한히 확대하지 않게) */
 export const MINIMAP_MAX_ZOOM = 16;
+/** 보는 지점이 아직 어느 동인지 모를 때(처음·다른 동으로 넘어갈 때) 보는 지점을 가운데 두고 그리는 확대. 동 서너 개가 들어온다 */
+export const MINIMAP_FOLLOW_ZOOM = 12.5;
+/** 미니맵은 큰 지도보다 적어도 이만큼 축소: 큰 지도가 보는 범위(네 귀퉁이)가 미니맵보다 커져 틀을 다 덮지 않게 */
+export const MINIMAP_BELOW_MAIN = 3;
 /** 보는 지점 표시가 미니맵 가장자리에서 떨어져 있어야 하는 거리(px). 화살표도 이 안쪽에 그린다 */
 export const MINIMAP_EDGE_INSET = 12;
 
 /**
- * 미니맵에 그릴 동 코드(아니면 null = 숨김, 지도 인스턴스도 만들지 않는다): 동(읍·면·동)을 골라 두고 단지·3D 단계
- * (확대 단계 눈금의 "단지·3D", 확대 14 이상 — lib/zoomScale stageAt)일 때만.
- * 고른 동의 선택 테두리를 받지 못했으면(outlineFailed) 맞출 기준이 없어 숨긴다. 받는 중이면 그대로 둔다
- * (동을 바로 옆 동으로 바꿀 때 미니맵이 빠졌다 다시 들어오지 않게, 미니맵은 새 테두리가 올 때까지 앞 그림을 둔다).
+ * 미니맵을 보일 때(아니면 지도 인스턴스도 만들지 않는다): 단지·3D 단계(확대 단계 눈금의 "단지·3D", 확대 14 이상 —
+ * lib/zoomScale stageAt)이고 휴대폰 폭이 아닐 때. 고른 지역·오른쪽 패널과는 상관없다(사용자 요청 2026-11-28).
+ * 휴대폰 폭은 화면이 좁고 오른쪽 패널이 아래 시트라 자리가 없다.
  */
-export function miniMapCode(selectedCode: string | null, stage: ZoomStageKey, outlineFailed: boolean): string | null {
-  if (selectedCode == null || outlineFailed || levelOfCode(selectedCode) !== "dong" || stage !== "complex") return null;
-  return selectedCode;
+export function miniMapVisible(stage: ZoomStageKey, phone: boolean): boolean {
+  return stage === "complex" && !phone;
 }
 
 /** MapLibre가 쓰는 0단계 세계 폭(px). 확대 z의 세계 폭은 512 × 2^z */
@@ -52,7 +53,7 @@ function zoomForSpan(d: number, half: number): number {
   return d > 0 ? Math.log2(half / (d * WORLD_PX)) : Number.POSITIVE_INFINITY;
 }
 
-/** 미니맵 가운데: 고른 동 경계 상자의 가운데(고정. 큰 지도를 움직여도 미니맵은 동을 기준으로 둔다) */
+/** 미니맵 가운데: 보는 동 경계 상자의 가운데(그 동 안에서 큰 지도를 움직여도 미니맵은 동을 기준으로 둔다) */
 export function boundsCenter([w, s, e, n]: Bounds): LngLat {
   return [(w + e) / 2, (s + n) / 2];
 }
@@ -81,6 +82,11 @@ export function miniMapZoom(bounds: Bounds, look: LngLat | null, size = MINIMAP_
   return Math.max(floor, Math.min(zoom, fit));
 }
 
+/** 미니맵 확대를 큰 지도 확대 - MINIMAP_BELOW_MAIN 이하로(동 타일이 있는 MINIMAP_MIN_ZOOM 아래로는 가지 않음) */
+export function capByMain(zoom: number, mainZoom: number): number {
+  return Math.max(MINIMAP_MIN_ZOOM, Math.min(zoom, mainZoom - MINIMAP_BELOW_MAIN));
+}
+
 /**
  * 보는 지점이 미니맵 밖이면 가장자리 화살표 자리와 방향(도, 오른쪽 0 · 시계 방향)을, 안이면 null.
  * 미니맵 가운데에서 그 지점으로 가는 직선이 안쪽 테두리(inset)와 만나는 곳에 둔다.
@@ -105,7 +111,7 @@ export function svgPoints(points: Pixel[]): string {
   return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
 
-/** 미니맵 색: 사이트 픽셀 테마(진한 테두리 #1d1d1f, 라임 #c2ff2e). 이웃 동은 조용하게, 고른 동만 라임 */
+/** 미니맵 색: 사이트 픽셀 테마(진한 테두리 #1d1d1f, 라임 #c2ff2e). 이웃 동은 조용하게, 보는 동만 라임 */
 export const MINIMAP_COLORS = {
   sea: "#bfe0e6", // 동 경계 밖(바다·큰 호수): 큰 지도 바다 색을 옅게
   land: "#f4f4f1",
