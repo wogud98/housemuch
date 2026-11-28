@@ -61,4 +61,14 @@ describe("지도 테마", () => {
     expect(parseTheme({ preset: "없는색", low: "red", saturation: 99 })).toEqual({ ...DEFAULT_THEME, saturation: 2 });
     expect(parseTheme(null)).toEqual(DEFAULT_THEME);
   });
+
+  it("예전에 저장한 '색각 친화'(목록에서 뺌)는 기본 색 체계로 연다(그 뜻은 색 구분 돕기로 옮김)", () => {
+    expect(parseTheme({ preset: "cvd", saturation: 1.2 })).toEqual({ ...DEFAULT_THEME, saturation: 1.2 });
+  });
+
+  it("색 구분 돕기면 지도 색과 상관없이 검은 선택 테두리 한 가지", () => {
+    expect(themeSelectionColor(RAMPS.cobalt, true)).toBe("#000000");
+    expect(themeSelectionColor(RAMPS.graphite, true)).toBe("#000000");
+    expect(themeSelectionColor(RAMPS.cobalt, false)).toBe(SELECTION_COLOR_ON_BLUE);
+  });
 });

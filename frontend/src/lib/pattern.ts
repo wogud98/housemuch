@@ -77,18 +77,20 @@ function inside(s: Shape, x: number, y: number): boolean {
 
 const SUB = 4; // 화소 하나를 4×4로 나눠 덮인 비율만큼 칠한다(가장자리가 부드럽게)
 
+type TileImage = { width: number; height: number; data: Uint8Array; pixelRatio: number };
+const SOLID_TILE = 4; // 무늬 없는 칠(바탕색만)의 칸 크기
+
 /**
- * 무늬 이미지(바탕 투명, 무늬만). pixelRatio = 화면 화소 비율(레티나 2): 그만큼 촘촘히 그리고 addImage에 같은 값을 넘긴다.
+ * 칸 하나를 화소로 그린다. bg가 있으면 그 색 위에 무늬를 섞어 불투명하게, 없으면 바탕 투명.
+ * pixelRatio = 화면 화소 비율(레티나 2): 그만큼 촘촘히 그리고 addImage에 같은 값을 넘긴다.
  * 칸 폭이 정수 화소가 되게 반올림하고, 실제 비율(pixelRatio)을 함께 돌려준다(이어 붙인 자리가 어긋나지 않게).
  */
-export function patternImage(
-  p: PatternFill,
-  pixelRatio = 1,
-): { width: number; height: number; data: Uint8Array; pixelRatio: number } {
-  const tile = PATTERN_TILES[p.kind];
+function rasterTile(p: PatternFill | null, bg: string | null, pixelRatio: number): TileImage {
+  const tile = p ? PATTERN_TILES[p.kind] : { size: SOLID_TILE, shapes: [] };
   const px = Math.max(1, Math.round(tile.size * pixelRatio));
   const scale = px / tile.size;
-  const [r, g, b] = hexToRgb(p.ink);
+  const ink = hexToRgb(p?.ink ?? "#000000");
+  const base = bg ? hexToRgb(bg) : null;
   const data = new Uint8Array(px * px * 4);
   for (let y = 0; y < px; y++) {
     for (let x = 0; x < px; x++) {
@@ -100,18 +102,28 @@ export function patternImage(
           if (tile.shapes.some((s) => inside(s, cx, cy))) hit += 1;
         }
       }
+      const a = (hit / (SUB * SUB)) * (p?.alpha ?? 0); // 무늬가 덮은 정도
       const i = (y * px + x) * 4;
-      data[i] = r;
-      data[i + 1] = g;
-      data[i + 2] = b;
-      data[i + 3] = Math.round((hit / (SUB * SUB)) * p.alpha * 255);
+      for (let c = 0; c < 3; c++) data[i + c] = base ? Math.round(base[c] * (1 - a) + ink[c] * a) : ink[c];
+      data[i + 3] = base ? 255 : Math.round(a * 255);
     }
   }
   return { width: px, height: px, data, pixelRatio: scale };
 }
 
-/** 지도에 등록할 무늬 이미지 이름(같은 무늬는 한 번만 등록) */
+/** 무늬만(바탕 투명): 아래 레이어가 칠한 색 위에 덮는다(살 수 있는 곳 "없음" 점무늬) */
+export const patternImage = (p: PatternFill, pixelRatio = 1): TileImage => rasterTile(p, null, pixelRatio);
+
+/**
+ * 바탕색 + 무늬를 한 장에(불투명): 겹치는 도형(정비구역 안의 정비구역)도 도형마다 제 색·제 무늬로 그려지게.
+ * 무늬를 따로 위에 덮으면 아래 도형의 무늬가 위 도형 색 위에 비쳐 섞였다(헤드리스 캡처로 확인, 2026-11-28)
+ */
+export const fillImage = (f: SwatchFill, pixelRatio = 1): TileImage => rasterTile(f.pattern ?? null, f.color, pixelRatio);
+
+/** 지도에 등록할 이미지 이름(같은 무늬·칠은 한 번만 등록) */
 export const patternImageId = (p: PatternFill) => `hm-pat-${p.kind}-${p.ink.replace("#", "")}-${Math.round(p.alpha * 100)}`;
+export const fillImageId = (f: SwatchFill) =>
+  `hm-tile-${f.color.replace("#", "")}${f.pattern ? `-${patternImageId(f.pattern).replace("hm-pat-", "")}` : ""}`;
 
 /** 같은 무늬 한 칸을 SVG로(범례·단추의 CSS 바탕용, 화면 배율과 상관없이 또렷하다) */
 export function patternSvg(p: PatternFill): string {

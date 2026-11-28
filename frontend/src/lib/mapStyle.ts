@@ -2,7 +2,7 @@
  * 지도 스타일 규칙: 배경 지도, 시세 색 진하기, 지하철, 3D 하이브리드(배경 지도의 building-3d 레이어 + 자동 기울임).
  * 색 구분 돕기(lib/colorAssist)를 켰을 때 바뀌는 지도 모양(정비구역·규제지역 선·선택 테두리)도 평소 모양 옆에 둔다.
  */
-import { type PatternFill, patternImageId, type SwatchFill } from "@/lib/pattern";
+import { fillImageId, type SwatchFill } from "@/lib/pattern";
 
 /** 색 구분 돕기의 선·글자 색: 어떤 바탕에서도 밝기 차이로 보이게 검정(바깥에 흰 테두리를 함께 두른다) */
 export const ASSIST_INK = "#000000";
@@ -274,7 +274,8 @@ export const REDEVELOPMENT_TILES_PATH = "/tiles/redevelopment.pmtiles";
 /**
  * 정비구역 추진 단계(네 묶음). color = 평소 색: 시세 색(갈색·회색·파랑)·예산 색(초록)·규제지역(보라)과 겹치지 않게.
  * assist = 색 구분 돕기를 켰을 때: 색각 이상이 있어도 구분되는 Okabe–Ito 색 + 단계마다 무늬(없음·점·빗금·엇갈린 흰 선).
- * 지도에는 번호(1~4)도 붙인다(redevNumberExpression). 범례·지도 표시 단추·구역 카드가 모두 이 값을 쓴다
+ * 지도에는 번호(1~4)도 붙인다(redevNumberExpression). 범례·지도 표시 단추·구역 카드가 모두 이 값을 쓴다.
+ * 지도는 색 구분 돕기용 레이어 하나가 도형마다 "바탕색 + 무늬" 한 장(lib/pattern fillImage)으로 칠한다
  */
 export interface RedevStage {
   key: string;
@@ -319,25 +320,35 @@ export function redevFill(stageGroup: string, assist: boolean): SwatchFill {
   return assist ? s.assist : { color: s.color };
 }
 
-/** MapLibre 색 식: stage_group 속성 → 색 */
-export function redevColorExpression(assist = false): unknown[] {
+/** MapLibre 색 식(평소 모양): stage_group 속성 → 색 */
+export function redevColorExpression(): unknown[] {
   return [
     "match",
     ["get", "stage_group"],
-    ...REDEV_STAGES.flatMap((s) => [s.key, redevFill(s.key, assist).color]),
+    ...REDEV_STAGES.flatMap((s) => [s.key, s.color]),
     REDEV_UNKNOWN.key,
     REDEV_UNKNOWN.color,
     REDEV_OTHER_COLOR,
   ];
 }
 
-/** 색 구분 돕기 무늬가 있는 단계들(지도 무늬 레이어는 이 단계만 그린다) */
-export const REDEV_PATTERNED = REDEV_STAGES.filter((s) => s.assist.pattern);
+/** 색 구분 돕기 레이어가 쓰는 칠 전부(지도에 이미지로 등록): 네 단계 + 서울 밖 + 모르는 단계 */
+export const REDEV_ASSIST_FILLS: readonly SwatchFill[] = [
+  ...REDEV_STAGES.map((s) => s.assist),
+  { color: REDEV_UNKNOWN.color },
+  { color: REDEV_OTHER_COLOR },
+];
 
-/** 무늬 레이어(fill-pattern) 식: 단계 → 무늬 이미지 이름. 무늬 레이어는 REDEV_PATTERNED만 그리므로 기본값은 쓰이지 않는다 */
-export function redevPatternExpression(): unknown[] {
-  const ids = REDEV_PATTERNED.map((s) => patternImageId(s.assist.pattern as PatternFill));
-  return ["match", ["get", "stage_group"], ...REDEV_PATTERNED.flatMap((s, i) => [s.key, ids[i]]), ids[0]];
+/** 색 구분 돕기 레이어(fill-pattern) 식: 단계 → "바탕색 + 무늬" 이미지 이름 */
+export function redevAssistImageExpression(): unknown[] {
+  return [
+    "match",
+    ["get", "stage_group"],
+    ...REDEV_STAGES.flatMap((s) => [s.key, fillImageId(s.assist)]),
+    REDEV_UNKNOWN.key,
+    fillImageId({ color: REDEV_UNKNOWN.color }),
+    fillImageId({ color: REDEV_OTHER_COLOR }),
+  ];
 }
 
 /** 번호 레이어 글자: 단계 → "1"~"4"(서울 밖·모르는 단계는 빈칸) */
@@ -347,16 +358,17 @@ export function redevNumberExpression(): unknown[] {
 
 /**
  * 정비구역 레이어들의 paint(켜고 끌 때 이것만 바꾼다, 타일을 다시 받지 않음).
- * 색 구분 돕기: 거의 불투명하게 칠하고(0.95) 테두리는 검은 1.5px, 무늬 레이어를 보인다
+ * 평소: 색 레이어(옅게 0.32) + 같은 색 테두리. 색 구분 돕기: 색 레이어는 숨기고 "바탕색 + 무늬" 레이어를 거의 불투명하게(0.95),
+ * 테두리는 검은 1.5px
  */
-export type RedevLayer = "fill" | "pattern" | "line";
+export type RedevLayer = "fill" | "assist" | "line";
 export function redevPaint(assist: boolean): Record<RedevLayer, Record<string, unknown>> {
   return {
-    fill: { "fill-color": redevColorExpression(assist), "fill-opacity": assist ? 0.95 : 0.32 },
-    pattern: { "fill-opacity": assist ? 1 : 0 },
+    fill: { "fill-opacity": assist ? 0 : 0.32 },
+    assist: { "fill-opacity": assist ? 0.95 : 0 },
     line: assist
       ? { "line-color": ASSIST_INK, "line-width": 1.5 }
-      : { "line-color": redevColorExpression(false), "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] },
+      : { "line-color": redevColorExpression(), "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] },
   };
 }
 
