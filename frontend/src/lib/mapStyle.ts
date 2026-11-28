@@ -1,6 +1,12 @@
 /**
  * 지도 스타일 규칙: 배경 지도, 시세 색 진하기, 지하철, 3D 하이브리드(배경 지도의 building-3d 레이어 + 자동 기울임).
+ * 색 구분 돕기(lib/colorAssist)를 켰을 때 바뀌는 지도 모양(정비구역·규제지역 선·선택 테두리)도 평소 모양 옆에 둔다.
  */
+import { fillImageId, type SwatchFill } from "@/lib/pattern";
+
+/** 색 구분 돕기의 선·글자 색: 어떤 바탕에서도 밝기 차이로 보이게 검정(바깥에 흰 테두리를 함께 두른다) */
+export const ASSIST_INK = "#000000";
+export const ASSIST_CASING = "#ffffff";
 
 /**
  * 배경 지도: OpenFreeMap "liberty"(건물·상점·공원·지명이 보이는 컬러 지도, 키 불필요·무보증).
@@ -104,6 +110,11 @@ export const ISLAND_LABELS = {
 export const SELECTION_COLOR = "#0a84ff";
 /** 지도 색이 파랑 계열이면 파란 테두리가 묻혀서 애플 오렌지로 바꾼다(판단은 mapTheme.themeSelectionColor). */
 export const SELECTION_COLOR_ON_BLUE = "#ff9500";
+/**
+ * 색 구분 돕기: 지도 색에 따라 파랑·주황으로 바꾸지 않고 한 모양으로 — 검은 선 + 그 바깥 흰 테두리.
+ * 어떤 지도 색 위에서도 밝기 차이로 보인다. 흰 테두리는 바깥 빛 레이어가 맡는다(selectionGlowPaint)
+ */
+export const SELECTION_ASSIST_COLOR = ASSIST_INK;
 export const SELECTION_WIDTH = 3;
 /** 글래스 효과: 선택한 지역 안쪽을 반투명 흰 막으로 살짝 밝힌다(서리 낀 유리처럼). 빛 세기에 비례해 나타난다. */
 export const SELECTION_FROST = "rgba(255,255,255,0.1)"; // 얇게: 진하면 선택한 동의 시세 색을 덮었다
@@ -190,6 +201,31 @@ export function selectionWidth(k: number): unknown[] {
   return ["interpolate", ["linear"], ["zoom"], ...SELECTION_WIDTH_STOPS.flatMap(([z, w]) => [z, round2(w * c)])];
 }
 
+/** 색 구분 돕기의 흰 테두리: 선택 선보다 양쪽 2px씩 굵게 */
+const SELECTION_CASING_EXTRA = 4;
+const GLOW_WIDTH = 10;
+const GLOW_BLUR = 6;
+
+/** 바깥 빛 레이어의 모양: 평소엔 선 색의 흐린 빛, 색 구분 돕기면 또렷한 흰 테두리 */
+export function selectionGlowPaint(assist: boolean, color: string): Record<string, unknown> {
+  if (!assist) return { "line-color": color, "line-blur": GLOW_BLUR, "line-width": GLOW_WIDTH };
+  return {
+    "line-color": ASSIST_CASING,
+    "line-blur": 0,
+    "line-width": ["interpolate", ["linear"], ["zoom"], ...SELECTION_WIDTH_STOPS.flatMap(([z, w]) => [z, w + SELECTION_CASING_EXTRA])],
+  };
+}
+
+/**
+ * 바깥 빛 레이어의 투명도(움직임 매 프레임). 평소엔 숨쉬는 빛(f.glow).
+ * 색 구분 돕기면 흰 테두리라 숨쉬지 않고, 선이 나타나는 만큼(그려진 비율·굵어진 비율)만 보였다가 다 나타나면 그대로 둔다
+ */
+export function selectionGlowOpacity(f: SelectionFrame, assist: boolean): number {
+  if (!assist) return f.glow;
+  if (f.trace !== null) return f.trace;
+  return round2(f.width / SELECTION_WIDTH);
+}
+
 /**
  * 선택 테두리를 경계선 안쪽으로 미는 거리(px): 노선 흰 테두리 절반 + 테두리 절반.
  * 노선이 경계 위를 지나도 파란 선이 그 바로 안쪽에 나란히 붙어 노선 색과 테두리 색이 둘 다 보인다(사용자 요청, 2026-11-23).
@@ -240,18 +276,131 @@ export function outlineLodFor(zoom: number): string {
 /** 재개발·재건축 등 정비구역: 서울은 서울플랜+(단계 있음), 서울 밖은 국토부 연속주제도(단계 없음). scripts/build-tiles.sh 5단계 */
 export const REDEVELOPMENT_TILES_PATH = "/tiles/redevelopment.pmtiles";
 
-/** 정비구역 추진 단계(네 묶음) 색: 시세 색(갈색·회색·파랑)·예산 색(초록)·규제지역(보라)과 겹치지 않게 */
-export const REDEV_STAGES = [
-  { key: "plan", label: "계획", color: "#ffcc00" },
-  { key: "designated", label: "구역 지정", color: "#ff9500" },
-  { key: "association", label: "조합·인가", color: "#ff2d55" },
-  { key: "construction", label: "공사 중", color: "#a2845e" },
-] as const;
+/**
+ * 정비구역 추진 단계(네 묶음). color = 평소 색: 시세 색(갈색·회색·파랑)·예산 색(초록)·규제지역(보라)과 겹치지 않게.
+ * assist = 색 구분 돕기를 켰을 때: 색각 이상이 있어도 구분되는 Okabe–Ito 색 + 단계마다 무늬(없음·점·빗금·엇갈린 흰 선).
+ * 지도에는 번호(1~4)도 붙인다(redevNumberExpression). 범례·지도 표시 단추·구역 카드가 모두 이 값을 쓴다.
+ * 지도는 색 구분 돕기용 레이어 하나가 도형마다 "바탕색 + 무늬" 한 장(lib/pattern fillImage)으로 칠한다
+ */
+export interface RedevStage {
+  key: string;
+  label: string;
+  color: string;
+  assist: SwatchFill;
+}
+export const REDEV_STAGES: readonly RedevStage[] = [
+  { key: "plan", label: "계획", color: "#ffcc00", assist: { color: "#f0e442" } },
+  {
+    key: "designated",
+    label: "구역 지정",
+    color: "#ff9500",
+    assist: { color: "#e69f00", pattern: { kind: "dots", ink: ASSIST_INK, alpha: 0.6 } },
+  },
+  {
+    key: "association",
+    label: "조합·인가",
+    color: "#ff2d55",
+    assist: { color: "#cc79a7", pattern: { kind: "hatch", ink: ASSIST_INK, alpha: 0.55 } },
+  },
+  {
+    key: "construction",
+    label: "공사 중",
+    color: "#a2845e",
+    assist: { color: "#0072b2", pattern: { kind: "cross", ink: ASSIST_CASING, alpha: 0.9 } },
+  },
+];
 
-/** 서울 밖 정비구역(연속주제도에는 추진 단계가 없다): 단계 색과 겹치지 않는 자주색 한 가지 */
+/** 서울 밖 정비구역(연속주제도에는 추진 단계가 없다): 단계 색과 겹치지 않는 자주색 한 가지(색 구분 돕기에서도 그대로, 무늬·번호 없음) */
 export const REDEV_UNKNOWN = { key: "unknown", label: "서울 밖(단계 정보 없음)", color: "#bf3fd6" } as const;
+const REDEV_OTHER_COLOR = "#8e8e93"; // 단계 이름을 모르는 구역(예전 타일 등)
 
-/** MapLibre 색 식: stage_group 속성 → 색 */
+/** 단계 번호(1~4, 범례와 지도가 같은 번호) */
+export const redevStageNo = (key: string) => REDEV_STAGES.findIndex((s) => s.key === key) + 1;
+
+/** 구역 하나의 칠: 단계(stage_group)와 색 구분 돕기 여부로. 서울 밖·모르는 단계는 평소 색 그대로 */
+export function redevFill(stageGroup: string, assist: boolean): SwatchFill {
+  if (stageGroup === REDEV_UNKNOWN.key) return { color: REDEV_UNKNOWN.color };
+  const s = REDEV_STAGES.find((x) => x.key === stageGroup);
+  if (!s) return { color: REDEV_OTHER_COLOR };
+  return assist ? s.assist : { color: s.color };
+}
+
+/** MapLibre 색 식(평소 모양): stage_group 속성 → 색 */
 export function redevColorExpression(): unknown[] {
-  return ["match", ["get", "stage_group"], ...REDEV_STAGES.flatMap((s) => [s.key, s.color]), REDEV_UNKNOWN.key, REDEV_UNKNOWN.color, "#8e8e93"];
+  return [
+    "match",
+    ["get", "stage_group"],
+    ...REDEV_STAGES.flatMap((s) => [s.key, s.color]),
+    REDEV_UNKNOWN.key,
+    REDEV_UNKNOWN.color,
+    REDEV_OTHER_COLOR,
+  ];
+}
+
+/** 색 구분 돕기 레이어가 쓰는 칠 전부(지도에 이미지로 등록): 네 단계 + 서울 밖 + 모르는 단계 */
+export const REDEV_ASSIST_FILLS: readonly SwatchFill[] = [
+  ...REDEV_STAGES.map((s) => s.assist),
+  { color: REDEV_UNKNOWN.color },
+  { color: REDEV_OTHER_COLOR },
+];
+
+/** 색 구분 돕기 레이어(fill-pattern) 식: 단계 → "바탕색 + 무늬" 이미지 이름 */
+export function redevAssistImageExpression(): unknown[] {
+  return [
+    "match",
+    ["get", "stage_group"],
+    ...REDEV_STAGES.flatMap((s) => [s.key, fillImageId(s.assist)]),
+    REDEV_UNKNOWN.key,
+    fillImageId({ color: REDEV_UNKNOWN.color }),
+    fillImageId({ color: REDEV_OTHER_COLOR }),
+  ];
+}
+
+/** 번호 레이어 글자: 단계 → "1"~"4"(서울 밖·모르는 단계는 빈칸) */
+export function redevNumberExpression(): unknown[] {
+  return ["match", ["get", "stage_group"], ...REDEV_STAGES.flatMap((s) => [s.key, String(redevStageNo(s.key))]), ""];
+}
+
+/**
+ * 정비구역 레이어들의 paint(켜고 끌 때 이것만 바꾼다, 타일을 다시 받지 않음).
+ * 평소: 색 레이어(옅게 0.32) + 같은 색 테두리. 색 구분 돕기: 색 레이어는 숨기고 "바탕색 + 무늬" 레이어를 거의 불투명하게(0.95),
+ * 테두리는 검은 1.5px
+ */
+export type RedevLayer = "fill" | "assist" | "line";
+export function redevPaint(assist: boolean): Record<RedevLayer, Record<string, unknown>> {
+  return {
+    fill: { "fill-opacity": assist ? 0 : 0.32 },
+    assist: { "fill-opacity": assist ? 0.95 : 0 },
+    line: assist
+      ? { "line-color": ASSIST_INK, "line-width": 1.5 }
+      : { "line-color": redevColorExpression(), "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] },
+  };
+}
+
+/**
+ * 대출 규제지역 바깥선. dash는 px(대시, 틈). 평소: 흰 바탕 위 보라 점선.
+ * 색 구분 돕기: 흰 테두리(6px)를 두른 굵은 검은 점선(3px, 10 5) — 보라가 시세 색과 헷갈리지 않게 밝기로 구분
+ */
+export interface DashedLineStyle {
+  color: string;
+  width: number;
+  dash: readonly [number, number];
+  casing: { color: string; width: number; opacity: number };
+}
+const REGULATED_STYLE: Record<"normal" | "assist", DashedLineStyle> = {
+  normal: { color: "#5856d6", width: 2, dash: [4, 3], casing: { color: ASSIST_CASING, width: 4.5, opacity: 0.9 } },
+  assist: { color: ASSIST_INK, width: 3, dash: [10, 5], casing: { color: ASSIST_CASING, width: 6, opacity: 1 } },
+};
+export const regulatedStyle = (assist: boolean): DashedLineStyle => REGULATED_STYLE[assist ? "assist" : "normal"];
+
+/** MapLibre line-dasharray는 선 굵기의 배수라서, px 단위 점선을 굵기로 나눈다 */
+export const dashInLineWidths = (dash: readonly number[], width: number) => dash.map((d) => round2(d / width));
+
+/** 규제지역 레이어 두 개(흰 테두리, 점선)의 paint */
+export function regulatedPaint(assist: boolean): Record<"casing" | "line", Record<string, unknown>> {
+  const st = regulatedStyle(assist);
+  return {
+    casing: { "line-color": st.casing.color, "line-width": st.casing.width, "line-opacity": st.casing.opacity },
+    line: { "line-color": st.color, "line-width": st.width, "line-dasharray": dashInLineWidths(st.dash, st.width) },
+  };
 }

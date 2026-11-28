@@ -99,10 +99,21 @@ import {
   LABELS_TILES_PATH,
   outlineLodFor,
   pitchForZoom,
+  ASSIST_CASING,
+  ASSIST_INK,
   REDEVELOPMENT_TILES_PATH,
+  REDEV_ASSIST_FILLS,
+  redevAssistImageExpression,
   REGIONS_TILES_PATH,
   redevColorExpression,
+  REDEV_STAGES,
+  redevNumberExpression,
+  redevPaint,
+  type RedevLayer,
+  regulatedPaint,
   SELECTION_COLOR,
+  selectionGlowOpacity,
+  selectionGlowPaint,
   SELECTION_FROST,
   type SelectionFrame,
   SELECTION_WIDTH,
@@ -138,8 +149,9 @@ import {
   pillTextExpression,
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
-import { stripePattern } from "@/lib/pattern";
-import { type Affordability, buildShareExpression } from "@/lib/budgetMap";
+import { fillImage, fillImageId, type PatternFill, patternImage, patternImageId, stripePattern } from "@/lib/pattern";
+import { type Affordability, buildShareExpression, overBudgetFill } from "@/lib/budgetMap";
+import { useColorAssist } from "@/lib/colorAssist";
 import { markChatActivity } from "@/lib/assistant";
 import { applyCursorScale, loadCursorScale, saveCursorScale } from "@/lib/cursorScale";
 import { loadSavedView, saveView } from "@/lib/viewSession";
@@ -178,9 +190,32 @@ function cameraOf(map: MapLibreMap): CameraState {
   const c = map.getCenter();
   return { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing() };
 }
-// 대출 규제지역 점선: 시세 색(갈색·회색·파랑)·선택 테두리(파랑)·노선과 겹치지 않는 보라
-const REGULATED_COLOR = "#5856d6";
-const REGULATED_WIDTH = 2;
+/**
+ * 지도에 넣는 무늬 이미지(코드로 생성): "데이터 부족" 빗금 + 색 구분 돕기 무늬(정비구역 단계, 살 수 있는 곳 "없음").
+ * 배경 지도를 바꾸면 이미지가 지워지므로 지도가 이 이미지를 찾을 때마다(styleimagemissing) 다시 넣는다
+ */
+const NO_DATA_IMAGE = "no-data-stripe";
+const OVER_BUDGET_PATTERN = overBudgetFill(true).pattern as PatternFill;
+type TileImage = { width: number; height: number; data: Uint8Array; pixelRatio: number };
+// 이미지 이름 → 만들기(화면 화소 비율을 받아 그만큼 촘촘히: 레티나에서 흐리지 않게)
+const MAP_IMAGES = new Map<string, (pixelRatio: number) => TileImage>([
+  [NO_DATA_IMAGE, () => ({ ...stripePattern(NO_DATA_STRIPE), pixelRatio: 1 })],
+  [patternImageId(OVER_BUDGET_PATTERN), (pr) => patternImage(OVER_BUDGET_PATTERN, pr)],
+  ...REDEV_ASSIST_FILLS.map((f): [string, (pr: number) => TileImage] => [fillImageId(f), (pr) => fillImage(f, pr)]),
+]);
+function addMapImage(map: MapLibreMap, id: string): void {
+  const make = MAP_IMAGES.get(id);
+  if (!make || map.hasImage(id)) return; // 우리 무늬가 아니거나(배경 지도 아이콘 등) 이미 있음
+  const img = make(window.devicePixelRatio || 1);
+  map.addImage(id, { width: img.width, height: img.height, data: img.data }, { pixelRatio: img.pixelRatio });
+}
+/** lib가 만든 paint 묶음({속성: 값})을 레이어에 칠한다(색 구분 돕기 켜고 끄기: 타일을 다시 받지 않고 paint만) */
+type PaintName = Parameters<MapLibreMap["setPaintProperty"]>[1];
+function setPaint(map: MapLibreMap, layer: string, paint: Record<string, unknown>): void {
+  for (const [k, v] of Object.entries(paint)) map.setPaintProperty(layer, k as PaintName, v as never);
+}
+const REDEV_LAYER_ID: Record<RedevLayer, string> = { fill: "hm-redev-fill", assist: "hm-redev-assist", line: "hm-redev-line" };
+const REDEV_NUMBER_LAYER = "hm-redev-number";
 // 지역을 고르기 전 대출 계산 기준(서울특별시)
 const SEOUL_CODE = "1100000000";
 // 누르면 단지를 고르는 레이어(알약 + 점 주변 넓은 범위)
@@ -414,9 +449,14 @@ export default function KoreaMap() {
   // 살 수 있는 곳 4단계 색(테마가 따로, 사용자 결정 2026-11-27)
   const budgetRamp = useMemo(() => themeRamp(view.budgetTheme), [view.budgetTheme]);
   const budgetStepColors = useMemo(() => budgetSteps(view.budgetTheme), [view.budgetTheme]);
-  // 선택 테두리 색은 지금 보는 모드의 지도 색에 맞춘다(파랑 계열이면 오렌지)
-  const selColor = themeSelectionColor(mode === "budget" ? budgetRamp : ramp);
+  // 색 구분 돕기(사이트 전체, 켬/끔은 lib/colorAssist가 가진다): 지도는 레이어 paint만 바꾼다(타일을 다시 받지 않음)
+  const colorAssist = useColorAssist();
+  const colorAssistRef = useRef(colorAssist);
+  // 선택 테두리 색은 지금 보는 모드의 지도 색에 맞춘다(파랑 계열이면 오렌지). 색 구분 돕기면 검정 한 가지
+  const selColor = themeSelectionColor(mode === "budget" ? budgetRamp : ramp, colorAssist);
   const selColorRef = useRef(selColor);
+  // 선택 테두리의 지금 프레임을 다시 칠하기(색 구분 돕기를 바꿀 때 빛 ↔ 흰 테두리 투명도를 바로 맞춤, effect 4가 넣는다)
+  const selRepaintRef = useRef<() => void>(() => {});
   useEffect(() => {
     rampRef.current = ramp;
   }, [ramp]);
@@ -463,10 +503,10 @@ export default function KoreaMap() {
     const out: ByLevel<ReturnType<typeof buildShareExpression>> = {};
     for (const lv of LEVELS) {
       const a = budgetData.data[lv];
-      if (a) out[lv] = buildShareExpression(a, budgetStepColors);
+      if (a) out[lv] = buildShareExpression(a, budgetStepColors, colorAssist);
     }
     return out;
-  }, [budgetData.data, budgetStepColors]);
+  }, [budgetData.data, budgetStepColors, colorAssist]);
   const budgetColoring = budgetByLevel[level] ?? null;
   // 칩 조합이 같으면 같은 문자열 → 지도 범위가 그대로면 다시 받지 않는다
   const facilityKinds = enabledKinds(view.facilities).join(",");
@@ -565,9 +605,8 @@ export default function KoreaMap() {
         url: `pmtiles://${window.location.origin}${REGIONS_TILES_PATH}`,
         attribution: '<a href="https://www.vworld.kr" target="_blank" rel="noreferrer">브이월드</a> 행정구역',
       });
-      // "데이터 부족" 빗금 무늬 이미지(코드로 생성). 배경 지도를 바꾸면 이미지가 지워지므로
-      // 지도가 이 이미지를 찾을 때마다(styleimagemissing) 다시 넣는다.
-      map.addImage("no-data-stripe", stripePattern(NO_DATA_STRIPE));
+      // 무늬 이미지("데이터 부족" 빗금, 색 구분 돕기 무늬)
+      for (const id of MAP_IMAGES.keys()) addMapImage(map, id);
       // 배경 지도의 글자(지명) 아래에 색을 깔아야 지명이 가려지지 않는다.
       const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
       for (const lv of LEVELS) {
@@ -600,7 +639,19 @@ export default function KoreaMap() {
             id: `hm-nodata-${lv}`,
             type: "fill",
             filter: ["all", ["==", ["get", "level"], lv], ["in", ["get", "code"], ["literal", []]]] as unknown as never,
-            paint: { "fill-pattern": "no-data-stripe" },
+            paint: { "fill-pattern": NO_DATA_IMAGE },
+          },
+          firstLabel,
+        );
+        // 색 구분 돕기: 살 수 있는 곳 "예산 안 거래 없음" 지역 위 회색 점무늬(옅은 바탕은 아래 색칠 레이어가 칠함).
+        // 지역은 effect 9-1이, 보이기(투명도)는 effect 6이 정한다
+        map.addLayer(
+          {
+            ...common,
+            id: `hm-over-${lv}`,
+            type: "fill",
+            filter: ["all", ["==", ["get", "level"], lv], ["in", ["get", "code"], ["literal", []]]] as unknown as never,
+            paint: { "fill-pattern": patternImageId(OVER_BUDGET_PATTERN), "fill-opacity": 0 },
           },
           firstLabel,
         );
@@ -632,9 +683,7 @@ export default function KoreaMap() {
             type: "line",
             filter: ["==", ["get", "code"], ""] as unknown as never,
             paint: {
-              "line-color": SELECTION_COLOR,
-              "line-width": 10,
-              "line-blur": 6,
+              ...(selectionGlowPaint(false, SELECTION_COLOR) as object),
               "line-opacity": 0,
               "line-offset": selectionOffset() as never,
             },
@@ -782,21 +831,23 @@ export default function KoreaMap() {
         paint: { "text-color": "#262626", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
       });
       // 선택 테두리가 경계를 따라 그려지는 선(경계선 API로 채움). line-progress를 쓰려면 lineMetrics가 필요하다
-      // 대출 규제지역: 합친 바깥 경계를 흰 바탕 위 보라 점선으로(아래 effect 11이 데이터를 채운다)
+      // 대출 규제지역: 합친 바깥 경계를 흰 테두리 위 점선으로(아래 effect 11이 데이터를 채운다). 모양은 lib/mapStyle regulatedPaint
+      // (평소 보라, 색 구분 돕기면 굵은 검정 — effect 12-1이 바꾼다)
       map.addSource("regulated", { type: "geojson", data: EMPTY_FC });
+      const regPaint = regulatedPaint(false);
       map.addLayer({
         id: "hm-regulated-casing",
         type: "line",
         source: "regulated",
         layout: { "line-join": "round" },
-        paint: { "line-color": "#ffffff", "line-width": REGULATED_WIDTH + 2.5, "line-opacity": 0.9 },
+        paint: regPaint.casing as never,
       });
       map.addLayer({
         id: "hm-regulated-line",
         type: "line",
         source: "regulated",
         layout: { "line-join": "round" },
-        paint: { "line-color": REGULATED_COLOR, "line-width": REGULATED_WIDTH, "line-dasharray": [2, 1.5] },
+        paint: regPaint.line as never,
       });
       map.addSource("selection-outline", { type: "geojson", data: EMPTY_FC, lineMetrics: true });
       // 선택 테두리(바깥 경계 데이터로 그림: 섬마다·잔 굴곡마다 선이 그어지지 않게). 빛 → 선 → 그려지는 선 순서
@@ -806,9 +857,7 @@ export default function KoreaMap() {
         source: "selection-outline",
         layout: { "line-join": "round" },
         paint: {
-          "line-color": SELECTION_COLOR,
-          "line-width": 10,
-          "line-blur": 6,
+          ...(selectionGlowPaint(false, SELECTION_COLOR) as object),
           "line-opacity": 0,
           "line-offset": selectionOffset() as never,
         },
@@ -857,23 +906,42 @@ export default function KoreaMap() {
         url: `pmtiles://${window.location.origin}${REDEVELOPMENT_TILES_PATH}`,
         attribution: "서울특별시 도시계획사업(서울플랜+) · 국토교통부 연속주제도",
       });
+      // 면(평소) → 면(색 구분 돕기: 도형마다 바탕색 + 무늬 한 장) → 테두리 → 번호(색 구분 돕기).
+      // 모양은 lib/mapStyle redevPaint, 켜고 끌 때 effect 15-1이 두 면의 투명도·테두리 paint만 바꾼다
+      const zones = { source: "redevelopment", "source-layer": "zones", minzoom: 10 } as const;
+      const rp = redevPaint(false);
       map.addLayer({
-        id: "hm-redev-fill",
+        ...zones,
+        id: REDEV_LAYER_ID.fill,
         type: "fill",
-        source: "redevelopment",
-        "source-layer": "zones",
-        minzoom: 10,
         layout: { visibility: "none" },
-        paint: { "fill-color": redevColorExpression() as never, "fill-opacity": 0.32 },
+        paint: { ...(rp.fill as object), "fill-color": redevColorExpression() as never },
       });
       map.addLayer({
-        id: "hm-redev-line",
-        type: "line",
+        ...zones,
+        id: REDEV_LAYER_ID.assist,
+        type: "fill",
+        // 거의 불투명하게 칠하므로 겹친 구역은 작은 것이 위에(큰 구역 안의 작은 구역이 가려지지 않게)
+        layout: { visibility: "none", "fill-sort-key": ["-", 0, ["to-number", ["get", "area_m2"], 0]] as never },
+        paint: { ...(rp.assist as object), "fill-pattern": redevAssistImageExpression() as never },
+      });
+      map.addLayer({ ...zones, id: REDEV_LAYER_ID.line, type: "line", layout: { visibility: "none", "line-join": "round" }, paint: rp.line as never });
+      // 단계 번호 1~4(색 구분 돕기를 켰을 때만 보인다, effect 15). 다른 이름을 가리지 않게 자리 다툼에서 빠진다
+      map.addLayer({
+        id: REDEV_NUMBER_LAYER,
+        type: "symbol",
         source: "redevelopment",
         "source-layer": "zones",
-        minzoom: 10,
-        layout: { visibility: "none", "line-join": "round" },
-        paint: { "line-color": redevColorExpression() as never, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 2] as never },
+        minzoom: 12,
+        filter: ["in", ["get", "stage_group"], ["literal", REDEV_STAGES.map((st) => st.key)]] as never,
+        layout: {
+          visibility: "none",
+          "text-field": redevNumberExpression() as never,
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 12,
+          "text-ignore-placement": true,
+        },
+        paint: { "text-color": ASSIST_INK, "text-halo-color": ASSIST_CASING, "text-halo-width": 2 },
       });
       map.on("click", "hm-redev-fill", (e: MapLayerMouseEvent) => {
         const p = e.features?.[0]?.properties;
@@ -1040,11 +1108,7 @@ export default function KoreaMap() {
       }, RIGHT_CLICK_WINDOW_MS);
     });
     map.on("zoomend", onZoom);
-    map.on("styleimagemissing", (e: { id: string }) => {
-      if (e.id === "no-data-stripe" && !map.hasImage("no-data-stripe")) {
-        map.addImage("no-data-stripe", stripePattern(NO_DATA_STRIPE));
-      }
-    });
+    map.on("styleimagemissing", (e: { id: string }) => addMapImage(map, e.id));
 
     // 컴포넌트가 화면에서 사라질 때 지도를 정리한다. 안 하면 WebGL 메모리가 계속 쌓인다.
     return () => {
@@ -1154,6 +1218,17 @@ export default function KoreaMap() {
     if (mapReady) paintFills();
   }, [mode, mapReady, priceExprs, budgetByLevel, paintFills]);
 
+  // 9-1) 살 수 있는 곳 "예산 안 거래 없음" 지역(색 구분 돕기 점무늬가 덮는 곳). 시세 모드면 비운다.
+  //      보이기는 투명도(effect 6)라 색 구분 돕기를 켜고 꺼도 이 목록은 그대로다
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    for (const lv of LEVELS) {
+      const codes = mode === "budget" ? (budgetByLevel[lv]?.overCodes ?? []) : [];
+      map.setFilter(`hm-over-${lv}`, ["all", ["==", ["get", "level"], lv], ["in", ["get", "code"], ["literal", codes]]] as never);
+    }
+  }, [mode, mapReady, budgetByLevel]);
+
   // 7) 생활 시설: 켜진 칩이 있고 충분히 확대돼 있으면 화면 범위의 시설을 받는다(단지 마커와 같은 방식)
   useEffect(() => {
     const map = mapRef.current;
@@ -1190,18 +1265,22 @@ export default function KoreaMap() {
     };
   }, [mapReady, facilityKinds]);
 
-  // 9) 선택 테두리 색: 지도 색이 파랑 계열이면 오렌지로(묻히지 않게)
+  // 9) 선택 테두리 색: 지도 색이 파랑 계열이면 오렌지로(묻히지 않게).
+  //    색 구분 돕기면 검은 선 + 흰 테두리 한 모양(바깥 빛 레이어가 흰 테두리가 된다, lib/mapStyle selectionGlowPaint)
   useEffect(() => {
     selColorRef.current = selColor;
+    colorAssistRef.current = colorAssist;
     const map = mapRef.current;
     if (!mapReady || !map) return;
+    const glow = selectionGlowPaint(colorAssist, selColor);
     for (const lv of LEVELS) {
       map.setPaintProperty(`hm-selected-${lv}`, "line-color", selColor);
-      map.setPaintProperty(`hm-selected-glow-${lv}`, "line-color", selColor);
+      setPaint(map, `hm-selected-glow-${lv}`, glow);
     }
     map.setPaintProperty("hm-selection-line", "line-color", selColor);
-    map.setPaintProperty("hm-selection-glow", "line-color", selColor);
-  }, [mapReady, selColor]);
+    setPaint(map, "hm-selection-glow", glow);
+    selRepaintRef.current(); // 빛 ↔ 흰 테두리 투명도를 지금 프레임으로 다시
+  }, [mapReady, selColor, colorAssist]);
 
   // 10) 고른 단지는 파란 알약 + 흰 글자, 다른 알약보다 위에.
   //     화면에서 가장 비싼 단지는 그 자리에 황금 알약(HTML, PriciestPill)이 얹히므로 지도 알약은 투명하게 둔다(겹쳐 두 개로
@@ -1238,6 +1317,15 @@ export default function KoreaMap() {
     return () => controller.abort();
   }, [mapReady]);
 
+  // 12-1) 색 구분 돕기: 규제지역 선 모양(보라 점선 ↔ 흰 테두리 두른 굵은 검은 점선)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const rp = regulatedPaint(colorAssist);
+    setPaint(map, "hm-regulated-casing", rp.casing);
+    setPaint(map, "hm-regulated-line", rp.line);
+  }, [mapReady, colorAssist]);
+
   // 12) 지도 설정의 "대출 규제지역" 켜기·끄기
   useEffect(() => {
     const map = mapRef.current;
@@ -1247,14 +1335,25 @@ export default function KoreaMap() {
     }
   }, [mapReady, view.regulated]);
 
-  // 15) 지도 설정의 "재개발·재건축 구역" 켜기·끄기. 끄면 열린 구역 카드도 닫는다
+  // 15) 지도 설정의 "재개발·재건축 구역" 켜기·끄기. 끄면 열린 구역 카드도 닫는다.
+  //     번호는 색 구분 돕기를 켰을 때만(숨긴 글자도 자리 다툼에 끼므로 투명이 아니라 숨김)
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
-    for (const id of ["hm-redev-fill", "hm-redev-line"]) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", view.redevelopment ? "visible" : "none");
-    }
-  }, [mapReady, view.redevelopment]);
+    const show = (id: string, on: boolean) => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    };
+    for (const id of Object.values(REDEV_LAYER_ID)) show(id, view.redevelopment);
+    show(REDEV_NUMBER_LAYER, view.redevelopment && colorAssist);
+  }, [mapReady, view.redevelopment, colorAssist]);
+
+  // 15-1) 색 구분 돕기: 정비구역 색·무늬·테두리(paint만 바꾼다)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const rp = redevPaint(colorAssist);
+    for (const layer of Object.keys(rp) as RedevLayer[]) setPaint(map, REDEV_LAYER_ID[layer], rp[layer]);
+  }, [mapReady, colorAssist]);
 
   // 16) 정비구역 카드가 열려 있을 때 지도를 직접 움직이거나(끌기·휠·더블클릭) 구역 밖을 누르면 닫는다(사용자 요청)
   useEffect(() => {
@@ -1372,8 +1471,10 @@ export default function KoreaMap() {
     for (const lv of LEVELS) {
       map.setPaintProperty(`hm-fill-${lv}`, "fill-opacity", fillOpacity(view.priceStrength) as never);
       map.setLayoutProperty(`hm-nodata-${lv}`, "visibility", view.priceStrength > 0 ? "visible" : "none");
+      // 색 구분 돕기의 "없음" 점무늬: 지역 색과 같은 진하기(끄면 투명)
+      map.setPaintProperty(`hm-over-${lv}`, "fill-opacity", (colorAssist ? fillOpacity(view.priceStrength) : 0) as never);
     }
-  }, [mapReady, view]);
+  }, [mapReady, view, colorAssist]);
 
   // 4) 선택한 지역에 테두리를 그린다(세 단계 모두 같은 조건, 그 단계에 없는 코드는 그려지지 않음)
   useEffect(() => {
@@ -1390,22 +1491,32 @@ export default function KoreaMap() {
     const traceSource = map.getSource("selection-outline") as { setData: (d: unknown) => void } | undefined;
     // 어느 쪽으로 그리나: "trace" = 바깥 경계 데이터(기본), "appear" = 경계 데이터를 못 받았을 때 지도 타일 테두리
     let mode: "trace" | "appear" | null = null;
+    let last: SelectionFrame | null = null;
     const paint = (f: SelectionFrame) => {
+      last = f;
       const outline = mode === "trace";
       const tile = mode === "appear";
       const width = selectionWidth(f.width / SELECTION_WIDTH) as never;
       const none = selectionWidth(0) as never;
+      // 바깥 빛(색 구분 돕기면 흰 테두리)의 투명도
+      const glow = selectionGlowOpacity(f, colorAssistRef.current);
       for (const lv of LEVELS) {
         map.setPaintProperty(`hm-selected-${lv}`, "line-width", tile ? width : none);
-        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", tile ? f.glow : 0);
+        map.setPaintProperty(`hm-selected-glow-${lv}`, "line-opacity", tile ? glow : 0);
         map.setPaintProperty(`hm-selected-frost-${lv}`, "fill-opacity", f.glow > 0 ? 1 : 0);
       }
       map.setPaintProperty("hm-selection-line", "line-width", outline ? width : none);
-      map.setPaintProperty("hm-selection-glow", "line-opacity", outline ? f.glow : 0);
+      map.setPaintProperty("hm-selection-glow", "line-opacity", outline ? glow : 0);
       map.setLayoutProperty("hm-selection-trace", "visibility", outline && f.trace !== null ? "visible" : "none");
       if (outline && f.trace !== null) {
         map.setPaintProperty("hm-selection-trace", "line-gradient", traceGradient(f.trace, selColorRef.current) as never);
       }
+    };
+    selRepaintRef.current = () => {
+      if (last) paint(last);
+    };
+    const noRepaint = () => {
+      selRepaintRef.current = () => {};
     };
     // 지금 확대 단계의 벌만 받아 그리고, 구간을 넘을 때만 그 벌을 받아 바꿔 끼운다(받은 벌은 기억)
     const controller = new AbortController();
@@ -1442,6 +1553,7 @@ export default function KoreaMap() {
       traceSource?.setData(EMPTY_FC);
       paint(selectionFrame(Number.POSITIVE_INFINITY));
       return () => {
+        noRepaint();
         map.off("zoom", showLod);
       };
     }
@@ -1499,6 +1611,7 @@ export default function KoreaMap() {
         if (!isAbort(e)) setSelectionOutline({ code: selectedCode, geometry: null });
       });
     return () => {
+      noRepaint();
       controller.abort();
       window.clearTimeout(fallback);
       cancelAnimationFrame(raf);

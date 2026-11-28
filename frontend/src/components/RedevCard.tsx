@@ -1,6 +1,7 @@
 "use client";
 
-import { REDEV_STAGES, REDEV_UNKNOWN } from "@/lib/mapStyle";
+import { RedevSwatch } from "@/components/ColorSwatch";
+import { REDEV_UNKNOWN } from "@/lib/mapStyle";
 
 export interface RedevZone {
   name: string;
@@ -17,9 +18,6 @@ export interface RedevZone {
 /** 정비구역을 누르면 뜨는 작은 카드. 원자료는 법적 효력이 없는 참고자료라는 안내를 꼭 붙인다(서울시 고지). */
 export default function RedevCard({ zone, onClose }: { zone: RedevZone; onClose: () => void }) {
   const national = zone.source === "vworld";
-  const color = national
-    ? REDEV_UNKNOWN.color
-    : (REDEV_STAGES.find((s) => s.key === zone.stage_group)?.color ?? "#8e8e93");
   return (
     <section aria-label="정비구역" className="hm-glass w-[20rem] rounded-2xl p-4 text-[13px] text-[#1d1d1f]">
       <div className="flex items-start justify-between gap-2">
@@ -41,7 +39,7 @@ export default function RedevCard({ zone, onClose }: { zone: RedevZone; onClose:
       <dl className="mt-2 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-y-1">
         <dt className="text-[#6e6e73]">추진 단계</dt>
         <dd className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: color }} />
+          <RedevSwatch stageGroup={national ? REDEV_UNKNOWN.key : zone.stage_group} />
           {zone.stage_label}
           {zone.stage && <span className="text-[#6e6e73]">({zone.stage})</span>}
         </dd>

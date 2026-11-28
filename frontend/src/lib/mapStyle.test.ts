@@ -20,7 +20,23 @@ import {
   subwayWidth,
   STATION_FILTER,
   traceGradient,
+  ASSIST_INK,
+  dashInLineWidths,
+  REDEV_ASSIST_FILLS,
+  REDEV_STAGES,
+  REDEV_UNKNOWN,
+  redevColorExpression,
+  redevFill,
+  redevNumberExpression,
+  redevPaint,
+  redevAssistImageExpression,
+  redevStageNo,
+  regulatedPaint,
+  regulatedStyle,
+  selectionGlowOpacity,
+  selectionGlowPaint,
 } from "./mapStyle";
+import { fillImageId } from "./pattern";
 
 describe("pitchForZoom (3D 하이브리드)", () => {
   it("13단계 이하는 언제나 내려다보는 시점(축소하면 2D로 돌아온다)", () => {
@@ -155,5 +171,91 @@ describe("outlineLodFor (확대 단계에 맞는 선택 테두리 벌)", () => {
     const zooms = OUTLINE_LOD_ZOOMS.map((l) => l.min_zoom);
     expect(zooms).toEqual([...zooms].sort((a, b) => a - b));
     expect(OUTLINE_LOD_ZOOMS.map((l) => l.name)).toEqual(["z0", "z9", "orig"]); // backend OUTLINE_LODS와 같음
+  });
+});
+
+describe("색 구분 돕기: 정비구역", () => {
+  it("단계 색은 Okabe–Ito, 무늬는 없음·점·빗금·엇갈린 흰 선, 번호는 1~4", () => {
+    expect(REDEV_STAGES.map((s) => redevFill(s.key, true).color)).toEqual(["#f0e442", "#e69f00", "#cc79a7", "#0072b2"]);
+    expect(REDEV_STAGES.map((s) => redevFill(s.key, true).pattern?.kind ?? null)).toEqual([null, "dots", "hatch", "cross"]);
+    expect(redevFill("construction", true).pattern?.ink).toBe("#ffffff");
+    expect(REDEV_STAGES.map((s) => redevStageNo(s.key))).toEqual([1, 2, 3, 4]);
+    expect(redevNumberExpression()).toEqual([
+      "match",
+      ["get", "stage_group"],
+      "plan",
+      "1",
+      "designated",
+      "2",
+      "association",
+      "3",
+      "construction",
+      "4",
+      "",
+    ]);
+  });
+
+  it("끄면 평소 색, 서울 밖·모르는 단계는 켜도 평소 색(무늬·번호 없음)", () => {
+    expect(REDEV_STAGES.map((s) => redevFill(s.key, false))).toEqual(REDEV_STAGES.map((s) => ({ color: s.color })));
+    expect(redevFill(REDEV_UNKNOWN.key, true)).toEqual({ color: REDEV_UNKNOWN.color });
+    expect(redevFill("모름", true).pattern).toBeUndefined();
+    expect(redevStageNo(REDEV_UNKNOWN.key)).toBe(0);
+  });
+
+  it("색 구분 돕기 레이어는 단계마다 '바탕색 + 무늬' 한 장, 등록할 이미지 목록과 같은 이름", () => {
+    expect(redevColorExpression().slice(2, 4)).toEqual(["plan", "#ffcc00"]);
+    const expr = redevAssistImageExpression();
+    expect(expr.slice(2, 10)).toEqual(REDEV_STAGES.flatMap((s) => [s.key, fillImageId(redevFill(s.key, true))]));
+    const used = expr.slice(2).filter((_, i, a) => i % 2 === 1 || i === a.length - 1);
+    expect(new Set(used)).toEqual(new Set(REDEV_ASSIST_FILLS.map(fillImageId)));
+  });
+
+  it("켜면 색 구분 돕기 면을 거의 불투명(0.95)하게·검은 1.5px 테두리, 끄면 예전 모양", () => {
+    const on = redevPaint(true);
+    expect(on.assist["fill-opacity"]).toBe(0.95);
+    expect(on.fill["fill-opacity"]).toBe(0);
+    expect(on.line).toEqual({ "line-color": ASSIST_INK, "line-width": 1.5 });
+    const off = redevPaint(false);
+    expect(off.fill["fill-opacity"]).toBe(0.32);
+    expect(off.assist["fill-opacity"]).toBe(0);
+    expect(off.line["line-color"]).toEqual(redevColorExpression());
+  });
+});
+
+describe("색 구분 돕기: 대출 규제지역 선", () => {
+  it("MapLibre 점선은 굵기 배수: px 간격을 굵기로 나눈다", () => {
+    expect(dashInLineWidths([10, 5], 3)).toEqual([3.33, 1.67]);
+    expect(dashInLineWidths([4, 3], 2)).toEqual([2, 1.5]); // 예전 값 [2, 1.5] 그대로
+  });
+
+  it("켜면 흰 테두리 6px 위 검은 점선 3px(10 5), 끄면 보라 점선", () => {
+    expect(regulatedPaint(true)).toEqual({
+      casing: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 1 },
+      line: { "line-color": ASSIST_INK, "line-width": 3, "line-dasharray": [3.33, 1.67] },
+    });
+    expect(regulatedPaint(false).line).toEqual({ "line-color": "#5856d6", "line-width": 2, "line-dasharray": [2, 1.5] });
+    expect(regulatedStyle(true).dash).toEqual([10, 5]); // 범례 SVG가 쓰는 px 값
+  });
+});
+
+describe("색 구분 돕기: 선택 테두리", () => {
+  it("바깥 빛 레이어가 또렷한 흰 테두리(선보다 양쪽 2px 굵게)가 된다", () => {
+    expect(selectionGlowPaint(false, "#0a84ff")).toEqual({ "line-color": "#0a84ff", "line-blur": 6, "line-width": 10 });
+    const on = selectionGlowPaint(true, "#0a84ff");
+    expect([on["line-color"], on["line-blur"]]).toEqual(["#ffffff", 0]);
+    const line = (selectionWidth(1) as number[]).slice(3);
+    const casing = (on["line-width"] as number[]).slice(3);
+    for (let i = 1; i < line.length; i += 2) expect(casing[i] - line[i]).toBe(4);
+  });
+
+  it("흰 테두리는 숨쉬지 않고 선이 나타나는 만큼만 보였다가 그대로 남는다", () => {
+    const end = selectionFrame(Number.POSITIVE_INFINITY);
+    expect(selectionGlowOpacity(end, false)).toBe(end.glow);
+    expect(selectionGlowOpacity(end, true)).toBe(1);
+    expect(selectionGlowOpacity(selectionFrame(0), true)).toBe(0);
+    const tracing = selectionFrame(SELECTION_TRACE_MS / 2, "trace");
+    expect(selectionGlowOpacity(tracing, true)).toBe(tracing.trace);
+    const breathing = selectionFrame(SELECTION_APPEAR_MS + SELECTION_BREATH_MS / 2);
+    expect(selectionGlowOpacity(breathing, true)).toBe(1);
   });
 });
