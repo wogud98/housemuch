@@ -40,7 +40,7 @@ async def heartbeat(ctx: dict[str, Any]) -> None:
 
 async def recompute_stats(ctx: dict[str, Any], base_ym: str) -> int:
     """기준 월(YYYYMM)의 시세를 다시 계산한다."""
-    async with make_sessionmaker(get_engine())() as session:
+    async with make_sessionmaker(get_engine(batch=True))() as session:
         return await recompute_price_stats(session, base_ym)
 
 
@@ -50,7 +50,7 @@ async def daily_refresh(ctx: dict[str, Any]) -> dict[str, Any]:
     if key is None or not key.get_secret_value().strip():
         logger.error("DATA_GO_KR_SERVICE_KEY가 없어 매일 재수집을 건너뜀")
         return {"skipped": "no key"}
-    async with httpx.AsyncClient() as http, make_sessionmaker(get_engine())() as session:
+    async with httpx.AsyncClient() as http, make_sessionmaker(get_engine(batch=True))() as session:
         client = DatagoClient(key.get_secret_value(), http)
         r = await refresh_recent(session, client, today=datetime.now(KST).date())
     # 결과는 arq가 Redis에 잠시 보관한다(작업 기록 확인용). 비밀값은 넣지 않는다.
@@ -65,7 +65,7 @@ async def daily_refresh(ctx: dict[str, Any]) -> dict[str, Any]:
 
 async def purge_old_records(ctx: dict[str, Any]) -> dict[str, int]:
     """매일: 처리방침의 보관 기간이 지난 기록 지우기(services/retention — 세션·의견·상담 평가·이용 기록)."""
-    async with make_sessionmaker(get_engine())() as session:
+    async with make_sessionmaker(get_engine(batch=True))() as session:
         return await retention_svc.purge_expired(session, datetime.now(KST))
 
 
@@ -75,7 +75,7 @@ async def feedback_digest(ctx: dict[str, Any]) -> int:
     if mailer is None:
         logger.info("의견 메일 설정이 없어 정리 메일을 건너뜀(의견은 DB에 쌓임)")
         return 0
-    async with make_sessionmaker(get_engine())() as session:
+    async with make_sessionmaker(get_engine(batch=True))() as session:
         return await feedback_svc.send_digest(session, mailer, datetime.now(KST))
 
 

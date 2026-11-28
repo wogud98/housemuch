@@ -130,6 +130,8 @@ AWS에는 한도에 닿으면 자동으로 멈추는 장치가 없다(알림만)
 - 로컬에서 하루 한도로 나눠 받은 과거 거래를 운영에 넣는다. 운영 DB를 덮어쓰지 않는다(`db-push.sh`와 다름): 운영에 이미 받은 달은 건너뛰고, 단지 번호는 이름·지번으로 다시 맞춰 운영 즐겨찾기가 깨지지 않는다(`services/history_transfer.py`).
 - 원본 응답 페이지를 옮겨 매일 수집과 같은 코드로 정제한다. 단지 좌표도 함께 옮긴다(운영에 좌표가 없는 단지만). 과거 거래라 '처음 본 때'는 비워 둔다(즐겨찾기 NEW 아님).
 - 순서: 백업(Actions → backup → Run workflow) → `SERVER_HOST=… FROM=202006 TO=202505 scripts/deploy/history-push.sh` → 서버 `import/import.log` 확인(끝에 `price_stats …` 줄이 이번 달까지) → 파일 지우기.
+- 시세 재계산이 중간에 끊겼으면(로그 끝이 오류) 끊긴 달부터 이어서: `cd /opt/housemuch && nohup docker compose -f docker-compose.prod.yml run --rm -T api python -m app.workers.cli recompute --from YYYYMM > import/recompute.log 2>&1 < /dev/null &`. 이미 넣은 거래는 다시 넣지 않아도 된다.
+- 일괄 작업(worker·CLI)은 DB 연결에 준비된 문장을 쌓지 않는다(`get_engine(batch=True)`). 예전에는 한 연결로 여러 달을 계산하면 DB 쪽 메모리가 달마다 70~85MB씩 늘어 DB 컨테이너(450MB)가 메모리 부족으로 끊겼다(2026-11-28).
 - 넣은 첫 달부터 이번 달까지 시세를 다시 계산한다(시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로 운영에 이미 있던 달도 바뀔 수 있음).
 - 새벽 4시 매일 재수집·백업과 겹치지 않게 낮에 돌린다. 다시 돌려도 안전하다(넣은 달은 건너뜀).
 
