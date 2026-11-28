@@ -372,8 +372,6 @@ function applyTarget(mini: MapLibreMap, target: MiniMapTarget, slot: { current: 
     mini.setLayoutProperty("names", "text-font", p.textFont as never);
     mini.setLayoutProperty("names", "text-size", p.textSize as never);
     mini.setLayoutProperty("names", "symbol-sort-key", p.sortKey as never);
-    mini.setLayoutProperty("names", "text-anchor", p.textAnchor as never);
-    mini.setLayoutProperty("names", "text-offset", p.textOffset as never);
     mini.setPaintProperty("names", "text-color", p.textColor as never);
   }
 }

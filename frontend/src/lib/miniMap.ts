@@ -179,8 +179,9 @@ const DONG_ONLY = ["slice", ["get", "label"], ["+", ["index-of", " ", ["get", "l
 const IS_DONG = ["==", ["get", "level"], "dong"];
 
 /**
- * 고른 동에 따라 바뀌는 스타일 값(처음 스타일과 고른 동을 바꿀 때가 함께 쓴다): 라임으로 칠할 동, 이름 굵기·크기·색·자리,
- * 겹칠 때 고른 동 이름을 먼저 남기는 순서
+ * 고른 동에 따라 바뀌는 스타일 값(처음 스타일과 고른 동을 바꿀 때가 함께 쓴다): 라임으로 칠할 동, 이름 굵기·크기·색,
+ * 겹칠 때 고른 동 이름을 먼저 남기는 순서.
+ * 이름 자리는 바꾸지 않는다(사용자 요청 2026-11-28: 고른 동 이름을 아래로 옮기면 경계선과 겹쳤다). 제자리에서 굵고 진하게만.
  */
 export function pickedProps(code: string) {
   const picked = ["==", ["get", "code"], code];
@@ -190,9 +191,6 @@ export function pickedProps(code: string) {
     textSize: ["case", picked, 12, 10],
     sortKey: ["case", picked, 0, 1],
     textColor: ["case", picked, MINIMAP_COLORS.ink, MINIMAP_COLORS.label],
-    // 고른 동 이름은 이름 지점 조금 아래에: 동 가운데로 옮겨 오면(동으로 이동·더블클릭) 보는 지점 표시가 바로 그 자리에 와서 글자를 가렸다
-    textAnchor: ["case", picked, "top", "center"],
-    textOffset: ["case", picked, ["literal", [0, 0.7]], ["literal", [0, 0]]],
   };
 }
 
@@ -314,8 +312,6 @@ export function miniMapStyle(opts: {
                 "text-size": p.textSize as never,
                 "text-padding": 4, // 축소했을 때 이름이 빽빽하지 않게(겹치면 덜 중요한 이름을 뺀다)
                 "symbol-sort-key": p.sortKey as never,
-                "text-anchor": p.textAnchor as never,
-                "text-offset": p.textOffset as never,
               },
               paint: {
                 "text-color": p.textColor as never,
