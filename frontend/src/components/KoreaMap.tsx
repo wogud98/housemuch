@@ -301,6 +301,9 @@ export default function KoreaMap() {
     setSelectedCode(code);
     setSelectedName(code ? name : null);
   };
+  // 고른 지역의 선택 테두리(지금 그리는 벌). 받아 오는 곳은 선택 테두리 effect(4) 한 곳이고, 미니맵이 같은 색 선으로 다시 그린다.
+  // 다른 지역을 고르면 새 테두리가 올 때까지 앞 지역 것이 남는다(code로 구분)
+  const [selectionOutline, setSelectionOutline] = useState<{ code: string; geometry: OutlineLod["geometry"] } | null>(null);
   // 지금 확대 단계(확대 단계 눈금의 네 단계). 미니맵은 단지·3D 단계에서만 뜬다. 단계가 바뀔 때만 다시 그린다
   const [zoomStage, setZoomStage] = useState<ZoomStageKey>(stageAt(KOREA_INITIAL_VIEW.zoom).key);
   // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
@@ -1524,6 +1527,7 @@ export default function KoreaMap() {
     const setGeometry = (geometry: OutlineLod["geometry"]) => {
       if (!geometry) return false;
       traceSource?.setData({ type: "Feature", geometry, properties: {} });
+      setSelectionOutline({ code: selectedCode!, geometry }); // 미니맵도 같은 테두리를 그린다(새로 받지 않게)
       return true;
     };
     const loadLod = async (name: string): Promise<OutlineLod["geometry"]> => {
@@ -1804,7 +1808,14 @@ export default function KoreaMap() {
         <SlidePresence
           value={showMiniMap ? mapInstance : null}
           side="right"
-          render={(m) => <MiniMap map={m} onJump={jumpFromMiniMap} />}
+          render={(m) => (
+            <MiniMap
+              map={m}
+              chosen={selectedCode != null && selectionOutline?.code === selectedCode ? selectionOutline.geometry : null}
+              chosenColor={selColor}
+              onJump={jumpFromMiniMap}
+            />
+          )}
         />
       </div>
       <SplashLoader stage={loadStage} />

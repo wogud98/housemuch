@@ -87,6 +87,58 @@ export function capByMain(zoom: number, mainZoom: number): number {
   return Math.max(MINIMAP_MIN_ZOOM, Math.min(zoom, mainZoom - MINIMAP_BELOW_MAIN));
 }
 
+export interface MiniCamera {
+  center: LngLat;
+  zoom: number;
+}
+
+/**
+ * 미니맵이 가야 할 자리: 보는 동(bounds)이 있고 보는 지점이 그 동 틀 안(축소 여유 포함)에 담기면 동 가운데·동이 꼭 맞는 확대,
+ * 아니면(동을 아직 모름·강·바다·동 밖으로 멀리 나감) 보는 지점을 가운데 두고 따라간다. 둘 다 큰 지도 - 3 이하로.
+ * 경계를 넘을 때 바로 따라가기로 바꾸지 않고 동 틀을 유지하며 축소해 담는다(새 동을 찾는 동안 화면이 두 번 튀지 않게).
+ */
+export function miniMapCamera(bounds: Bounds | null, look: LngLat, mainZoom: number, size = MINIMAP_SIZE): MiniCamera {
+  if (bounds) {
+    const center = boundsCenter(bounds);
+    const zoom = capByMain(miniMapZoom(bounds, look, size), mainZoom);
+    const [cx, cy] = mercator(center);
+    const [lx, ly] = mercator(look);
+    const px = Math.max(Math.abs(lx - cx), Math.abs(ly - cy)) * WORLD_PX * 2 ** zoom;
+    if (px <= size / 2 - MINIMAP_EDGE_INSET) return { center, zoom };
+  }
+  return { center: look, zoom: capByMain(MINIMAP_FOLLOW_ZOOM, mainZoom) };
+}
+
+/** 미니맵 카메라가 목표로 미끄러지는 시간 상수(ms): 한 번에 남은 거리의 1 - e^(-dt/τ)만큼 다가간다(프레임 수와 상관없이 같은 빠르기) */
+export const MINIMAP_GLIDE_MS = 160;
+
+/** 한 프레임(dt ms) 동안 목표로 다가간 카메라. 충분히 가까우면 목표 그대로(끝) */
+export function glide(cur: MiniCamera, target: MiniCamera, dt: number, tau = MINIMAP_GLIDE_MS): MiniCamera {
+  const k = 1 - Math.exp(-Math.max(dt, 0) / tau);
+  const next: MiniCamera = {
+    center: [cur.center[0] + (target.center[0] - cur.center[0]) * k, cur.center[1] + (target.center[1] - cur.center[1]) * k],
+    zoom: cur.zoom + (target.zoom - cur.zoom) * k,
+  };
+  const near =
+    Math.abs(next.center[0] - target.center[0]) < 1e-6 &&
+    Math.abs(next.center[1] - target.center[1]) < 1e-6 &&
+    Math.abs(next.zoom - target.zoom) < 1e-3;
+  return near ? target : next;
+}
+
+/** 고른 지역 테두리 기본 색(큰 지도 선택 테두리 기본 색과 같음, 테마에 따라 MiniMap이 바꿔 끼운다) */
+const CHOSEN_DEFAULT_COLOR = "#0a84ff";
+
+/** 보는 동이 바뀔 때 앞 동 강조가 사라지고 새 동 강조가 나타나는 시간(ms). 움직임 줄이기면 0 */
+export const MINIMAP_FADE_MS = 350;
+
+/** 강조 두 벌(a: picked·selection·picked-line, b: …-b). 바뀔 때마다 번갈아 쓰며 하나는 나타나고 하나는 사라진다 */
+export const PICKED_SLOTS = {
+  a: { fill: "picked", line: "picked-line", source: "selection" },
+  b: { fill: "picked-b", line: "picked-line-b", source: "selection-b" },
+} as const;
+export type PickedSlot = keyof typeof PICKED_SLOTS;
+
 /**
  * 보는 지점이 미니맵 밖이면 가장자리 화살표 자리와 방향(도, 오른쪽 0 · 시계 방향)을, 안이면 null.
  * 미니맵 가운데에서 그 지점으로 가는 직선이 안쪽 테두리(inset)와 만나는 곳에 둔다.
@@ -117,6 +169,7 @@ export const MINIMAP_COLORS = {
   land: "#f4f4f1",
   line: "#a1a1a6",
   picked: "#c2ff2e",
+  water: "#a9d6e5", // 강·호수(배경 지도의 물 면): 동 경계 안의 강도 물로 보이게
   ink: "#1d1d1f",
   label: "#3a3a3c",
 } as const;
@@ -154,9 +207,13 @@ export function miniMapStyle(opts: {
   glyphs: string | undefined;
   code: string;
   outline: { type: string; coordinates: unknown } | null;
+  fadeMs?: number;
+  /** 큰 지도 배경 지도의 벡터 소스 정의(있으면 물 면만 그린다: 법정동 경계는 강까지 덮어 강이 안 보였다) */
+  water?: unknown;
 }): StyleSpecification {
-  const { origin, glyphs, code, outline } = opts;
+  const { origin, glyphs, code, outline, fadeMs = MINIMAP_FADE_MS, water } = opts;
   const p = pickedProps(code);
+  const fade = { duration: fadeMs, delay: 0 };
   return {
     version: 8,
     ...(glyphs ? { glyphs } : {}),
@@ -164,6 +221,9 @@ export function miniMapStyle(opts: {
       regions: { type: "vector", url: `pmtiles://${origin}${REGIONS_TILES_PATH}` },
       labels: { type: "vector", url: `pmtiles://${origin}${LABELS_TILES_PATH}` },
       selection: { type: "geojson", data: outlineFeature(outline) as never },
+      "selection-b": { type: "geojson", data: outlineFeature(null) as never },
+      chosen: { type: "geojson", data: outlineFeature(null) as never },
+      ...(water ? ({ water } as unknown as StyleSpecification["sources"]) : {}),
     },
     layers: [
       { id: "sea", type: "background", paint: { "background-color": MINIMAP_COLORS.sea } },
@@ -181,8 +241,28 @@ export function miniMapStyle(opts: {
         source: "regions",
         "source-layer": "regions",
         filter: p.fillFilter as never,
-        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0.9 },
+        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0.9, "fill-opacity-transition": fade },
       },
+      {
+        id: "picked-b",
+        type: "fill",
+        source: "regions",
+        "source-layer": "regions",
+        filter: pickedProps("").fillFilter as never,
+        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0, "fill-opacity-transition": fade },
+      },
+      // 강·호수: 동 면 위에(동 안의 강도 물로), 경계선·이름 아래에
+      ...(water
+        ? [
+            {
+              id: "water",
+              type: "fill" as const,
+              source: "water",
+              "source-layer": "water", // OpenMapTiles 스키마의 물 면
+              paint: { "fill-color": MINIMAP_COLORS.water },
+            },
+          ]
+        : []),
       {
         id: "lines",
         type: "line",
@@ -196,7 +276,29 @@ export function miniMapStyle(opts: {
         type: "line",
         source: "selection",
         layout: { "line-join": "round" },
-        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2 },
+        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2, "line-opacity": 1, "line-opacity-transition": fade },
+      },
+      {
+        id: "picked-line-b",
+        type: "line",
+        source: "selection-b",
+        layout: { "line-join": "round" },
+        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2, "line-opacity": 0, "line-opacity-transition": fade },
+      },
+      // 큰 지도에서 고른 지역의 테두리: 큰 지도 선택 테두리와 같은 색(MiniMap이 바꿔 끼움), 흰 테두리 위에
+      {
+        id: "chosen-casing",
+        type: "line",
+        source: "chosen",
+        layout: { "line-join": "round" },
+        paint: { "line-color": "#ffffff", "line-width": 4.5, "line-opacity": 0.9 },
+      },
+      {
+        id: "chosen-line",
+        type: "line",
+        source: "chosen",
+        layout: { "line-join": "round" },
+        paint: { "line-color": CHOSEN_DEFAULT_COLOR, "line-width": 2.5 },
       },
       ...(glyphs
         ? [
