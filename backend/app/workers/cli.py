@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.provider import embed_documents
 from app.clients.datago import DatagoClient
@@ -91,6 +92,17 @@ def _vworld_client(http: httpx.AsyncClient) -> VworldClient:
     return VworldClient(key.get_secret_value(), http)
 
 
+async def _recompute_from(session: AsyncSession, first_ym: str) -> None:
+    """first_ym부터 이번 달까지 기준 달마다 시세를 다시 계산한다. 시·도마다 커밋하므로 끊기면 --from 그 달로 이어 간다."""
+    if not (len(first_ym) == 6 and first_ym.isdigit()):
+        raise SystemExit("--from은 YYYYMM(예: 202104)")
+    now_ym = current_ym(datetime.now(KST).date())
+    count = (int(now_ym[:4]) - int(first_ym[:4])) * 12 + int(now_ym[4:]) - int(first_ym[4:]) + 1
+    for ym in recent_months(now_ym, count):
+        n = await recompute_price_stats(session, ym)
+        print(f"  price_stats {ym}: {n}행", flush=True)
+
+
 async def _run(args: argparse.Namespace) -> None:
     if args.command == "export-boundaries":  # DB가 필요 없다
         await _export_boundaries(Path(args.out))
@@ -100,7 +112,7 @@ async def _run(args: argparse.Namespace) -> None:
             n = await export_subway(http, Path(args.out))
         print(f"지하철 노선 {n}개 저장 → {args.out}")
         return
-    sessionmaker = make_sessionmaker(get_engine())
+    sessionmaker = make_sessionmaker(get_engine(batch=True))
     async with httpx.AsyncClient() as http, sessionmaker() as session:
         if args.command == "sync-regions":
             n = await sync_regions(session, make_client(http))
@@ -113,8 +125,13 @@ async def _run(args: argparse.Namespace) -> None:
                 f"페이지 {r.pages}, 항목 {r.items}, 저장 {r.saved}, 코드 못 찾음 {r.unmapped} {sorted(r.unmapped_names)}"
             )
         elif args.command == "recompute":
-            n = await recompute_price_stats(session, args.ym)
-            print(f"price_stats {n}행 저장")
+            if (args.ym is None) == (args.from_ym is None):
+                raise SystemExit("--ym 또는 --from 중 하나만 주세요")
+            if args.ym:
+                n = await recompute_price_stats(session, args.ym)
+                print(f"price_stats {n}행 저장")
+            else:
+                await _recompute_from(session, args.from_ym)
         elif args.command == "load-boundaries":
             counts = await load_boundaries(session, Path(args.path))
             print("경계 DB 저장:", {lv.value: n for lv, n in counts.items()})
@@ -192,14 +209,7 @@ async def _run(args: argparse.Namespace) -> None:
             )
             if im.deal_yms:
                 # 시세는 기준 달마다 최근 3·6·12개월 거래로 계산하므로, 파일의 첫 달부터 이번 달까지 다시 계산한다(다시 돌려도 빠짐없이)
-                first = min(im.deal_yms)
-                now_ym = current_ym(datetime.now(KST).date())
-                count = (
-                    (int(now_ym[:4]) - int(first[:4])) * 12 + int(now_ym[4:]) - int(first[4:]) + 1
-                )
-                for ym in recent_months(now_ym, count):
-                    n = await recompute_price_stats(session, ym)
-                    print(f"  price_stats {ym}: {n}행")
+                await _recompute_from(session, min(im.deal_yms))
         elif args.command == "refresh":
             rr = await refresh_recent(session, make_client(http), today=datetime.now(KST).date())
             print(
@@ -233,8 +243,11 @@ def main() -> None:
     p.add_argument("--type", required=True, choices=[t.value for t in HousingType])
     p.add_argument("--sigungu", required=True, help="시·군·구 코드 5자리 (예: 30200)")
     p.add_argument("--ym", required=True, help="계약 연월 YYYYMM")
-    r = sub.add_parser("recompute", help="기준 월의 시세 재계산")
-    r.add_argument("--ym", required=True)
+    r = sub.add_parser("recompute", help="기준 월의 시세 재계산(--from이면 그 달부터 이번 달까지)")
+    r.add_argument("--ym")
+    r.add_argument(
+        "--from", dest="from_ym", help="YYYYMM: 이 달부터 이번 달까지(중간에 끊겼을 때 이어서)"
+    )
     b = sub.add_parser("backfill", help="전국 여러 달 일괄 수집(이어 받기 지원) 후 시세 재계산")
     lb = sub.add_parser(
         "load-boundaries", help="경계 파일(export-boundaries 결과)을 regions.geom에 저장"
