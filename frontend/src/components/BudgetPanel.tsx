@@ -398,12 +398,12 @@ export default function BudgetPanel({
           <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="flex items-center gap-1">
-              <FillSwatch fill={overBudgetFill(assist)} className="size-3 rounded-sm" />
+              <FillSwatch fill={overBudgetFill(assist)} className="size-3 flex-none rounded-sm" />
               없음
             </span>
             {SHARE_STEPS.map((st, i) => (
               <span key={st.label} className="flex items-center gap-1">
-                <FillSwatch fill={{ color: steps[i] }} className="size-3 rounded-sm" />
+                <FillSwatch fill={{ color: steps[i] }} className="size-3 flex-none rounded-sm" />
                 {st.label}
               </span>
             ))}

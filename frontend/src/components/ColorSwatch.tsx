@@ -8,8 +8,9 @@ import { type SwatchFill, swatchStyle } from "@/lib/pattern";
  * 범례·지도 표시 단추·구역 카드의 작은 색 칸. 색·무늬는 지도와 같은 lib 값을 쓴다(lib/mapStyle·budgetMap·pattern).
  * 색 구분 돕기(lib/colorAssist)를 켜면 무늬·번호·검은 점선이 함께 보인다.
  */
+/** 크기·늘어남은 부르는 쪽 className이 정한다(범례 막대는 flex-1로 늘이고, 낱칸은 크기 고정 + flex-none) */
 export function FillSwatch({ fill, className = "" }: { fill: SwatchFill; className?: string }) {
-  return <span aria-hidden="true" className={`inline-block flex-none ${className}`} style={swatchStyle(fill)} />;
+  return <span aria-hidden="true" className={`inline-block ${className}`} style={swatchStyle(fill)} />;
 }
 
 /**
