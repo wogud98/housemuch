@@ -27,12 +27,12 @@ const HOME = [
 ] as const;
 const TRI = [
   { key: "yes", label: "예" },
-  { key: "no", label: "아니오" },
+  { key: "no", label: "아니요" },
   { key: "unknown", label: "모름" },
 ] as const;
 const YN = [
   { key: "yes", label: "예" },
-  { key: "no", label: "아니오" },
+  { key: "no", label: "아니요" },
 ] as const;
 
 export default function ConsultSurvey({
@@ -109,7 +109,8 @@ export default function ConsultSurvey({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // data-keep-open: 상담창 오른쪽 클릭 닫기에서 빼기(저장 전 입력이 사라지지 않게)
+    <div data-keep-open className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-1">
         {/* 문장마다 한 줄(좁은 화면에서 문장 중간에 끊기지 않게) */}
         <span className={`flex flex-col whitespace-nowrap text-[13px] ${notes.length ? "text-[#0058b0]" : "text-[#6e6e73]"}`}>

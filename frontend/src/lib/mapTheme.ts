@@ -10,7 +10,7 @@
  */
 
 import { BUDGET_RAMP_KEYS, DEFAULT_RAMP, PRICE_RAMP_KEYS, RAMPS, type RampKey } from "@/lib/colors";
-import { SELECTION_COLOR, SELECTION_COLOR_ON_BLUE } from "@/lib/mapStyle";
+import { SELECTION_ASSIST_COLOR, SELECTION_COLOR, SELECTION_COLOR_ON_BLUE } from "@/lib/mapStyle";
 
 export type ThemePreset = RampKey | "custom";
 export type MapTheme = { preset: ThemePreset; low: string; high: string; saturation: number };
@@ -142,8 +142,12 @@ export function budgetThemeHint(t: MapTheme): string | null {
   return vivid ? null : "회색에 가까워 '거래 없음' 칸과 헷갈려요.";
 }
 
-/** 선택 테두리 색: 지도 색이 파랑 계열이면 파란 테두리가 묻혀서 오렌지로(가장 진한 단계의 색상으로 판단) */
-export function themeSelectionColor(ramp: readonly string[]): string {
+/**
+ * 선택 테두리 색: 지도 색이 파랑 계열이면 파란 테두리가 묻혀서 오렌지로(가장 진한 단계의 색상으로 판단).
+ * 색 구분 돕기(assist)면 지도 색과 상관없이 검정 한 가지(흰 테두리와 함께, lib/mapStyle selectionGlowPaint)
+ */
+export function themeSelectionColor(ramp: readonly string[], assist = false): string {
+  if (assist) return SELECTION_ASSIST_COLOR;
   const [, a, b] = hexToOklab(ramp[ramp.length - 1]);
   const chroma = Math.hypot(a, b);
   const hue = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;

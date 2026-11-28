@@ -1,6 +1,6 @@
 /**
  * 상담 전 설문 "내 정보"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
- * 화면은 "예/아니오/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
+ * 화면은 "예/아니요/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
  */
 import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus, LoanValues } from "@/lib/api";
 
@@ -207,6 +207,24 @@ export function answersWithValues(a: SurveyAnswers, v: LoanValues): SurveyAnswer
  * notes: 무엇을 왜 바꿨는지 한 문장씩(화면에 알림).
  */
 export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: SurveyAnswers; notes: string[] } {
+  // 한 규칙이 바꾼 칸이 다른 규칙과 또 어긋날 수 있어(예: 단독세대주 → 자녀 0 → 출산 빼기) 더 바뀌지 않을 때까지 되풀이
+  // (코드 리뷰 2026-11-28: 한 번만 돌면 다시 맞출 때 결과가 달라졌다)
+  const notes: string[] = [];
+  let before = prev;
+  let cur = next;
+  for (let i = 0; i < 4; i++) {
+    const r = reconcileOnce(before, cur);
+    for (const n of r.notes) if (!notes.includes(n)) notes.push(n);
+    const same = (Object.keys(cur) as (keyof SurveyAnswers)[]).every((k) => cur[k] === r.answers[k]);
+    if (same) break;
+    before = cur;
+    cur = r.answers;
+  }
+  return { answers: cur, notes };
+}
+
+// 한 번 맞추기. 여러 칸이 한꺼번에 바뀌면(질문 글 자동 채움 등) 위 규칙이 먼저 이긴다(보유 주택이 생애최초보다 앞)
+function reconcileOnce(prev: SurveyAnswers, next: SurveyAnswers): { answers: SurveyAnswers; notes: string[] } {
   const a = { ...next };
   const notes: string[] = [];
   const changed = (k: keyof SurveyAnswers) => prev[k] !== next[k];
@@ -215,7 +233,7 @@ export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: 
 
   if (changed("home") && owns(a.home) && a.first === "yes") {
     a.first = "no";
-    notes.push("집이 있어 생애최초를 '아니오'로 바꿨어요.");
+    notes.push("집이 있어 생애최초를 '아니요'로 바꿨어요.");
   }
   if (changed("first") && a.first === "yes" && owns(a.home)) {
     a.home = "no_home";
@@ -224,17 +242,23 @@ export function reconcile(prev: SurveyAnswers, next: SurveyAnswers): { answers: 
   if (changed("under30") && a.under30 === "yes") {
     const before = { ...a };
     if (a.head !== "yes") a.head = "yes";
-    Object.assign(a, { newlywed: false, dual: false, singleParent: false, kids: 0 });
+    Object.assign(a, { newlywed: false, dual: false, singleParent: false, newborn: false, kids: 0 });
     if (before.head !== "yes" || family(before)) notes.push("단독세대주(혼자인 세대주)라 세대주 '예', 가족 항목은 비웠어요.");
   }
   if (changed("head") && a.head !== "yes" && a.under30 === "yes") {
-    a.under30 = "no";
-    notes.push("세대주가 아니어서 단독세대주를 '아니오'로 바꿨어요.");
+    // 세대주가 아니면 단독세대주도 아니고, 세대주인지 모르면 단독세대주인지도 알 수 없다(코드 리뷰 2026-11-28)
+    if (a.head === "no") {
+      a.under30 = "no";
+      notes.push("세대주가 아니어서 단독세대주를 '아니요'로 바꿨어요.");
+    } else {
+      a.under30 = null;
+      notes.push("세대주인지 몰라 단독세대주 답을 비웠어요.");
+    }
   }
   const familyNow = (["newlywed", "dual", "singleParent", "kids"] as const).some((k) => changed(k)) && family(a);
   if (familyNow && a.under30 === "yes") {
     a.under30 = "no";
-    notes.push("가족이 있어 단독세대주를 '아니오'로 바꿨어요.");
+    notes.push("가족이 있어 단독세대주를 '아니요'로 바꿨어요.");
   }
   if (changed("singleParent") && a.singleParent && (a.newlywed || a.dual)) {
     Object.assign(a, { newlywed: false, dual: false });

@@ -1,7 +1,10 @@
 "use client";
 
-import { OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
+import { FillSwatch } from "@/components/ColorSwatch";
+import { overBudgetFill, SHARE_STEPS } from "@/lib/budgetMap";
+import { useColorAssist } from "@/lib/colorAssist";
 import { NO_DATA_STRIPE } from "@/lib/colors";
+import type { SwatchFill } from "@/lib/pattern";
 
 /**
  * '살 수 있는 곳' 지도 범례(사용자 요청 2026-11-26): 색이 무엇을 뜻하는지 지도 옆에서 바로 보이게(색은 살 수 있는 곳 테마).
@@ -18,7 +21,9 @@ export default function BudgetLegend({
   count: { inside: number; total: number; level: string } | null;
   steps: readonly string[]; // 살 수 있는 곳 테마의 4단계 색(lib/mapTheme budgetSteps)
 }) {
-  const colors = [OVER_BUDGET_COLOR, ...steps];
+  // 맨 앞 "없음" 칸: 색 구분 돕기면 지도처럼 옅은 바탕 + 회색 점무늬
+  const assist = useColorAssist();
+  const fills: SwatchFill[] = [overBudgetFill(assist), ...steps.map((color) => ({ color }))];
 
   if (collapsed) {
     return (
@@ -32,8 +37,8 @@ export default function BudgetLegend({
       >
         <span className="text-[#6e6e73]">Low</span>
         <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
-          {colors.map((c) => (
-            <span key={c} className="flex-1" style={{ background: c }} />
+          {fills.map((f, i) => (
+            <FillSwatch key={i} fill={f} className="h-full flex-1" />
           ))}
         </span>
         <span>High</span>
@@ -62,8 +67,8 @@ export default function BudgetLegend({
         </span>
       </button>
       <div className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]" aria-hidden="true">
-        {colors.map((c) => (
-          <span key={c} className="flex-1" style={{ background: c }} />
+        {fills.map((f, i) => (
+          <FillSwatch key={i} fill={f} className="h-full flex-1" />
         ))}
       </div>
       <div className="mt-1 grid grid-cols-5 text-[11px] tabular-nums text-[#3a3a3c]">

@@ -178,13 +178,25 @@ export default function ChatPanel({
   return (
     <section
       aria-label="부동산 상담"
+      // 마우스 오른쪽 클릭으로 닫기(사용자 요청 2026-11-28). 입력 칸(붙여넣기)·고른 글(복사)에서는 브라우저 메뉴 그대로
+      onContextMenu={(e) => {
+        // 브라우저 메뉴가 쓸모 있는 곳(입력 칸·링크·고른 글), 저장 전 입력이 사라질 곳(입력창), 터치 길게 누르기는 그대로
+        const t = e.target as HTMLElement;
+        const touch = (e.nativeEvent as PointerEvent).pointerType === "touch";
+        if (touch || t.closest("input, textarea, select, a, [contenteditable='true'], [data-keep-open]")) return;
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        onClose();
+      }}
       className="flex h-[min(72dvh,42rem)] w-full flex-col overflow-hidden rounded-[18px] bg-[rgba(250,250,252,0.82)] shadow-[0_0_0_0.5px_rgba(0,0,0,0.08),0_24px_64px_rgba(0,0,0,0.2)] backdrop-blur-[32px] backdrop-saturate-[180%] sm:h-[calc(100dvh-var(--hm-top,5.25rem)-1.25rem)] sm:w-[27.5rem]"
     >
       <header className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
         <div>
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">부동산 상담</h2>
           <p className="text-[12px] text-[#6e6e73]">
-            테스트 중 · 남은 질문 {remaining ?? "–"} / {dailyLimit ?? "–"}
+            {/* 남은 질문 수는 서버가 첫 답과 함께 알려 준다. 그전에는 "– / –" 대신 감춘다(QA 2026-11-28) */}
+            테스트 중
+            {remaining !== null && dailyLimit !== null && ` · 남은 질문 ${remaining} / ${dailyLimit}`}
             {remaining !== null && remaining < (dailyLimit ?? 0) && ` · ${formatHm(nextQuotaReset())}에 다시 채워짐`}
           </p>
         </div>
@@ -385,12 +397,16 @@ export default function ChatPanel({
             </svg>
           </button>
         </label>
-        <p className="mt-1.5 flex items-center gap-1 px-1 text-[12px] font-semibold text-[#0066cc]">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {/* 문장마다 한 줄(휴대폰 폭에서 "지워/집니다"로 끊기던 것, 2026-11-28) */}
+        <p className="mt-1.5 flex items-start gap-1 px-1 text-[12px] font-semibold text-[#0066cc]">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-[3px] shrink-0">
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          자산·소득은 동의할 때만 암호화해 저장하고, 대화는 1시간 뒤 지워집니다.
+          <span className="flex flex-col">
+            <span>자산·소득은 동의할 때만 암호화해 저장해요.</span>
+            <span>대화는 1시간 뒤 지워져요.</span>
+          </span>
         </p>
       </form>
     </section>

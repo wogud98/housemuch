@@ -1018,17 +1018,27 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   background: transparent;
 }
 
-/* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·열림, 첫 로그인 수박 폭죽 */
+/* 재리 옷장(specs/002): 묘신급 카드의 반짝임, 상자 흔들림·떠 있기, 카드 튀어나오기 */
+/* 묘신급 황금 바탕 + 빛줄기: 빛줄기가 카드 밖에서 들어와 밖으로 나가서 이어지는 자리가 보이지 않는다
+   (예전엔 바탕 그러데이션을 옮기다 처음으로 돌아가며 뚝 끊겼다, 사용자 보고 2026-11-28) */
 .hm-divine {
-  background: linear-gradient(115deg, #ffe08a 0%, #f5b700 40%, #fff3b8 50%, #f5b700 60%, #ffd25e 100%);
-  background-size: 250% 100%;
-  animation: hm-divine 2.4s linear infinite;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffe08a 0%, #f5b700 55%, #ffd25e 100%);
+}
+.hm-divine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: hm-divine 2.6s ease-in-out infinite;
 }
 @keyframes hm-divine {
-  from { background-position: 100% 0; }
-  to { background-position: -150% 0; }
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(120%); }
 }
-.hm-chest-shake { animation: hm-chest-shake 0.5s ease-in-out 2; }
 @keyframes hm-chest-shake {
   0%, 100% { transform: rotate(0); }
   25% { transform: rotate(-8deg); }
@@ -1044,11 +1054,92 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: scale(1); }
 }
-.hm-firework { animation: hm-firework 1.1s ease-out forwards; }
-@keyframes hm-firework {
-  0% { opacity: 1; transform: translate(0, 0) scale(0.4); }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
+/* 보물상자 여는 연출(ChestOpening): 위에서 내리꽂는 원뿔 빛, 회전 빛줄기, 흩날렸다 떨어지는 픽셀, 카드 주변 반짝임 */
+.hm-spotlight { clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); filter: blur(2px); }
+.hm-beams {
+  -webkit-mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 68%);
+  animation: hm-beams 9s linear infinite;
+}
+@keyframes hm-beams { to { transform: rotate(360deg); } }
+.hm-glow { animation: hm-glow 1.6s ease-in-out infinite; }
+@keyframes hm-glow {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+.hm-pixel-burst { opacity: 0; animation: hm-pixel-burst 1.5s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; }
+@keyframes hm-pixel-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
+  55% { opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 90px)) rotate(calc(var(--spin) * 2)); }
+}
+.hm-twinkle { animation: hm-twinkle 1.4s ease-in-out infinite; }
+@keyframes hm-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.4); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+.hm-chest-shake-loop { animation: hm-chest-shake 0.45s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hm-beams, .hm-glow, .hm-pixel-burst, .hm-twinkle, .hm-chest-shake-loop { animation: none; }
+  .hm-pixel-burst { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-divine::after, .hm-chest-bob, .hm-pop-in { animation: none; }
+}
+
+/* 3D 화면에서 가장 비싼 단지의 황금 알약(PriciestPill, 사용자 요청 2026-11-28).
+   크기는 지도 알약과 같게: 글자 12px·줄 15px(lib/complexMarkers PILL_TEXT_SIZE·PILL_LINE_HEIGHT), 여백 5·10px 중 황금 테두리 2px만큼 뺌.
+   픽셀 테마(로고·보물상자)처럼 진한 1px 외곽선 + 번지지 않는 오른쪽 아래 그림자, 그 둘레에 옅은 금빛.
+   테두리는 원뿔 그러데이션의 두 줄기 빛이 돌아 테두리를 따라 흐른다. 고른 단지면 안은 고른 알약처럼 파랑 */
+@property --hm-gold-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+/* 점(지도 좌표) 자리의 크기 0 상자. 기울인 지도에서 지도 알약과 같은 배율(--hm-pill-scale)을 점을 중심으로 */
+.hm-gold-pill-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: scale(var(--hm-pill-scale, 1));
+  transform-origin: 0 0;
+}
+.hm-gold-pill {
+  --hm-gold-fill: #ffffff;
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 2px solid transparent;
+  border-radius: 13px;
+  background:
+    linear-gradient(var(--hm-gold-fill), var(--hm-gold-fill)) padding-box,
+    conic-gradient(
+      from var(--hm-gold-angle),
+      #a86f00, #e8b100 10%, #ffe27a 17%, #ffffff 21%, #ffe27a 25%, #e8b100 32%, #a86f00 50%,
+      #e8b100 60%, #ffe27a 67%, #ffffff 71%, #ffe27a 75%, #e8b100 82%, #a86f00
+    ) border-box;
+  box-shadow:
+    0 0 0 1px #5c3b00,
+    2px 2px 0 1px rgba(92, 59, 0, 0.5),
+    0 0 10px 2px rgba(255, 196, 0, 0.5);
+  color: #1d1d1f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: pre;
+  animation: hm-gold-flow 2.4s linear infinite;
+}
+.hm-gold-pill[data-selected] {
+  --hm-gold-fill: #0a84ff;
+  color: #ffffff;
+}
+@keyframes hm-gold-flow {
+  to { --hm-gold-angle: 360deg; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hm-divine, .hm-chest-shake, .hm-chest-bob, .hm-pop-in, .hm-firework { animation: none; }
+  .hm-gold-pill { animation: none; }
 }

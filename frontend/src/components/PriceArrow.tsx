@@ -1,10 +1,12 @@
 import Popover from "@/components/Popover";
+import { useColorAssist } from "@/lib/colorAssist";
 import { formatKrw, formatKrwExact } from "@/lib/colors";
-import { gapLabel, type PriceChange, priceChange } from "@/lib/priceChange";
+import { type ChangeTone, changeTone, gapLabel, MUTED_TONE, type PriceChange, priceChange } from "@/lib/priceChange";
 import { cellsPath } from "@/lib/pixelArt";
 
 /**
  * 같은 단지·면적·층 앞 거래 대비 오르내림(사용자 요청 2026-11-26). 오르면 빨강 ▲, 내리면 파랑 ▼(국내 시세 표기 관례).
+ * 색 구분 돕기를 켜면 주황 ▲·파랑 ▼(lib/priceChange changeTone). 모양은 그대로.
  * 로고 테마: 픽셀 화살표 + 진한 테두리 + 블록 그림자. 변화가 클수록 화살표가 커지고(3%·10% 기준), 10% 이상은 두 겹에 살짝 튄다.
  * 앞 거래가 없으면(같은 조건 거래가 하나뿐) 아무것도 그리지 않는다.
  */
@@ -25,8 +27,7 @@ const FILL_PATH = cellsPath(ARROW, "o");
 // 칸에 꼭 맞게(거래 줄 오른쪽 3.6rem): 모두 14px, 큰 변화(10%+)는 두 겹으로 강조(2026-11-26)
 const SIZE = { flat: 14, small: 14, mid: 14, big: 14 } as const;
 
-function PixelArrow({ c, px, muted = false }: { c: PriceChange; px: number; muted?: boolean }) {
-  const fill = muted ? "#aeaeb2" : c.dir === "up" ? "#ff3b30" : "#0a84ff";
+function PixelArrow({ c, px, fill }: { c: PriceChange; px: number; fill: string }) {
   return (
     <svg
       width={px}
@@ -61,26 +62,27 @@ export default function PriceArrow({
   muted?: boolean; // 같은 단지·면적·층에서 가장 최근 거래가 아니면 회색(사용자 결정 2026-11-26)
   compact?: boolean; // 금액 오른쪽 위에 붙는 작은 표시(거래 줄, 2026-11-26)
 }) {
+  const assist = useColorAssist();
   const c = priceChange(price, prev);
   // 0%는 아예 표시하지 않는다(사용자 결정 2026-11-26)
   if (!c || prev == null || c.dir === "flat") return null;
+  const tone: ChangeTone = changeTone(c.dir, assist);
+  const chipTone = muted ? MUTED_TONE : tone;
   const when = prevDate ? `${prevDate.slice(2, 7).replace("-", ".")} ` : "";
   const where = [area != null ? `${Math.round(area)}㎡` : null, floor != null ? `${floor}층` : null].filter(Boolean).join(" ") + " ";
   const label = `같은 단지 ${where}앞 거래(${when}${formatKrw(prev)}) 대비 ${c.pct}% ${c.dir === "up" ? "상승" : "하락"}. 눌러서 근거 보기`;
-  // 색 배경 칩으로 감싸 한눈에(오름 빨강·내림 파랑)
-  const color = muted
-    ? "bg-[rgba(118,118,128,0.1)] text-[#8e8e93]"
-    : c.dir === "up"
-      ? "bg-[rgba(255,59,48,0.12)] text-[#c4001a]"
-      : "bg-[rgba(10,132,255,0.12)] text-[#0050a8]";
+  // 색 배경 칩으로 감싸 한눈에(오름 빨강·내림 파랑, 색 구분 돕기면 주황·파랑)
   const chip = (
-    <span className={`flex items-center rounded ${compact ? "gap-px px-0.5 py-px" : "gap-0.5 rounded-md py-0.5 pl-0.5 pr-1"} ${color}`}>
+    <span
+      className={`flex items-center rounded ${compact ? "gap-px px-0.5 py-px" : "gap-0.5 rounded-md py-0.5 pl-0.5 pr-1"}`}
+      style={{ backgroundColor: chipTone.bg, color: chipTone.text }}
+    >
       {/* 화살표는 늘 같은 폭(14px) 칸 가운데: 줄마다 화살표 자리가 같다 */}
       <span className={`flex ${compact ? "w-[10px]" : "w-[14px]"} flex-none flex-col items-center leading-none ${c.tier === "big" && !muted ? "hm-arrow-hop" : ""}`}>
-        <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
+        <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} fill={chipTone.arrow} />
         {c.tier === "big" && (
           <span className={compact ? "-mt-1" : "-mt-1.5"}>
-            <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} muted={muted} />
+            <PixelArrow c={c} px={compact ? 9 : SIZE[c.tier]} fill={chipTone.arrow} />
           </span>
         )}
       </span>
@@ -111,7 +113,7 @@ export default function PriceArrow({
           {fmt(dealDate)} · <b className="font-semibold">{formatKrwExact(price)}</b>
         </span>
         <span className="text-[#6e6e73]">차&nbsp;&nbsp;&nbsp;이</span>
-        <span className={`font-semibold ${c.dir === "up" ? "text-[#c4001a]" : "text-[#0050a8]"}`}>
+        <span className="font-semibold" style={{ color: tone.text }}>
           {sign}
           {formatKrwExact(Math.abs(diff))} ({sign}
           {c.pct}%)

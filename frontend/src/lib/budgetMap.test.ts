@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { areaClassOf, buildShareExpression, OVER_BUDGET_COLOR, SHARE_STEPS, shareColor } from "./budgetMap";
+import { areaClassOf, buildShareExpression, OVER_BUDGET_COLOR, overBudgetFill, SHARE_STEPS, shareColor } from "./budgetMap";
 import { budgetSteps, budgetThemeHint, DEFAULT_BUDGET_THEME } from "./mapTheme";
 
 const G = budgetSteps(DEFAULT_BUDGET_THEME); // 기본(초록) 4단계
@@ -54,5 +54,14 @@ describe("살 수 있는 곳 히트맵", () => {
     );
     expect(r.expression.slice(2)).toEqual(["4131000000", G[1], "1117000000", OVER_BUDGET_COLOR, "rgba(0,0,0,0)"]);
     expect([r.inside, r.total]).toEqual([1, 2]);
+    expect(r.overCodes).toEqual(["1117000000"]); // 색 구분 돕기 점무늬가 덮을 곳
+  });
+
+  it("색 구분 돕기: '없음'은 아주 옅은 바탕 + 회색 점무늬(지도·범례 같은 값), 끄면 회색", () => {
+    expect(overBudgetFill(false)).toEqual({ color: OVER_BUDGET_COLOR });
+    expect(overBudgetFill(true)).toEqual({ color: "#f4f4f6", pattern: { kind: "dots", ink: "#6e6e73", alpha: 1 } });
+    const r = buildShareExpression({ items: [{ code: "1117000000", n: 50, inside: 0, share: 0 }] }, G, true);
+    expect(r.expression.slice(2)).toEqual(["1117000000", "#f4f4f6", "rgba(0,0,0,0)"]);
+    expect(shareColor(0.6, G, "#f4f4f6")).toBe(G[2]); // 다른 단계 색은 그대로
   });
 });
