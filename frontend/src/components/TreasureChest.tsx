@@ -70,11 +70,13 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
   }, [map]);
 
   // 상자만 눌리게: 상자 표시는 지도 틀 안에 있어 누르기가 지도까지 올라가면 아래 지역도 함께 골라진다
-  // (사용자 보고 2026-11-28). 상자 안 단추의 누르기(React)는 이 요소에서 먼저 처리되고, 지도로는 올라가지 않는다
+  // (사용자 보고 2026-11-28). 상자 안 단추의 누르기(React)는 이 요소에서 먼저 처리되고, 지도로는 올라가지 않는다.
+  // 누르기의 시작·클릭만 막는다: 떼기(mouseup·pointerup·touchend)까지 막으면 지도를 끌다 상자 위에서 놓을 때
+  // 지도가 끌기를 끝내지 못한다(코드 리뷰 2026-11-28)
   useEffect(() => {
     if (!el) return;
     const stop = (e: Event) => e.stopPropagation();
-    const types = ["mousedown", "mouseup", "click", "dblclick", "pointerdown", "pointerup", "touchstart", "touchend", "contextmenu"];
+    const types = ["mousedown", "pointerdown", "touchstart", "click", "dblclick", "contextmenu"];
     for (const t of types) el.addEventListener(t, stop);
     return () => {
       for (const t of types) el.removeEventListener(t, stop);

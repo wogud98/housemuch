@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import HatCard from "@/components/HatCard";
@@ -79,13 +79,19 @@ export default function ChestOpening({
     const a = window.setTimeout(() => setPhase("error" in result ? "reveal" : "burst"), 0);
     return () => window.clearTimeout(a);
   }, [phase, result, minShakeDone]);
-  // 카드가 뜬 뒤 Esc로 닫기
+  // Esc로 닫기: 날아오는 동안만 빼고 언제든(답이 늦어도 화면에 갇히지 않게, 코드 리뷰 2026-11-28).
+  // 기다리는 중에 닫아도 서버가 준 모자는 옷장에 들어간다
   useEffect(() => {
-    if (phase !== "reveal") return;
+    if (phase === "fly") return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, onClose]);
+  // 카드가 뜨면 키보드 초점을 주 단추로(착용하기, 꽝·안내면 닫기)
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (phase === "reveal") cardRef.current?.querySelector<HTMLButtonElement>("[data-primary]")?.focus();
+  }, [phase]);
   // 3) 연 뒤 0.9초에 카드(열기와 따로: 한 효과에 두면 단계가 바뀌며 카드 예약까지 지워졌다)
   useEffect(() => {
     if (phase !== "burst") return;
@@ -163,13 +169,17 @@ export default function ChestOpening({
           <PixelChest size={46} open={lit} palette={palette} />
         </span>
       </div>
+      {/* 결과를 화면 읽기 프로그램에 알림 */}
+      <p className="sr-only" aria-live="polite">
+        {phase === "reveal" && result ? ("error" in result ? result.error : "hat" in result ? "모자가 나왔어요" : "꽝이에요") : ""}
+      </p>
       {/* 결과 카드 */}
       {phase === "reveal" && result && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[30%]" onClick={(e) => e.stopPropagation()}>
+        <div ref={cardRef} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[30%]" onClick={(e) => e.stopPropagation()}>
           {"error" in result ? (
             <div className="hm-pop-in flex w-[17rem] flex-col items-center gap-3 border-2 border-[#1d1d1f] bg-white px-5 py-5 shadow-[5px_5px_0_#2c2c2e]">
               <p className="text-center text-[14px]">{result.error}</p>
-              <button type="button" onClick={onClose} className="hm-retro-btn w-full justify-center">
+              <button type="button" data-primary onClick={onClose} className="hm-retro-btn w-full justify-center">
                 닫기
               </button>
             </div>

@@ -1,6 +1,6 @@
 /**
  * 상담 전 설문 "내 정보"의 화면 값 ↔ 서버 값 규칙(한 곳, 순수 함수). specs/003 6-1.
- * 화면은 "예/아니오/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
+ * 화면은 "예/아니요/모름", 금액은 만원 문자열로 들고, 서버(/me/consult-profile)·계산(/loan/options)에는 이 규칙으로 바꿔 보낸다.
  */
 import type { ChatProfile, ConsultAmounts, ConsultProfile, ConsultProfileBody, HomeStatus, LoanValues } from "@/lib/api";
 
@@ -233,7 +233,7 @@ function reconcileOnce(prev: SurveyAnswers, next: SurveyAnswers): { answers: Sur
 
   if (changed("home") && owns(a.home) && a.first === "yes") {
     a.first = "no";
-    notes.push("집이 있어 생애최초를 '아니오'로 바꿨어요.");
+    notes.push("집이 있어 생애최초를 '아니요'로 바꿨어요.");
   }
   if (changed("first") && a.first === "yes" && owns(a.home)) {
     a.home = "no_home";
@@ -246,13 +246,19 @@ function reconcileOnce(prev: SurveyAnswers, next: SurveyAnswers): { answers: Sur
     if (before.head !== "yes" || family(before)) notes.push("단독세대주(혼자인 세대주)라 세대주 '예', 가족 항목은 비웠어요.");
   }
   if (changed("head") && a.head !== "yes" && a.under30 === "yes") {
-    a.under30 = "no";
-    notes.push("세대주가 아니어서 단독세대주를 '아니오'로 바꿨어요.");
+    // 세대주가 아니면 단독세대주도 아니고, 세대주인지 모르면 단독세대주인지도 알 수 없다(코드 리뷰 2026-11-28)
+    if (a.head === "no") {
+      a.under30 = "no";
+      notes.push("세대주가 아니어서 단독세대주를 '아니요'로 바꿨어요.");
+    } else {
+      a.under30 = null;
+      notes.push("세대주인지 몰라 단독세대주 답을 비웠어요.");
+    }
   }
   const familyNow = (["newlywed", "dual", "singleParent", "kids"] as const).some((k) => changed(k)) && family(a);
   if (familyNow && a.under30 === "yes") {
     a.under30 = "no";
-    notes.push("가족이 있어 단독세대주를 '아니오'로 바꿨어요.");
+    notes.push("가족이 있어 단독세대주를 '아니요'로 바꿨어요.");
   }
   if (changed("singleParent") && a.singleParent && (a.newlywed || a.dual)) {
     Object.assign(a, { newlywed: false, dual: false });

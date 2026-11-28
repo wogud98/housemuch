@@ -29,7 +29,7 @@ export default function HatCard({ hat, tier, title, wearLabel = "착용하기", 
             <button type="button" onClick={onClose} className="hm-retro-btn justify-center">
               닫기
             </button>
-            <button type="button" onClick={onWear} className="hm-retro-btn justify-center !bg-[#c2ff2e]">
+            <button type="button" data-primary onClick={onWear} className="hm-retro-btn justify-center !bg-[#c2ff2e]">
               {wearLabel}
             </button>
           </span>
@@ -40,7 +40,7 @@ export default function HatCard({ hat, tier, title, wearLabel = "착용하기", 
             <span>꽝이에요.</span>
             <span>다음 상자를 노려봐요.</span>
           </p>
-          <button type="button" onClick={onClose} className="hm-retro-btn w-full justify-center">
+          <button type="button" data-primary onClick={onClose} className="hm-retro-btn w-full justify-center">
             닫기
           </button>
         </>

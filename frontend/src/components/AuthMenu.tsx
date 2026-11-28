@@ -186,7 +186,8 @@ function ConsentCard({ me, onDone }: { me: Me; onDone: () => void }) {
       <h2 className="text-[18px] font-bold">{me.nickname}님, 반갑습니다</h2>
       {/* 문장마다 한 줄(문장 중간에서 줄이 바뀌지 않게) */}
       <p className="mt-1 flex flex-col text-[13px] text-[#6e6e73]">
-        <span>처음 로그인하셨네요.</span>
+        {/* 처음 로그인과 처리방침이 바뀐 뒤 다시 묻는 경우 모두 맞는 말로(QA 2026-11-28: 기존 사용자에게도 "처음"이라 나옴) */}
+        <span>처음이거나 처리방침이 바뀌어 동의를 받아요.</span>
         <span>아래 두 가지에 동의하면 바로 시작합니다.</span>
       </p>
       <label className="mt-3 flex items-center gap-2">

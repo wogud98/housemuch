@@ -255,7 +255,8 @@ export default function BudgetPanel({
               <input
                 inputMode="decimal"
                 value={rateInput}
-                placeholder={result ? String(Math.round(result.rate * 10000) / 100) : "4.0"}
+                // 기본 금리(한국은행)를 받기 전에는 숫자 대신 …(QA 2026-11-28: 4.0이 잠깐 보였다 바뀜)
+                placeholder={result ? String(Math.round(result.rate * 10000) / 100) : "…"}
                 onChange={(e) => setRateInput(e.target.value)}
                 className="w-16 bg-transparent text-right tabular-nums text-[#0071e3] outline-none placeholder:text-[#0071e3]/70"
                 aria-describedby="rate-note"
