@@ -12,6 +12,7 @@
 - 대기: 어린이집 API(승인됐으나 견본 한 줄만 응답), AI 채점기 사람 표시 20개(`build/judge-labels.html`), 상담 평가 (나) 재실행(무료 키 한도), 안 쓰는 의존성 3개 정리 승인(lockfile)
 - 설계만: 재리 옷장(`specs/002-jaeri-wardrobe/spec.md`, 그림 대기)
 - 브랜치 `feat/priciest-pill`(feat/map-jaeri-polish 위, 2026-11-28): 3D 화면에서 가장 비싼 단지 황금 알약(`components/PriciestPill`, `lib/complexMarkers` pickPriciest·pillPerspectiveScale). 헤드리스 점검: 지도 알약과 겹쳐 그려 글·크기·자리 일치(위쪽 0.95배), 누르면 그 단지 패널·아래 지역은 안 골라짐, 알약에서 끌면 지도 이동, 유형 바꿈에 다시 고름, 16단계 두 줄, 14 아래로 축소하는 중 바로 숨김, 움직임 줄이기면 멈춤
+- 브랜치 `fix/room-deduction`(2026-11-28): 디딤돌 방공제를 원문대로. 수도권 아파트 의무는 일반·생애최초·2자녀·신혼가구·신혼부부전용만(신생아 특례·청년 주택드림·전세사기 전용은 아님), 보증 집값 상한(일반 3억·생애최초 6억·전세사기 5억)을 넘으면 지역과 관계없이 공제. 근거 specs/003 research/F "2026-11-28 원문 확인". verify 통과(백엔드 440·화면 209)
 
 ## 검증된 사실
 - 동작함:

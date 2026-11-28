@@ -166,18 +166,45 @@ def _room_amount(rd: dict[str, Any], region_code: str, area: Area) -> tuple[int,
 
 
 def _deduction_fn(
-    rd: dict[str, Any], enabled: bool, room: int, exempt_price_max: int = -1
+    rd: dict[str, Any], room: int, applies: Callable[[int], bool]
 ) -> Callable[[int], int]:
-    """집값 → 방공제 금액: min(방 1개 × 지역 금액, 집값 × 1/2). 집값이 exempt_price_max 이하면 0(-1 = 제외 없음)."""
+    """집값 → 방공제 금액: min(방 1개 × 지역 금액, 집값 × 1/2). applies(집값)가 거짓이면 0."""
     rooms = int(rd["rooms_apartment_or_rowhouse"])
     ratio = float(rd["price_ratio_max"])
 
     def deduction(price: int) -> int:
-        if not enabled or price <= exempt_price_max:
+        if not applies(price):
             return 0
         return min(rooms * room, int(price * ratio))
 
     return deduction
+
+
+def _didimdol_deduction_rule(
+    rd: dict[str, Any], key: str, s: Situation, area: Area, income: int
+) -> tuple[Callable[[int], bool], int]:
+    """디딤돌 방공제를 빼는가(집값별)와 보증 집값 상한.
+    HF 구입자금보증에 가입하면 빼지 않는다(업무처리기준 제6장 4, 상품 FAQ, 2026-11-28 원문 확인). 빼는 경우:
+    - 수도권 아파트 의무 대상 상품(2024.12.2~, 신생아 특례·청년 주택드림·전세사기 전용은 대상 아님)인데
+      부부합산 연소득 4천만원 이하가 3억원 이하 집을 사는 경우가 아닐 때(아파트인지 모르면 아파트로, 보수적)
+    - 집값이 보증 상한을 넘을 때: 일반 3억원·생애최초 6억원·전세사기피해자 5억원(생애최초 여부를 모르면 일반)"""
+    caps = rd["guarantee_price_max"]
+    if key in caps:
+        cap = int(caps[key])
+    else:
+        cap = int(caps["first_home"] if s.first_home else caps["default"])
+    mandated = (
+        key in rd["didimdol_capital_apartment_products"]
+        and area is not Area.LOCAL
+        and s.house_type in (None, HouseType.APARTMENT)
+    )
+    low_income = income <= int(rd["didimdol_exempt_income_max"])
+    exempt_price = int(rd["didimdol_exempt_price_max"])
+
+    def applies(price: int) -> bool:
+        return (mandated and not (low_income and price <= exempt_price)) or price > cap
+
+    return applies, cap
 
 
 def _loan_fn(
@@ -378,31 +405,31 @@ def _didimdol(inp: LoanInput, s: Situation, rules: dict[str, Any], on: date) -> 
         dti_rate = rate + float(fam["rate_method_add_max"])
         dti_limit = _dti_principal(dti_income, dti, inp.other_monthly_payment, dti_rate, years)
 
-        # 방공제: 수도권 아파트(연소득 4천만원 이하가 3억원 이하 집을 사면 제외). 아파트인지 모르면 아파트로(보수적)
-        deduct_on = (
-            bool(rd["didimdol_capital_apartment"])
-            and area is not Area.LOCAL
-            and (s.house_type in (None, HouseType.APARTMENT))
-        )
+        # 방공제(보증에 가입하면 빼지 않음): 수도권 아파트 의무 대상이거나 보증 집값 상한을 넘으면
+        applies, cap = _didimdol_deduction_rule(rd, key, s, area, income)
         room, widest = _room_amount(rd, inp.region_code, area)
-        # 연소득 4천만원 이하 가구가 3억원 이하 집을 사면 방공제 제외
-        exempt_price = (
-            int(rd["didimdol_exempt_price_max"])
-            if income <= int(rd["didimdol_exempt_income_max"])
-            else -1
-        )
-        deduction = _deduction_fn(rd, deduct_on, room, exempt_price)
+        deduction = _deduction_fn(rd, room, applies)
         loan_at = _loan_fn(ltv, limit, dti_limit, deduction)
         max_price, loan, why = solve_max_price(inp.savings, int(prod["price_max"]), loan_at)
+        faq = rd["guarantee_faq"]
+        src_keys += [rd["standard_source"], rd["guarantee_source"], faq.get(key, faq["default"])]
         if deduction(max_price) > 0:
-            src_keys += [rd["source"], rd["standard_source"], rd["policy_source"]]
-            notes.append(
-                f"방공제: 수도권 아파트라 {_won(deduction(max_price))}을 대출에서 뺐습니다."
-            )
+            src_keys += [rd["source"], rd["policy_source"], rd["didimdol_capital_apartment_source"]]
+            if max_price > cap:
+                notes.append(
+                    f"방공제: 집값이 보증 상한 {_won(cap)}을 넘어 {_won(deduction(max_price))}을 대출에서 뺐습니다."
+                )
+                notes.append(rd["notes"]["over_guarantee"])
+                if key not in rd["didimdol_capital_apartment_products"]:
+                    notes.append(rd["notes"]["not_mandated"])
+            else:
+                notes.append(
+                    f"방공제: 수도권 아파트라 {_won(deduction(max_price))}을 대출에서 뺐습니다."
+                )
             if widest:
                 notes.append(rd["notes"]["capital_non_seoul"])
-            if key in ("newborn", "fraud_victim_didimdol"):
-                notes.append(rd["notes"]["newborn_fraud"])
+        else:
+            notes.append(rd["notes"]["guarantee"])
         if inp.years != years:
             notes.append(
                 f"디딤돌 만기는 최대 {max(fam['terms'])}년이라 {years}년으로 계산했습니다."
@@ -574,7 +601,7 @@ def _bogeumjari(
     if s.house_type is HouseType.DETACHED:
         check.append("임대차 없는 방 수(단독·다가구는 방마다 소액임차보증금을 뺍니다)")
 
-    deduction = _deduction_fn(rd, deduct, room)
+    deduction = _deduction_fn(rd, room, lambda _price: deduct)
     loan_at = _loan_fn(ltv, limit, dti_limit, deduction)
     max_price, loan, why = solve_max_price(inp.savings, price_cap, loan_at)
     if deduction(max_price) > 0:
