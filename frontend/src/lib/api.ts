@@ -171,7 +171,10 @@ export async function fetchComplexDetail(id: number, init?: RequestInit): Promis
 }
 
 /** 단지 마커 목록 → 지도 GeoJSON. 라벨(평당 가격)도 여기서 만들어 지도는 그리기만 한다. */
-/** 단지 마커 → GeoJSON. short = 평당가(없으면 이름), full = 이름 + 평당가 두 줄. */
+/**
+ * 단지 마커 → GeoJSON. short = 평당가(없으면 이름), full = 이름 + 평당가 두 줄,
+ * per_m2 = 알약 값의 바탕인 ㎡당 중위가(반올림 전, 화면에서 가장 비싼 단지를 고를 때 비교).
+ */
 export function markersToGeoJSON(markers: readonly ComplexMarker[], price: (m: ComplexMarker) => string | null) {
   return {
     type: "FeatureCollection" as const,
@@ -180,7 +183,14 @@ export function markersToGeoJSON(markers: readonly ComplexMarker[], price: (m: C
       return {
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates: [m.lng, m.lat] },
-        properties: { id: m.id, name: m.name, n: m.n, short: p ?? m.name, full: p ? `${m.name}\n${p}` : m.name },
+        properties: {
+          id: m.id,
+          name: m.name,
+          n: m.n,
+          per_m2: m.median_per_m2,
+          short: p ?? m.name,
+          full: p ? `${m.name}\n${p}` : m.name,
+        },
       };
     }),
   };
