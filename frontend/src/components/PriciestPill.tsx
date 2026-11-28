@@ -4,7 +4,16 @@ import { type Map as MapLibreMap, type MapSourceDataEvent, Marker } from "maplib
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { type PillCandidate, PILL_LIFT, pickPriciest, pillPerspectiveScale, pillText } from "@/lib/complexMarkers";
+import {
+  type PillCandidate,
+  PILL_LIFT,
+  PILL_LINE_HEIGHT,
+  PILL_PADDING,
+  PILL_TEXT_SIZE,
+  pickPriciest,
+  pillPerspectiveScale,
+  pillText,
+} from "@/lib/complexMarkers";
 import { COMPLEX_MIN_ZOOM } from "@/lib/zoomScale";
 
 /** KoreaMap의 단지 소스·점 레이어. 점은 알약이 겹쳐 숨겨져도 남아서 "화면에 보이는 단지"를 빠짐없이 센다 */
@@ -46,11 +55,28 @@ export function usePriciestPick(map: MapLibreMap | null): PriciestPick | null {
         map.getZoom() >= COMPLEX_MIN_ZOOM && map.getLayer(COMPLEX_DOT_LAYER)
           ? map.queryRenderedFeatures({ layers: [COMPLEX_DOT_LAYER] })
           : [];
+      // 눈에 보이는 단지만: 점 자리 맨 위가 지도(그림·지도 마커)일 때. 오른쪽 패널·확대 눈금·위 막대에 가린 단지는
+      // 고르지 않는다(가린 곳에 황금 알약이 숨던 것, 2026-11-28)
+      const box = map.getCanvas().getBoundingClientRect();
+      const holder = map.getCanvasContainer();
+      // 점과 그 위 알약 가운데(띄운 높이 + 글자 반 줄) 둘 다 보여야(알약만 위 막대·화면 밖에 걸려 잘리던 것)
+      const pillMid = PILL_LIFT + PILL_PADDING[2] + (PILL_TEXT_SIZE * PILL_LINE_HEIGHT) / 2;
+      const visibleAt = (x: number, y: number) => {
+        const top = document.elementFromPoint(box.left + x, box.top + y);
+        return top != null && holder.contains(top);
+      };
+      const onScreen = (lng: number, lat: number) => {
+        const pt = map.project([lng, lat]);
+        // 알약 좌우 끝(짧은 가격 글자 기준 약 ±20px)까지: 패널 옆 좁은 틈에 걸쳐 반만 보이던 것
+        const y = pt.y - pillMid;
+        return visibleAt(pt.x, pt.y) && visibleAt(pt.x - 20, y) && visibleAt(pt.x, y) && visibleAt(pt.x + 20, y);
+      };
       const best = pickPriciest(
         feats.flatMap((f): (PillCandidate & { pick: PriciestPick })[] => {
           const p = f.properties;
           if (f.geometry.type !== "Point") return [];
           const [lng, lat] = f.geometry.coordinates;
+          if (!onScreen(lng, lat)) return [];
           return [
             {
               id: Number(p.id),
@@ -70,7 +96,18 @@ export function usePriciestPick(map: MapLibreMap | null): PriciestPick | null {
     map.on("moveend", choose);
     map.on("sourcedata", onData);
     choose();
+    // 지도는 그대로인데 위에 뜨는 것(오른쪽 패널·범례·상담창)이 바뀌면 다시 고른다: 고른 뒤에 뜬 범례 밑에
+    // 황금 알약이 숨던 것(2026-11-28). 패널이 미끄러져 들어오는 시간(약 0.3초) 뒤에 한 번
+    const root = map.getContainer().parentElement;
+    let again: number | undefined;
+    const observer = new MutationObserver(() => {
+      window.clearTimeout(again);
+      again = window.setTimeout(choose, 500);
+    });
+    if (root) observer.observe(root, { childList: true, subtree: true });
     return () => {
+      observer.disconnect();
+      window.clearTimeout(again);
       map.off("moveend", choose);
       map.off("sourcedata", onData);
     };

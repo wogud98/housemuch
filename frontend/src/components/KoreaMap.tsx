@@ -2052,7 +2052,10 @@ export default function KoreaMap() {
         map={mapInstance}
         pick={priciest}
         selected={priciestId != null && priciestId === selectedComplexId}
-        onSelect={setSelectedComplexId}
+        onSelect={(id) => {
+          setChatOpen(false); // 지도 알약을 누를 때(지도 클릭 16-1)처럼 상담창을 닫는다
+          setSelectedComplexId(id);
+        }}
       />
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
