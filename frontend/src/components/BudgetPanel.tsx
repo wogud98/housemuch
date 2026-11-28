@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { FillSwatch } from "@/components/ColorSwatch";
 import InfoNote from "@/components/InfoNote";
 import PanelIconButton from "@/components/PanelIconButton";
 import MorphBox from "@/components/MorphBox";
@@ -13,8 +14,9 @@ import LoanCompare from "@/components/LoanCompare";
 import { fetchLoanOptions, type HousingType, type LoanEstimate, type LoanOptions, type LoanProduct } from "@/lib/api";
 import { editAnswers, submitSurvey, useConsultProfile } from "@/lib/consultProfile";
 import { summaryOf, type SurveyAnswers } from "@/lib/consultSurvey";
-import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, OVER_BUDGET_COLOR, SHARE_STEPS } from "@/lib/budgetMap";
+import { type AreaClass, type Affordability, CLASS_SAMPLE_CODE, overBudgetFill, SHARE_STEPS } from "@/lib/budgetMap";
 import { loadBudgetInputs, saveBudgetInputs } from "@/lib/budgetInputs";
+import { useColorAssist } from "@/lib/colorAssist";
 import { formatKrwExact } from "@/lib/colors";
 import type { TermKey } from "@/lib/glossary";
 import { explainLoan, type LimitBar } from "@/lib/loanExplain";
@@ -72,8 +74,9 @@ export default function BudgetPanel({
   mapCount?: { inside: number; total: number; level: string } | null; // 지도에서 예산 안 지역 수
 }) {
   // 처음 값: 로그인해 있는 동안 이 브라우저에 남긴 입력(없으면 기본값). 이 패널은 로그인 뒤에만 열린다
+  const assist = useColorAssist(); // 휴대폰 색 설명의 "없음" 칸(색 구분 돕기면 점무늬)
   const [initial] = useState(loadBudgetInputs);
-  // 자산·소득과 내 상황 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
+  // 자산·소득과 내 정보 조건: 연동하면 상담 입력창(lib/consultProfile)과 같은 값, 아니면 이 패널만의 값(기본, 사용자 결정 2026-11-27)
   const profile = useConsultProfile();
   const [linked, setLinked] = useState(initial.linked);
   const [own, setOwn] = useState<SurveyAnswers>(initial.answers);
@@ -236,10 +239,10 @@ export default function BudgetPanel({
           <MoneyRow label="모은 돈" value={savings} onChange={setSavings} />
           <MoneyRow label="연소득" value={income} onChange={setIncome} hint="부부 합산 가능" />
           <MoneyRow label="매달 갚는 다른 대출" value={other} onChange={setOther} hint="신용대출·할부 등 월 원금+이자" />
-          {/* 내 상황 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
+          {/* 내 정보 조건(생애최초·세대주·신혼·출산·자녀 등): 상담 입력창과 같은 부품으로 고친다 */}
           <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2 text-[15px]">
             <span className="min-w-0">
-              <span className="block">내 상황</span>
+              <span className="block">내 정보</span>
               <span className="block truncate text-[12px] text-[#6e6e73]">{summaryOf(a) ?? "조건을 고르면 더 정확해요"}</span>
             </span>
             <button type="button" onClick={() => setEditing(true)} className="flex-none text-[13px] font-semibold text-[#0066cc] hover:underline">
@@ -255,7 +258,8 @@ export default function BudgetPanel({
               <input
                 inputMode="decimal"
                 value={rateInput}
-                placeholder={result ? String(Math.round(result.rate * 10000) / 100) : "4.0"}
+                // 기본 금리(한국은행)를 받기 전에는 숫자 대신 …(QA 2026-11-28: 4.0이 잠깐 보였다 바뀜)
+                placeholder={result ? String(Math.round(result.rate * 10000) / 100) : "…"}
                 onChange={(e) => setRateInput(e.target.value)}
                 className="w-16 bg-transparent text-right tabular-nums text-[#0071e3] outline-none placeholder:text-[#0071e3]/70"
                 aria-describedby="rate-note"
@@ -395,12 +399,12 @@ export default function BudgetPanel({
           <span className="font-semibold text-[#1d1d1f]">지도 색: 최근 1년 거래 중 내 최대 집값 이하로 팔린 비율</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="flex items-center gap-1">
-              <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: OVER_BUDGET_COLOR }} />
+              <FillSwatch fill={overBudgetFill(assist)} className="size-3 flex-none rounded-sm" />
               없음
             </span>
             {SHARE_STEPS.map((st, i) => (
               <span key={st.label} className="flex items-center gap-1">
-                <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: steps[i] }} />
+                <FillSwatch fill={{ color: steps[i] }} className="size-3 flex-none rounded-sm" />
                 {st.label}
               </span>
             ))}

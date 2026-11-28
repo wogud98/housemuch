@@ -259,7 +259,7 @@ def profile_slots(req: ChatRequest) -> dict[str, Any] | None:
     return out
 
 
-# 대화 상태(Redis 1시간)에 남기지 않는 값: 내 상황(민감정보 포함)은 질문마다 화면이 다시 보낸다
+# 대화 상태(Redis 1시간)에 남기지 않는 값: 내 정보(민감정보 포함)은 질문마다 화면이 다시 보낸다
 _NOT_KEPT = ("situation",)
 
 

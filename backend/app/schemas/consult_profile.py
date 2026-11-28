@@ -1,4 +1,4 @@
-"""상담 전 설문 "내 상황"(specs/003 6-1). 상황 항목 정의는 여기 한 곳: 계산 API(schemas/loan.SituationIn)가 이어받는다."""
+"""상담 전 설문 "내 정보"(specs/003 6-1). 상황 항목 정의는 여기 한 곳: 계산 API(schemas/loan.SituationIn)가 이어받는다."""
 
 from datetime import datetime
 
@@ -54,21 +54,17 @@ class ConsultProfileIn(BaseModel):
     """PUT /me/consult-profile. save_situation이 false면 아무것도 저장하지 않는다(있던 것도 지움)."""
 
     situation: ConsultSituation
-    sensitive: ConsultSensitive = Field(default_factory=ConsultSensitive)
     amounts: ConsultAmounts = Field(default_factory=ConsultAmounts)
     save_situation: bool = False
     save_amounts: bool = Field(
         False, description="자산·소득도 저장(암호화). save_situation이 true일 때만"
     )
-    save_sensitive: bool = Field(
-        False, description="민감정보도 저장(별도 동의). save_situation이 true일 때만"
-    )
+    # 민감정보(장애·다문화)는 받지도 저장하지도 않는다: 별도 동의 칸을 없애서(사용자 결정 2026-11-28) 로그인 중에만 화면이 들고 있다
 
 
 class ConsultProfileOut(BaseModel):
     saved: bool = Field(description="계정에 저장돼 있는가(아니면 아래 값은 비어 있음)")
     situation: ConsultSituation | None
-    sensitive: ConsultSensitive | None = Field(description="별도 동의해 저장했을 때만")
     amounts: ConsultAmounts | None = Field(description="동의해 저장했을 때만(복호화한 값)")
     confirmed_at: datetime | None
     needs_recheck: bool = Field(description="확인한 지 recheck_days가 지나 다시 확인할 때")

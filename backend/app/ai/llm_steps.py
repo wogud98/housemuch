@@ -117,7 +117,7 @@ async def write(req: WriteRequest) -> str:
     parts = [_data(req.question, req.history, req.known)]
     if req.receipts:
         # 금액은 자리 표시로만 넘긴다(LLM은 {{집값1}}처럼 쓰고 코드가 채운다, domain/money_render).
-        # 내 상황(장애·다문화 등 민감정보 포함)은 넘기지 않는다: 정책대출은 계산 결과의 요약(policy_*)만
+        # 내 정보(장애·다문화 등 민감정보 포함)은 넘기지 않는다: 정책대출은 계산 결과의 요약(policy_*)만
         calcs = [
             {
                 "지역순번": i,

@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * 상담 전 설문 "내 상황" 공용 저장소(한 곳, specs/003 6-1). 상담 창·마이페이지·예산 패널이 같은 값을 본다.
+ * 상담 전 설문 "내 정보" 공용 저장소(한 곳, specs/003 6-1). 상담 창·마이페이지·예산 패널이 같은 값을 본다.
  *
  * - 이 브라우저: 설문 값과 저장 동의를 로그인해 있는 동안 남긴다(로그아웃이 확인되면 지움).
- * - 서버: "내 상황 저장"에 동의했을 때만 /me/consult-profile에 저장(자산·소득·민감정보는 각각 따로 동의).
+ * - 서버: "내 정보 저장"에 동의했을 때만 /me/consult-profile에 저장(자산·소득·민감정보는 각각 따로 동의).
  *   로그인하면 서버에 저장된 값으로 채운다(저장 안 한 항목은 이 브라우저 값 그대로).
  */
 import { useEffect, useSyncExternalStore } from "react";
@@ -144,7 +144,7 @@ export async function submitSurvey(answers: SurveyAnswers, consent: SurveyConsen
   }
 }
 
-/** 서버에 저장한 내 상황 지우기(마이페이지). 이 브라우저 값은 로그인 중에만 그대로 둔다. 실패하면 안내 문구 */
+/** 서버에 저장한 내 정보 지우기(마이페이지). 이 브라우저 값은 로그인 중에만 그대로 둔다. 실패하면 안내 문구 */
 export async function eraseSaved(): Promise<string | null> {
   const gen = generation;
   try {

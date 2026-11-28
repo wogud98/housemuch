@@ -7,13 +7,14 @@ import Segment from "@/components/Segment";
 import {
   missingRequired,
   needsEachIncome,
+  reconcile,
   type SurveyAnswers,
   type SurveyConsent,
   type Tri,
 } from "@/lib/consultSurvey";
 
 /**
- * 상담 전 설문 "내 상황"(사용자 결정 2026-11-27, 목업 2판): 한 줄에 한 질문, 글은 최소로.
+ * 상담 전 설문 "내 정보"(사용자 결정 2026-11-27, 목업 2판): 한 줄에 한 질문, 글은 최소로.
  * 필수(보유 주택·세대주·모은 돈·연소득)를 채워야 "상담 시작"이 눌린다. 모르는 항목은 "모름"(계산에서 확인 필요).
  * 값과 제출은 부르는 쪽이 준다(상담: lib/consultProfile 저장소, 예산 패널: 연동하지 않으면 자기 값).
  * autoFilled: 질문 글에서 읽어 자동으로 채운 칸(사용자 확인용 "질문에서" 표시, lib/questionValues).
@@ -26,12 +27,12 @@ const HOME = [
 ] as const;
 const TRI = [
   { key: "yes", label: "예" },
-  { key: "no", label: "아니오" },
+  { key: "no", label: "아니요" },
   { key: "unknown", label: "모름" },
 ] as const;
 const YN = [
   { key: "yes", label: "예" },
-  { key: "no", label: "아니오" },
+  { key: "no", label: "아니요" },
 ] as const;
 
 export default function ConsultSurvey({
@@ -56,7 +57,13 @@ export default function ConsultSurvey({
   const auto = new Set(autoFilled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const put = (patch: Partial<SurveyAnswers>) => setA((x) => ({ ...x, ...patch }));
+  // 서로 맞지 않는 답은 맞추고(방금 고친 칸이 이김), 무엇을 바꿨는지 위에 알린다(lib/consultSurvey reconcile)
+  const [notes, setNotes] = useState<string[]>([]);
+  const put = (patch: Partial<SurveyAnswers>) => {
+    const r = reconcile(a, { ...a, ...patch });
+    setA(r.answers);
+    setNotes(r.notes);
+  };
   const missing = missingRequired(a);
 
   const submit = async () => {
@@ -77,7 +84,11 @@ export default function ConsultSurvey({
       } ${filled ? "ring-2 ring-[#c2ff2e] ring-offset-1" : ""}`}
     >
       {label}
-      {sensitive && <span className="rounded-[3px] border border-current px-0.5 text-[9.5px] font-bold">민감</span>}
+      {sensitive && (
+        <span title="저장하지 않아요(로그인 중에만)" className="rounded-[3px] border border-current px-0.5 text-[9.5px] font-bold">
+          민감
+        </span>
+      )}
     </button>
   );
 
@@ -98,15 +109,19 @@ export default function ConsultSurvey({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // data-keep-open: 상담창 오른쪽 클릭 닫기에서 빼기(저장 전 입력이 사라지지 않게)
+    <div data-keep-open className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-1">
         {/* 문장마다 한 줄(좁은 화면에서 문장 중간에 끊기지 않게) */}
-        <span className="flex flex-col whitespace-nowrap text-[13px] text-[#6e6e73]">
-          {(auto.size > 0 ? ["질문에서 읽은 값을 채웠어요.", "확인해 주세요."] : [recheck ? "바뀐 것만 고쳐 주세요." : "모르면 '모름'으로 두세요."]).map(
-            (line) => (
-              <span key={line}>{line}</span>
-            ),
-          )}
+        <span className={`flex flex-col whitespace-nowrap text-[13px] ${notes.length ? "text-[#0058b0]" : "text-[#6e6e73]"}`}>
+          {(notes.length
+            ? notes
+            : auto.size > 0
+              ? ["질문에서 읽은 값을 채웠어요.", "확인해 주세요."]
+              : [recheck ? "바뀐 것만 고쳐 주세요." : "모르면 '모름'으로 두세요."]
+          ).map((line) => (
+            <span key={line}>{line}</span>
+          ))}
         </span>
         {/* 필수 채운 정도: 픽셀 막대(로딩 막대와 같은 테마) */}
         <span className="flex w-24 items-center gap-1.5 text-[11px] tabular-nums text-[#6e6e73]">
@@ -174,21 +189,14 @@ export default function ConsultSurvey({
         </Card>
         {showConsent && (
         <Card title="저장">
-          <Check checked={c.situation} onChange={(v) => setC({ situation: v, amounts: v && c.amounts, sensitive: v && c.sensitive })}>
-            내 상황
+          {/* 저장 동의는 하나(사용자 결정 2026-11-28): 자산·소득은 암호화(키가 있을 때), 민감정보는 저장하지 않음 */}
+          <Check checked={c.situation} onChange={(v) => setC({ situation: v, amounts: v && amountsSavingAvailable })}>
+            내 정보 저장{amountsSavingAvailable ? "(자산·소득은 암호화)" : ""}
           </Check>
-          <Check
-            checked={c.amounts}
-            disabled={!c.situation || !amountsSavingAvailable}
-            onChange={(v) => setC({ ...c, amounts: v })}
-          >
-            자산·소득(암호화)
-          </Check>
-          {/* 민감정보도 암호화해 저장: 키가 없으면 자산·소득과 같이 고를 수 없다 */}
-          <Check checked={c.sensitive} disabled={!c.situation || !amountsSavingAvailable} onChange={(v) => setC({ ...c, sensitive: v })}>
-            민감정보
-          </Check>
-          <p className="text-[11.5px] text-[#6e6e73]">안 고르면 로그인 중에만 · 30일 미접속 시 삭제</p>
+          <p className="flex flex-col text-[11.5px] text-[#6e6e73]">
+            <span>안 고르면 로그인 중에만 · 30일 미접속 시 삭제</span>
+            <span>장애·다문화 여부는 저장하지 않아요.</span>
+          </p>
         </Card>
         )}
       </div>
@@ -236,7 +244,7 @@ function Line({
       {label}
       {required && <span aria-label="필수" className="inline-block size-[5px] bg-[#0a84ff]" />}
       {auto && (
-        <span className="border border-[#1d1d1f] bg-[#c2ff2e] px-1 text-[9.5px] font-extrabold leading-[13px] text-[#1d1d1f]">질문에서</span>
+        <span className="border border-[#1d1d1f] bg-[#c2ff2e] px-1 text-[9.5px] font-extrabold leading-[13px] text-[#1d1d1f]">질문 글에서 채움</span>
       )}
     </span>
   );

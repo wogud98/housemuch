@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { useColorAssist } from "@/lib/colorAssist";
+import { changeTone } from "@/lib/priceChange";
 import { labelIndices, linePath, niceTicks, periodChange, type Point, xPositions } from "@/lib/trend";
 
 /**
@@ -24,6 +26,7 @@ export default function TrendChart({
   format: (v: number) => string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const assist = useColorAssist(); // 기간 변화 글자색(오르내림 색, lib/priceChange)
   const values = points.map((p) => p.value).filter((v): v is number => v !== null);
   if (values.length === 0) return <p className="text-xs text-neutral-500">추이를 그릴 만큼 거래가 없습니다.</p>;
 
@@ -104,7 +107,10 @@ export default function TrendChart({
               <b className="font-semibold">{activePoint.value === null ? "데이터 부족" : format(activePoint.value)}</b>
             </span>
             {change !== null && (
-              <span className={change > 0 ? "text-[#c4001a]" : change < 0 ? "text-[#0050a8]" : "text-neutral-500"}>
+              <span
+                className={change === 0 ? "text-neutral-500" : undefined}
+                style={change === 0 ? undefined : { color: changeTone(change > 0 ? "up" : "down", assist).text }}
+              >
                 기간 변화 {change > 0 ? "+" : ""}
                 {change}%
               </span>

@@ -57,7 +57,8 @@ export default function BudgetHint({ active }: { active: boolean }) {
             <li>
               <b className="font-semibold text-[#1d1d1f]">동네 클릭</b> 그 지역의 대출 규정으로 다시 계산합니다.
             </li>
-            <li>입력한 값은 이 브라우저에만 기억하고 서버에 저장하지 않습니다.</li>
+            <li>입력한 값은 이 브라우저에만 기억합니다.</li>
+            <li>서버에는 저장하지 않습니다.</li>
           </ul>
           <button
             type="button"
