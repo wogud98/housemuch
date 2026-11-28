@@ -1087,3 +1087,59 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 @media (prefers-reduced-motion: reduce) {
   .hm-divine::after, .hm-chest-bob, .hm-pop-in { animation: none; }
 }
+
+/* 3D 화면에서 가장 비싼 단지의 황금 알약(PriciestPill, 사용자 요청 2026-11-28).
+   크기는 지도 알약과 같게: 글자 12px·줄 15px(lib/complexMarkers PILL_TEXT_SIZE·PILL_LINE_HEIGHT), 여백 5·10px 중 황금 테두리 2px만큼 뺌.
+   픽셀 테마(로고·보물상자)처럼 진한 1px 외곽선 + 번지지 않는 오른쪽 아래 그림자, 그 둘레에 옅은 금빛.
+   테두리는 원뿔 그러데이션의 두 줄기 빛이 돌아 테두리를 따라 흐른다. 고른 단지면 안은 고른 알약처럼 파랑 */
+@property --hm-gold-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+/* 점(지도 좌표) 자리의 크기 0 상자. 기울인 지도에서 지도 알약과 같은 배율(--hm-pill-scale)을 점을 중심으로 */
+.hm-gold-pill-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: scale(var(--hm-pill-scale, 1));
+  transform-origin: 0 0;
+}
+.hm-gold-pill {
+  --hm-gold-fill: #ffffff;
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 2px solid transparent;
+  border-radius: 13px;
+  background:
+    linear-gradient(var(--hm-gold-fill), var(--hm-gold-fill)) padding-box,
+    conic-gradient(
+      from var(--hm-gold-angle),
+      #a86f00, #e8b100 10%, #ffe27a 17%, #ffffff 21%, #ffe27a 25%, #e8b100 32%, #a86f00 50%,
+      #e8b100 60%, #ffe27a 67%, #ffffff 71%, #ffe27a 75%, #e8b100 82%, #a86f00
+    ) border-box;
+  box-shadow:
+    0 0 0 1px #5c3b00,
+    2px 2px 0 1px rgba(92, 59, 0, 0.5),
+    0 0 10px 2px rgba(255, 196, 0, 0.5);
+  color: #1d1d1f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: pre;
+  animation: hm-gold-flow 2.4s linear infinite;
+}
+.hm-gold-pill[data-selected] {
+  --hm-gold-fill: #0a84ff;
+  color: #ffffff;
+}
+@keyframes hm-gold-flow {
+  to { --hm-gold-angle: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-gold-pill { animation: none; }
+}

@@ -41,7 +41,7 @@ describe("complexesUrl / markersToGeoJSON", () => {
       (m) => `${m.n}건`,
     );
     expect(fc.features[0].geometry.coordinates).toEqual([127, 36]);
-    expect(fc.features[0].properties).toEqual({ id: 1, name: "A", n: 3, short: "3건", full: "A\n3건" });
+    expect(fc.features[0].properties).toEqual({ id: 1, name: "A", n: 3, per_m2: 5_000_000, short: "3건", full: "A\n3건" });
   });
 
   it("평당가가 없으면 알약에 이름만", () => {
@@ -49,7 +49,7 @@ describe("complexesUrl / markersToGeoJSON", () => {
       [{ id: 2, name: "B", lng: 127, lat: 36, n: 0, median_per_m2: null, last_deal_date: null }],
       () => null,
     );
-    expect(fc.features[0].properties).toEqual({ id: 2, name: "B", n: 0, short: "B", full: "B" });
+    expect(fc.features[0].properties).toEqual({ id: 2, name: "B", n: 0, per_m2: null, short: "B", full: "B" });
   });
 });
 

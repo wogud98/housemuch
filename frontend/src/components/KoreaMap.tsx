@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthMenu from "@/components/AuthMenu";
 import JaeriAssistant from "@/components/JaeriAssistant";
 import TreasureChest from "@/components/TreasureChest";
+import PriciestPill, { usePriciestPick } from "@/components/PriciestPill";
 import WelcomeGift from "@/components/WelcomeGift";
 import LockMark from "@/components/LockMark";
 import FeedbackDialog from "@/components/FeedbackDialog";
@@ -125,8 +126,11 @@ import {
   drawPill,
   PILL_IMAGE,
   PILL_IMAGE_SELECTED,
+  PILL_LINE_HEIGHT,
   PILL_PADDING,
   PILL_STYLES,
+  PILL_TEXT_OFFSET_EM,
+  PILL_TEXT_SIZE,
   pillTextExpression,
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
@@ -349,6 +353,9 @@ export default function KoreaMap() {
   };
   // 나침반처럼 지도 인스턴스가 필요한 작은 부품에 넘긴다(ref를 화면 그리는 중에 읽지 않게 상태로 보관)
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
+  // 3D 화면(단지 단계)에서 지금 화면 안 가장 비싼 단지: 황금 알약(PriciestPill)과 지도 알약 숨김(effect 10)이 함께 쓴다
+  const priciest = usePriciestPick(mapInstance);
+  const priciestId = priciest?.id ?? null;
   // 지하철·3D 건물은 항상 켜짐(사용자 결정, 2026-11-19). 사용자가 바꿀 수 있는 것은 시세 색 진하기뿐
   // 지도 색은 처음엔 기본값으로 그리고(서버·브라우저 첫 화면이 같아야 함), 화면이 뜬 뒤 저장해 둔 선택을 불러온다
   const [view, setView] = useState<MapView>(INITIAL_VIEW);
@@ -723,10 +730,11 @@ export default function KoreaMap() {
         layout: {
           "text-field": pillTextExpression() as never,
           "text-font": ["Noto Sans Bold"], // 배경 지도가 제공하는 글꼴. 한글도 그려진다
-          "text-size": 12,
-          "text-line-height": 1.25,
+          // 크기·자리는 황금 알약(PriciestPill)과 함께 쓰는 값(lib/complexMarkers)
+          "text-size": PILL_TEXT_SIZE,
+          "text-line-height": PILL_LINE_HEIGHT,
           "text-anchor": "bottom",
-          "text-offset": [0, -0.9], // 점 바로 위
+          "text-offset": [0, -PILL_TEXT_OFFSET_EM], // 점 바로 위
           "icon-image": PILL_IMAGE,
           // 알약은 글자 상자 + 여백(위·오른쪽·아래·왼쪽 px)에 맞춰 늘어난다. 따로 옮기면 글자와 어긋나므로 offset 없음
           "icon-text-fit": "both",
@@ -1185,20 +1193,25 @@ export default function KoreaMap() {
     map.setPaintProperty("hm-selection-glow", "line-color", selColor);
   }, [mapReady, selColor]);
 
-  // 10) 고른 단지는 파란 알약 + 흰 글자, 다른 알약보다 위에
+  // 10) 고른 단지는 파란 알약 + 흰 글자, 다른 알약보다 위에.
+  //     화면에서 가장 비싼 단지는 그 자리에 황금 알약(HTML, PriciestPill)이 얹히므로 지도 알약은 투명하게 둔다(겹쳐 두 개로
+  //     보이지 않게). 빼지 않고 자리는 남겨 고른 단지 다음으로 먼저 놓아서, 다른 알약이 황금 알약 밑으로 겹쳐 들어오지 않는다
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
     const sel = ["==", ["get", "id"], selectedComplexId ?? -1];
+    const gold = ["==", ["get", "id"], priciestId ?? -1];
     map.setLayoutProperty("hm-complex-labels", "icon-image", ["case", sel, PILL_IMAGE_SELECTED, PILL_IMAGE] as never);
     map.setPaintProperty("hm-complex-labels", "text-color", ["case", sel, "#ffffff", "#1d1d1f"] as never);
     map.setLayoutProperty(
       "hm-complex-labels",
       "symbol-sort-key",
-      ["case", sel, -1e9, ["-", 0, ["coalesce", ["get", "n"], 0]]] as never,
+      ["case", sel, -1e9, gold, -1e9 + 1, ["-", 0, ["coalesce", ["get", "n"], 0]]] as never,
     );
+    map.setPaintProperty("hm-complex-labels", "icon-opacity", ["case", gold, 0, 1] as never);
+    map.setPaintProperty("hm-complex-labels", "text-opacity", ["case", gold, 0, 1] as never);
     map.setPaintProperty("hm-complex-circles", "circle-color", ["case", sel, SELECTION_COLOR, "#1d1d1f"] as never);
-  }, [mapReady, selectedComplexId]);
+  }, [mapReady, selectedComplexId, priciestId]);
 
   // 11) 대출 규제지역: 한 번 받아 지도에 그린다(서버가 하루 단위로 저장해 둔 값)
   useEffect(() => {
@@ -1859,6 +1872,13 @@ export default function KoreaMap() {
             이 범위에는 표시할 곳이 많아 일부만 보여요 · 더 확대해 보세요
           </p>
         )}
+      />
+      {/* 가장 비싼 단지의 황금 알약: 지도 마커라 지도 틀 안(보물상자 마커보다 아래)에 그려진다. 누르면 지도 알약과 같이 단지를 연다 */}
+      <PriciestPill
+        map={mapInstance}
+        pick={priciest}
+        selected={priciestId != null && priciestId === selectedComplexId}
+        onSelect={setSelectedComplexId}
       />
       <div className="absolute bottom-24 left-1/2 z-30 -translate-x-1/2">
         <GestureHint />
