@@ -174,6 +174,16 @@ export const MINIMAP_COLORS = {
   label: "#3a3a3c",
 } as const;
 
+/**
+ * 미니맵 위 띠의 동 이름: 바로 위 단계(구·시·군) + 동. 경계 타일의 전체 이름에서 뒤 두 낱말(backend dong_label과 같은 규칙).
+ * "서울특별시 서초구 잠원동" → "서초구 잠원동", "경기도 수원시 장안구 파장동" → "장안구 파장동", 세종은 "세종특별자치시 조치원읍" 그대로.
+ * 예전엔 이름 타일을 먼저 찾고 없으면 경계 타일 이름을 써서, 이름 지점이 담긴 타일이 아직 없을 때 "서울특별시 …"로 바뀌어 보였다
+ */
+export function placeLabel(fullName: string): string {
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join(" ") : fullName.trim();
+}
+
 /** "서초구 잠원동" → "잠원동": 지역 이름 타일의 동 이름은 위 단계가 붙어 있어(backend dong_label) 작은 지도에서는 뒤만 쓴다 */
 const DONG_ONLY = ["slice", ["get", "label"], ["+", ["index-of", " ", ["get", "label"]], 1]];
 const IS_DONG = ["==", ["get", "level"], "dong"];

@@ -23,6 +23,7 @@ import {
   pickedProps,
   PICKED_SLOTS,
   type PickedSlot,
+  placeLabel,
   svgPoints,
 } from "@/lib/miniMap";
 
@@ -53,7 +54,7 @@ const VIEW_COLOR = "#1d1d1f";
 
 /**
  * 3D 단계 미니맵(사용자 요청 2026-11-28): 큰 지도가 지금 보는 지점이 속한 동 전체(라임)·둘레 동 경계와 이름·지금 보는 범위
- * (화면 네 귀퉁이를 땅에 내린 다각형이라 기울기·회전이 그대로 보임)와 보는 지점, 위에 "지금 보는 곳" 동 이름.
+ * (화면 네 귀퉁이를 땅에 내린 다각형이라 기울기·회전이 그대로 보임)와 보는 지점, 위 띠에 그 동 이름.
  * 고른 지역·오른쪽 패널과 상관없이 단지·3D 단계면 늘 보인다(사용자 요청 2026-11-28, 예전엔 고른 동만 보여 줌).
  *
  * - 두 번째 MapLibre 지도(조작 끔, 같은 PMTiles 경계·이름, lib/miniMap miniMapStyle). 이 부품이 화면에 있을 때만 만들고
@@ -142,10 +143,8 @@ export default function MiniMap({
         scheduleRef.current();
         return;
       }
-      // 이름: 지역 이름 타일의 "구 동"(없으면 경계 타일의 동 이름). 보는 지점이 강·호수 위면 앞에 "강 위"
-      const label = mini.querySourceFeatures("labels", { sourceLayer: "labels", filter: ["==", ["get", "code"], code] })[0]
-        ?.properties?.label;
-      const name = typeof label === "string" ? label : String(f.properties.name ?? "");
+      // 이름: 보는 지점 아래 경계 타일의 이름 하나만 쓴다("구 동"). 보는 지점이 강·호수 위면 앞에 "강 위"
+      const name = placeLabel(String(f.properties.name ?? ""));
       const onWater = mini.getLayer("water") != null && mini.queryRenderedFeatures([p.x, p.y], { layers: ["water"] }).length > 0;
       setPlace(onWater ? `강 위 · ${name}` : name);
       if (code === lookCodeRef.current) return;
@@ -302,7 +301,8 @@ export default function MiniMap({
         className="flex items-baseline gap-1 truncate border-b-[1.5px] border-[#1d1d1f] bg-white px-1.5 py-0.5 text-[11px] leading-[16px]"
         aria-live="polite"
       >
-        <span className="shrink-0 text-[#6e6e73]">지금 보는 곳</span>
+        {/* 머리말은 화면에서 뺐다(사용자 요청 2026-11-28: 동 이름만). 화면 읽기 프로그램에는 그대로 알린다 */}
+        <span className="sr-only">지금 보는 곳</span>
         <b className="truncate font-bold text-[#1d1d1f]">{place ?? "…"}</b>
       </p>
       <div className="relative" style={{ width: MINIMAP_SIZE, height: MINIMAP_SIZE }}>
