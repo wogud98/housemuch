@@ -1,11 +1,10 @@
 /**
- * 3D 단계 미니맵(사용자 요청 2026-11-28): 동을 골라 두고 단지 단계(확대 14 이상)로 들어가면, 작은 지도에
- * 고른 동 전체·둘레 동 경계와 이름·큰 지도가 지금 보는 범위를 함께 보여 준다(components/MiniMap.tsx).
+ * 3D 단계 미니맵(사용자 요청 2026-11-28): 단지 단계(확대 14 이상)면 고른 지역과 상관없이, 작은 지도에
+ * 지금 보는 지점이 속한 동 전체·둘레 동 경계와 이름·큰 지도가 지금 보는 범위를 함께 보여 준다(components/MiniMap.tsx).
  * 여기에는 순수 계산만 둔다(테스트): 언제 보이나, 미니맵 확대, 가장자리 화살표, 미니맵 지도 스타일.
  */
 import type { MapOptions } from "maplibre-gl";
 
-import { levelOfCode } from "@/lib/levels";
 import { LABELS_TILES_PATH, REGIONS_TILES_PATH } from "@/lib/mapStyle";
 import type { ZoomStageKey } from "@/lib/zoomScale";
 
@@ -24,18 +23,20 @@ export const MINIMAP_MAX_ZOOM_OUT = 1.5;
 export const MINIMAP_MIN_ZOOM = 9;
 /** 미니맵을 가장 확대하는 한계(아주 작은 동·잘못된 경계로 무한히 확대하지 않게) */
 export const MINIMAP_MAX_ZOOM = 16;
+/** 보는 지점이 아직 어느 동인지 모를 때(처음·다른 동으로 넘어갈 때) 보는 지점을 가운데 두고 그리는 확대. 동 서너 개가 들어온다 */
+export const MINIMAP_FOLLOW_ZOOM = 12.5;
+/** 미니맵은 큰 지도보다 적어도 이만큼 축소: 큰 지도가 보는 범위(네 귀퉁이)가 미니맵보다 커져 틀을 다 덮지 않게 */
+export const MINIMAP_BELOW_MAIN = 3;
 /** 보는 지점 표시가 미니맵 가장자리에서 떨어져 있어야 하는 거리(px). 화살표도 이 안쪽에 그린다 */
 export const MINIMAP_EDGE_INSET = 12;
 
 /**
- * 미니맵에 그릴 동 코드(아니면 null = 숨김, 지도 인스턴스도 만들지 않는다): 동(읍·면·동)을 골라 두고 단지·3D 단계
- * (확대 단계 눈금의 "단지·3D", 확대 14 이상 — lib/zoomScale stageAt)일 때만.
- * 고른 동의 선택 테두리를 받지 못했으면(outlineFailed) 맞출 기준이 없어 숨긴다. 받는 중이면 그대로 둔다
- * (동을 바로 옆 동으로 바꿀 때 미니맵이 빠졌다 다시 들어오지 않게, 미니맵은 새 테두리가 올 때까지 앞 그림을 둔다).
+ * 미니맵을 보일 때(아니면 지도 인스턴스도 만들지 않는다): 단지·3D 단계(확대 단계 눈금의 "단지·3D", 확대 14 이상 —
+ * lib/zoomScale stageAt)이고 휴대폰 폭이 아닐 때. 고른 지역·오른쪽 패널과는 상관없다(사용자 요청 2026-11-28).
+ * 휴대폰 폭은 화면이 좁고 오른쪽 패널이 아래 시트라 자리가 없다.
  */
-export function miniMapCode(selectedCode: string | null, stage: ZoomStageKey, outlineFailed: boolean): string | null {
-  if (selectedCode == null || outlineFailed || levelOfCode(selectedCode) !== "dong" || stage !== "complex") return null;
-  return selectedCode;
+export function miniMapVisible(stage: ZoomStageKey, phone: boolean): boolean {
+  return stage === "complex" && !phone;
 }
 
 /** MapLibre가 쓰는 0단계 세계 폭(px). 확대 z의 세계 폭은 512 × 2^z */
@@ -52,7 +53,7 @@ function zoomForSpan(d: number, half: number): number {
   return d > 0 ? Math.log2(half / (d * WORLD_PX)) : Number.POSITIVE_INFINITY;
 }
 
-/** 미니맵 가운데: 고른 동 경계 상자의 가운데(고정. 큰 지도를 움직여도 미니맵은 동을 기준으로 둔다) */
+/** 미니맵 가운데: 보는 동 경계 상자의 가운데(그 동 안에서 큰 지도를 움직여도 미니맵은 동을 기준으로 둔다) */
 export function boundsCenter([w, s, e, n]: Bounds): LngLat {
   return [(w + e) / 2, (s + n) / 2];
 }
@@ -81,6 +82,63 @@ export function miniMapZoom(bounds: Bounds, look: LngLat | null, size = MINIMAP_
   return Math.max(floor, Math.min(zoom, fit));
 }
 
+/** 미니맵 확대를 큰 지도 확대 - MINIMAP_BELOW_MAIN 이하로(동 타일이 있는 MINIMAP_MIN_ZOOM 아래로는 가지 않음) */
+export function capByMain(zoom: number, mainZoom: number): number {
+  return Math.max(MINIMAP_MIN_ZOOM, Math.min(zoom, mainZoom - MINIMAP_BELOW_MAIN));
+}
+
+export interface MiniCamera {
+  center: LngLat;
+  zoom: number;
+}
+
+/**
+ * 미니맵이 가야 할 자리: 보는 동(bounds)이 있고 보는 지점이 그 동 틀 안(축소 여유 포함)에 담기면 동 가운데·동이 꼭 맞는 확대,
+ * 아니면(동을 아직 모름·강·바다·동 밖으로 멀리 나감) 보는 지점을 가운데 두고 따라간다. 둘 다 큰 지도 - 3 이하로.
+ * 경계를 넘을 때 바로 따라가기로 바꾸지 않고 동 틀을 유지하며 축소해 담는다(새 동을 찾는 동안 화면이 두 번 튀지 않게).
+ */
+export function miniMapCamera(bounds: Bounds | null, look: LngLat, mainZoom: number, size = MINIMAP_SIZE): MiniCamera {
+  if (bounds) {
+    const center = boundsCenter(bounds);
+    const zoom = capByMain(miniMapZoom(bounds, look, size), mainZoom);
+    const [cx, cy] = mercator(center);
+    const [lx, ly] = mercator(look);
+    const px = Math.max(Math.abs(lx - cx), Math.abs(ly - cy)) * WORLD_PX * 2 ** zoom;
+    if (px <= size / 2 - MINIMAP_EDGE_INSET) return { center, zoom };
+  }
+  return { center: look, zoom: capByMain(MINIMAP_FOLLOW_ZOOM, mainZoom) };
+}
+
+/** 미니맵 카메라가 목표로 미끄러지는 시간 상수(ms): 한 번에 남은 거리의 1 - e^(-dt/τ)만큼 다가간다(프레임 수와 상관없이 같은 빠르기) */
+export const MINIMAP_GLIDE_MS = 160;
+
+/** 한 프레임(dt ms) 동안 목표로 다가간 카메라. 충분히 가까우면 목표 그대로(끝) */
+export function glide(cur: MiniCamera, target: MiniCamera, dt: number, tau = MINIMAP_GLIDE_MS): MiniCamera {
+  const k = 1 - Math.exp(-Math.max(dt, 0) / tau);
+  const next: MiniCamera = {
+    center: [cur.center[0] + (target.center[0] - cur.center[0]) * k, cur.center[1] + (target.center[1] - cur.center[1]) * k],
+    zoom: cur.zoom + (target.zoom - cur.zoom) * k,
+  };
+  const near =
+    Math.abs(next.center[0] - target.center[0]) < 1e-6 &&
+    Math.abs(next.center[1] - target.center[1]) < 1e-6 &&
+    Math.abs(next.zoom - target.zoom) < 1e-3;
+  return near ? target : next;
+}
+
+/** 고른 지역 테두리 기본 색(큰 지도 선택 테두리 기본 색과 같음, 테마에 따라 MiniMap이 바꿔 끼운다) */
+const CHOSEN_DEFAULT_COLOR = "#0a84ff";
+
+/** 보는 동이 바뀔 때 앞 동 강조가 사라지고 새 동 강조가 나타나는 시간(ms). 움직임 줄이기면 0 */
+export const MINIMAP_FADE_MS = 350;
+
+/** 강조 두 벌(a: picked·selection·picked-line, b: …-b). 바뀔 때마다 번갈아 쓰며 하나는 나타나고 하나는 사라진다 */
+export const PICKED_SLOTS = {
+  a: { fill: "picked", line: "picked-line", source: "selection" },
+  b: { fill: "picked-b", line: "picked-line-b", source: "selection-b" },
+} as const;
+export type PickedSlot = keyof typeof PICKED_SLOTS;
+
 /**
  * 보는 지점이 미니맵 밖이면 가장자리 화살표 자리와 방향(도, 오른쪽 0 · 시계 방향)을, 안이면 null.
  * 미니맵 가운데에서 그 지점으로 가는 직선이 안쪽 테두리(inset)와 만나는 곳에 둔다.
@@ -105,23 +163,35 @@ export function svgPoints(points: Pixel[]): string {
   return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
 
-/** 미니맵 색: 사이트 픽셀 테마(진한 테두리 #1d1d1f, 라임 #c2ff2e). 이웃 동은 조용하게, 고른 동만 라임 */
+/** 미니맵 색: 사이트 픽셀 테마(진한 테두리 #1d1d1f, 라임 #c2ff2e). 이웃 동은 조용하게, 보는 동만 라임 */
 export const MINIMAP_COLORS = {
   sea: "#bfe0e6", // 동 경계 밖(바다·큰 호수): 큰 지도 바다 색을 옅게
   land: "#f4f4f1",
   line: "#a1a1a6",
   picked: "#c2ff2e",
+  water: "#a9d6e5", // 강·호수(배경 지도의 물 면): 동 경계 안의 강도 물로 보이게
   ink: "#1d1d1f",
   label: "#3a3a3c",
 } as const;
+
+/**
+ * 미니맵 위 띠의 동 이름: 바로 위 단계(구·시·군) + 동. 경계 타일의 전체 이름에서 뒤 두 낱말(backend dong_label과 같은 규칙).
+ * "서울특별시 서초구 잠원동" → "서초구 잠원동", "경기도 수원시 장안구 파장동" → "장안구 파장동", 세종은 "세종특별자치시 조치원읍" 그대로.
+ * 예전엔 이름 타일을 먼저 찾고 없으면 경계 타일 이름을 써서, 이름 지점이 담긴 타일이 아직 없을 때 "서울특별시 …"로 바뀌어 보였다
+ */
+export function placeLabel(fullName: string): string {
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join(" ") : fullName.trim();
+}
 
 /** "서초구 잠원동" → "잠원동": 지역 이름 타일의 동 이름은 위 단계가 붙어 있어(backend dong_label) 작은 지도에서는 뒤만 쓴다 */
 const DONG_ONLY = ["slice", ["get", "label"], ["+", ["index-of", " ", ["get", "label"]], 1]];
 const IS_DONG = ["==", ["get", "level"], "dong"];
 
 /**
- * 고른 동에 따라 바뀌는 스타일 값(처음 스타일과 고른 동을 바꿀 때가 함께 쓴다): 라임으로 칠할 동, 이름 굵기·크기·색·자리,
- * 겹칠 때 고른 동 이름을 먼저 남기는 순서
+ * 고른 동에 따라 바뀌는 스타일 값(처음 스타일과 고른 동을 바꿀 때가 함께 쓴다): 라임으로 칠할 동, 이름 굵기·크기·색,
+ * 겹칠 때 고른 동 이름을 먼저 남기는 순서.
+ * 이름 자리는 바꾸지 않는다(사용자 요청 2026-11-28: 고른 동 이름을 아래로 옮기면 경계선과 겹쳤다). 제자리에서 굵고 진하게만.
  */
 export function pickedProps(code: string) {
   const picked = ["==", ["get", "code"], code];
@@ -131,9 +201,6 @@ export function pickedProps(code: string) {
     textSize: ["case", picked, 12, 10],
     sortKey: ["case", picked, 0, 1],
     textColor: ["case", picked, MINIMAP_COLORS.ink, MINIMAP_COLORS.label],
-    // 고른 동 이름은 이름 지점 조금 아래에: 동 가운데로 옮겨 오면(동으로 이동·더블클릭) 보는 지점 표시가 바로 그 자리에 와서 글자를 가렸다
-    textAnchor: ["case", picked, "top", "center"],
-    textOffset: ["case", picked, ["literal", [0, 0.7]], ["literal", [0, 0]]],
   };
 }
 
@@ -148,9 +215,13 @@ export function miniMapStyle(opts: {
   glyphs: string | undefined;
   code: string;
   outline: { type: string; coordinates: unknown } | null;
+  fadeMs?: number;
+  /** 큰 지도 배경 지도의 벡터 소스 정의(있으면 물 면만 그린다: 법정동 경계는 강까지 덮어 강이 안 보였다) */
+  water?: unknown;
 }): StyleSpecification {
-  const { origin, glyphs, code, outline } = opts;
+  const { origin, glyphs, code, outline, fadeMs = MINIMAP_FADE_MS, water } = opts;
   const p = pickedProps(code);
+  const fade = { duration: fadeMs, delay: 0 };
   return {
     version: 8,
     ...(glyphs ? { glyphs } : {}),
@@ -158,6 +229,9 @@ export function miniMapStyle(opts: {
       regions: { type: "vector", url: `pmtiles://${origin}${REGIONS_TILES_PATH}` },
       labels: { type: "vector", url: `pmtiles://${origin}${LABELS_TILES_PATH}` },
       selection: { type: "geojson", data: outlineFeature(outline) as never },
+      "selection-b": { type: "geojson", data: outlineFeature(null) as never },
+      chosen: { type: "geojson", data: outlineFeature(null) as never },
+      ...(water ? ({ water } as unknown as StyleSpecification["sources"]) : {}),
     },
     layers: [
       { id: "sea", type: "background", paint: { "background-color": MINIMAP_COLORS.sea } },
@@ -175,8 +249,28 @@ export function miniMapStyle(opts: {
         source: "regions",
         "source-layer": "regions",
         filter: p.fillFilter as never,
-        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0.9 },
+        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0.9, "fill-opacity-transition": fade },
       },
+      {
+        id: "picked-b",
+        type: "fill",
+        source: "regions",
+        "source-layer": "regions",
+        filter: pickedProps("").fillFilter as never,
+        paint: { "fill-color": MINIMAP_COLORS.picked, "fill-opacity": 0, "fill-opacity-transition": fade },
+      },
+      // 강·호수: 동 면 위에(동 안의 강도 물로), 경계선·이름 아래에
+      ...(water
+        ? [
+            {
+              id: "water",
+              type: "fill" as const,
+              source: "water",
+              "source-layer": "water", // OpenMapTiles 스키마의 물 면
+              paint: { "fill-color": MINIMAP_COLORS.water },
+            },
+          ]
+        : []),
       {
         id: "lines",
         type: "line",
@@ -190,7 +284,29 @@ export function miniMapStyle(opts: {
         type: "line",
         source: "selection",
         layout: { "line-join": "round" },
-        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2 },
+        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2, "line-opacity": 1, "line-opacity-transition": fade },
+      },
+      {
+        id: "picked-line-b",
+        type: "line",
+        source: "selection-b",
+        layout: { "line-join": "round" },
+        paint: { "line-color": MINIMAP_COLORS.ink, "line-width": 2, "line-opacity": 0, "line-opacity-transition": fade },
+      },
+      // 큰 지도에서 고른 지역의 테두리: 큰 지도 선택 테두리와 같은 색(MiniMap이 바꿔 끼움), 흰 테두리 위에
+      {
+        id: "chosen-casing",
+        type: "line",
+        source: "chosen",
+        layout: { "line-join": "round" },
+        paint: { "line-color": "#ffffff", "line-width": 4.5, "line-opacity": 0.9 },
+      },
+      {
+        id: "chosen-line",
+        type: "line",
+        source: "chosen",
+        layout: { "line-join": "round" },
+        paint: { "line-color": CHOSEN_DEFAULT_COLOR, "line-width": 2.5 },
       },
       ...(glyphs
         ? [
@@ -206,8 +322,6 @@ export function miniMapStyle(opts: {
                 "text-size": p.textSize as never,
                 "text-padding": 4, // 축소했을 때 이름이 빽빽하지 않게(겹치면 덜 중요한 이름을 뺀다)
                 "symbol-sort-key": p.sortKey as never,
-                "text-anchor": p.textAnchor as never,
-                "text-offset": p.textOffset as never,
               },
               paint: {
                 "text-color": p.textColor as never,

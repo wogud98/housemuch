@@ -28,7 +28,7 @@ import Compass from "@/components/Compass";
 import ZoomScale from "@/components/ZoomScale";
 import GestureHint from "@/components/GestureHint";
 import Legend from "@/components/Legend";
-import MiniMap, { type MiniMapTarget } from "@/components/MiniMap";
+import MiniMap from "@/components/MiniMap";
 import MorphBox from "@/components/MorphBox";
 import MyPagePanel from "@/components/MyPagePanel";
 import { PANEL_LEFT_EDGE, useSavedPanelWidth } from "@/components/PanelResizer";
@@ -73,7 +73,7 @@ import { useMediaQuery } from "@/lib/useMediaQuery";
 import { legendLift } from "@/lib/dockLayout";
 import { type ExprCache, fillFor } from "@/lib/fillPaint";
 import { COMPLEX_MIN_ZOOM, stageAt, stageEntryZoom, type ZoomStage, type ZoomStageKey } from "@/lib/zoomScale";
-import { type LngLat, miniMapCode } from "@/lib/miniMap";
+import { type LngLat, miniMapVisible } from "@/lib/miniMap";
 import {
   budgetSteps,
   DEFAULT_BUDGET_THEME,
@@ -301,9 +301,9 @@ export default function KoreaMap() {
     setSelectedCode(code);
     setSelectedName(code ? name : null);
   };
-  // 고른 지역의 선택 테두리(지금 그리는 벌). 받아 오는 곳은 선택 테두리 effect(4) 한 곳이고, 미니맵이 같은 데이터를 다시 쓴다.
-  // 받지 못했으면 geometry null. 다른 지역을 고르면 새 테두리가 올 때까지 앞 지역 것이 남는다(code로 구분)
-  const [selectionOutline, setSelectionOutline] = useState<MiniMapTarget | null>(null);
+  // 고른 지역의 선택 테두리(지금 그리는 벌). 받아 오는 곳은 선택 테두리 effect(4) 한 곳이고, 미니맵이 같은 색 선으로 다시 그린다.
+  // 다른 지역을 고르면 새 테두리가 올 때까지 앞 지역 것이 남는다(code로 구분)
+  const [selectionOutline, setSelectionOutline] = useState<{ code: string; geometry: OutlineLod["geometry"] } | null>(null);
   // 지금 확대 단계(확대 단계 눈금의 네 단계). 미니맵은 단지·3D 단계에서만 뜬다. 단계가 바뀔 때만 다시 그린다
   const [zoomStage, setZoomStage] = useState<ZoomStageKey>(stageAt(KOREA_INITIAL_VIEW.zoom).key);
   // 지도 모드: 시세 / 살 수 있는 곳(내 예산)
@@ -1527,8 +1527,7 @@ export default function KoreaMap() {
     const setGeometry = (geometry: OutlineLod["geometry"]) => {
       if (!geometry) return false;
       traceSource?.setData({ type: "Feature", geometry, properties: {} });
-      // 미니맵도 이 테두리를 쓴다(새로 받지 않게 상태로 넘김)
-      setSelectionOutline({ code: selectedCode!, geometry });
+      setSelectionOutline({ code: selectedCode!, geometry }); // 미니맵도 같은 테두리를 그린다(새로 받지 않게)
       return true;
     };
     const loadLod = async (name: string): Promise<OutlineLod["geometry"]> => {
@@ -1601,14 +1600,12 @@ export default function KoreaMap() {
           shown = first;
           return;
         }
-        // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로(미니맵은 더 확대해 원본 벌을 받을 때까지 숨김)
-        setSelectionOutline({ code: selectedCode, geometry: null });
+        // 이 단계에서는 너무 작아 사라진 벌이면 지도 타일 테두리로
         window.clearTimeout(fallback);
         run("appear");
       })
-      .catch((e: unknown) => {
-        // 못 받으면 fallback 타이머가 "나타남"으로 진행한다. 미니맵은 맞출 테두리가 없어 숨긴다(다른 지역을 골라 취소된 것은 제외)
-        if (!isAbort(e)) setSelectionOutline({ code: selectedCode, geometry: null });
+      .catch(() => {
+        // 못 받으면 fallback 타이머가 "나타남"으로 진행한다
       });
     return () => {
       noRepaint();
@@ -1722,9 +1719,10 @@ export default function KoreaMap() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.easeTo({ center: to, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
   };
-  // 미니맵에 그릴 동(아니면 숨김·인스턴스 없음): 동을 골라 두고 단지·3D 단계, 휴대폰 폭이 아닐 때(lib/miniMap miniMapCode)
-  const outlineMissing = selectionOutline?.code === selectedCode && !selectionOutline.geometry;
-  const miniCode = mapInstance && !phone ? miniMapCode(selectedCode, zoomStage, outlineMissing) : null;
+  // 미니맵: 단지·3D 단계면 고른 지역·패널과 상관없이 늘 보인다(아니면 인스턴스 없음, lib/miniMap miniMapVisible)
+  const showMiniMap = mapInstance != null && miniMapVisible(zoomStage, phone);
+  // 오른쪽 패널(지역·단지·마이페이지)이 열려 있으면 그 바로 왼쪽으로 비켜 가려지지 않게
+  const rightPanelOpen = selectedCode != null || selectedComplexId != null || myPageOpen;
 
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
@@ -1798,27 +1796,26 @@ export default function KoreaMap() {
       <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 max-sm:hidden">
         <ZoomScale map={mapInstance} onStage={goToStage} />
       </div>
-      {/* 3D 단계 미니맵(사용자 요청 2026-11-28) 자리: 오른쪽 패널(지역·단지) 바로 왼쪽, 패널 아래 끝(5.5rem)과 같은 높이.
-          미니맵은 동을 골라 둔 동안만 뜨고 그때는 늘 오른쪽 패널이 열려 있어서, 패널 왼쪽 아래가 "보이는 지도"의 오른쪽 아래 구석이다.
-          왼쪽은 확대 단계 눈금·범례·예산 패널, 아래 가운데는 단추 줄(바닥에서 24~68px)이라 넓은 창에서는 아무것과도 겹치지 않는다.
-          겹침 순서는 확대 단계 눈금처럼 지도 바로 위(z 없음, 다른 표시보다 앞서 둠): 좁은 창에서 범례·재리·정비구역 카드·상담 창이
-          닿으면 그쪽이 덮는다(미니맵은 보조 정보라 가려져도 되고, 조작 단추를 가리면 안 된다).
-          패널 뒤에서 미끄러져 나온다(side right). 휴대폰 폭은 오른쪽 패널이 아래 시트라 자리가 없어 그리지 않는다(miniCode) */}
-      <div className="pointer-events-none absolute bottom-[5.5rem] [&>*]:pointer-events-auto" style={{ right: `calc(${PANEL_LEFT_EDGE} + 0.75rem)` }}>
+      {/* 3D 단계 미니맵(사용자 요청 2026-11-28) 자리: 지도 오른쪽 아래 구석(패널 아래 끝과 같은 높이 5.5rem). 오른쪽 패널이 열려
+          있으면 패널 바로 왼쪽으로 비켜 선다(가려지지 않게). 왼쪽은 확대 단계 눈금·범례·예산 패널, 아래 가운데는 단추 줄(바닥에서
+          24~68px)이라 넓은 창에서는 아무것과도 겹치지 않는다. 겹침 순서는 확대 단계 눈금처럼 지도 바로 위(z 없음): 좁은 창에서
+          범례·재리·정비구역 카드·상담 창이 닿으면 그쪽이 덮는다(미니맵은 보조 정보라 가려져도 되고, 조작 단추를 가리면 안 된다).
+          휴대폰 폭은 그리지 않는다(miniMapVisible) */}
+      <div
+        className="pointer-events-none absolute bottom-[5.5rem] transition-[right] duration-300 motion-reduce:transition-none [&>*]:pointer-events-auto"
+        style={{ right: rightPanelOpen ? `calc(${PANEL_LEFT_EDGE} + 0.75rem)` : "1.25rem" }}
+      >
         <SlidePresence
-          value={miniCode}
+          value={showMiniMap ? mapInstance : null}
           side="right"
-          render={(code) =>
-            mapInstance && (
-              <MiniMap
-                map={mapInstance}
-                code={code}
-                target={selectionOutline?.code === code ? selectionOutline : null}
-                name={selectedCode === code ? selectedName : null}
-                onJump={jumpFromMiniMap}
-              />
-            )
-          }
+          render={(m) => (
+            <MiniMap
+              map={m}
+              chosen={selectedCode != null && selectionOutline?.code === selectedCode ? selectionOutline.geometry : null}
+              chosenColor={selColor}
+              onJump={jumpFromMiniMap}
+            />
+          )}
         />
       </div>
       <SplashLoader stage={loadStage} />
