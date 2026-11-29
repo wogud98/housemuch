@@ -33,3 +33,6 @@ CLAUDE.local.md
 /.impeccable/
 /frontend/.next-verify/
 **/tfplan
+
+# 대출 규칙 근거 원문 사본(scripts/check_rule_sources.py)
+.cache/
