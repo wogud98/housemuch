@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -98,6 +99,37 @@ def area_prefixes(rules: dict[str, Any], on: date) -> tuple[list[str], list[str]
     areas = rules["areas"]
     regulated = [str(r["prefix"]) for r in areas["regulated"] if _active(r, on)]
     return regulated, [str(p) for p in areas["capital_code_prefixes"]]
+
+
+@dataclass(frozen=True)
+class RegulationSplit:
+    """넓은 지역(시·도, 구가 있는 시) 안의 동을 규제지역 여부로 나눈 것(사용자 결정 2026-11-28: 섞여 있으면 두 값).
+
+    예전엔 넓은 지역도 그 지역 코드 하나로 판정해, 경기도는 비규제 수도권 한 값만 나오고 구 셋이 모두 규제지역인
+    성남시는 시 코드가 규제지역 목록에 없어 비규제로 계산됐다."""
+
+    regulated: list[str]  # 규제지역 동 코드
+    unregulated: list[str]  # 그 밖 동 코드
+    names: list[str]  # 이 지역에 걸린 규제지역 이름(규칙 순서)
+
+
+def split_by_regulation(
+    rules: dict[str, Any], dong_codes: Sequence[str], on: date
+) -> RegulationSplit:
+    active = [r for r in rules["areas"]["regulated"] if _active(r, on)]
+    regulated: list[str] = []
+    unregulated: list[str] = []
+    names: list[str] = []
+    for code in dong_codes:
+        hit = next((r for r in active if code.startswith(r["prefix"])), None)
+        if hit is None:
+            unregulated.append(code)
+            continue
+        regulated.append(code)
+        if str(hit["name"]) not in names:
+            names.append(str(hit["name"]))
+    names.sort(key=lambda n: [str(r["name"]) for r in active].index(n))
+    return RegulationSplit(regulated, unregulated, names)
 
 
 def classify_area(rules: dict[str, Any], region_code: str, on: date) -> tuple[Area, str | None]:

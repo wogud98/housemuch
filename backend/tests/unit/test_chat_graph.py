@@ -195,7 +195,7 @@ async def test_several_regions_each_calculated_and_stages_reported() -> None:
     )
     calc = d.calc
 
-    async def recording_calc(args: LoanCalcArgs) -> Receipt:
+    async def recording_calc(args: LoanCalcArgs) -> Receipt | list[Receipt]:
         names.append(args.region_name)
         return await calc(args)
 
@@ -487,7 +487,7 @@ async def test_profile_values_win_over_question_values() -> None:
     )
     base_calc = d.calc
 
-    async def calc(args: LoanCalcArgs) -> Receipt:
+    async def calc(args: LoanCalcArgs) -> Receipt | list[Receipt]:
         seen_args.append(args)
         return await base_calc(args)
 

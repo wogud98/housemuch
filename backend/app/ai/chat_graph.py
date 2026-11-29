@@ -107,7 +107,8 @@ class WriteRequest:
 @dataclass
 class ChatDeps:
     classify: Callable[[str, list[dict[str, str]], str], Awaitable[Classification]]
-    calc: Callable[[LoanCalcArgs], Awaitable[Receipt]]
+    # 지역 하나에 영수증 하나, 규제지역과 그 밖이 섞인 넓은 지역(경기도 등)이면 여러 장(services.chat_tools.calc_targets)
+    calc: Callable[[LoanCalcArgs], Awaitable[Receipt | list[Receipt]]]
     attest: Callable[[Receipt], Awaitable[bool]]
     retrieve: Callable[[str], Awaitable[list[Evidence]]]
     write: Callable[[WriteRequest], Awaitable[str]]
@@ -239,6 +240,12 @@ async def understand(
     return validate_values(c)
 
 
+# 규제지역과 그 밖이 섞인 넓은 지역을 나눠 계산했을 때(사용자 결정 2026-11-28: 두 값을 보여 줌)
+SPLIT_NOTICE = (
+    "넓은 지역 안에 규제지역과 그 밖의 지역이 섞여 있어 두 기준으로 나눠 계산했어요. "
+    "시·군·구나 동네를 알려 주시면 그곳 기준으로 다시 계산해 드려요."
+)
+
 SMALLTALK_REPLY = (
     "헤헤, 고마워요! 재리는 대출 한도·살 수 있는 집값 계산과 전월세·대출 규정 안내를 도와드려요. "
     "궁금한 걸 편하게 물어봐 주세요."
@@ -315,7 +322,7 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
         receipts: list[Receipt] = []
         for name in split_regions(str(base["region_name"])) or [str(base["region_name"])]:
             try:
-                receipt = await deps.calc(LoanCalcArgs(**{**base, "region_name": name}))
+                got = await deps.calc(LoanCalcArgs(**{**base, "region_name": name}))
             except CalcRefusedError as e:
                 return {"receipts": [], "kind": "answer", "answer": str(e)}
             except RegionNotFoundError:
@@ -327,14 +334,18 @@ def build_graph(deps: ChatDeps, on_stage: Stage = _no_stage) -> Any:
                     "slots": {k: v for k, v in s["slots"].items() if k != "region_name"},
                     "answer": f"'{name}' 지역을 찾지 못했습니다. 시·군·구 이름으로 다시 알려 주세요(예: 경기도 구리시).",
                 }
-            if not await deps.attest(receipt):
-                return {
-                    "receipts": [],
-                    "kind": "error",
-                    "answer": "계산 결과를 확인하지 못해 답할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
-                }
-            receipts.append(receipt)
-        return {"receipts": receipts}
+            for receipt in got if isinstance(got, list) else [got]:
+                if not await deps.attest(receipt):
+                    return {
+                        "receipts": [],
+                        "kind": "error",
+                        "answer": "계산 결과를 확인하지 못해 답할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
+                    }
+                receipts.append(receipt)
+        notices = list(s.get("notices", []))
+        if any(r.inputs.get("region_scope") for r in receipts):
+            notices.append(SPLIT_NOTICE)
+        return {"receipts": receipts, "notices": notices}
 
     def after_calc(s: ChatState) -> str:
         return "end" if s.get("kind") in ("error", "ask", "answer") else "retrieve"

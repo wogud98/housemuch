@@ -39,7 +39,7 @@ from app.schemas.chat import (
     LoanCalcArgs,
     UnderstoodValue,
 )
-from app.services.chat_tools import attest_receipt, loan_calc, options_for
+from app.services.chat_tools import attest_receipt, loan_calc_all, options_for
 
 logger = logging.getLogger(__name__)
 STATE_TTL_S = 60 * 60
@@ -283,8 +283,8 @@ async def _ask(
     state: dict[str, Any] = json.loads(raw) if raw else {}
     question = scrub(req.question)
 
-    async def calc(args: LoanCalcArgs) -> Receipt:
-        return await loan_calc(session, args)
+    async def calc(args: LoanCalcArgs) -> list[Receipt]:
+        return await loan_calc_all(session, args)
 
     async def retrieve(q: str) -> list[Evidence]:
         vec = await asyncio.to_thread(embed_query, q)
