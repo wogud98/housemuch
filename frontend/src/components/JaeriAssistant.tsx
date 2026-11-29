@@ -505,11 +505,10 @@ export default function JaeriAssistant({
               </button>
             );
           })}
-          {/* 옷 입히기(옷장, specs/002 AC-4.1): 얻은 모자와 벗기기 */}
+          {/* 옷 입히기(옷장, specs/002 AC-4.1): 얻은 모자와 벗기기. 머리말 글자는 뺐다(사용자 요청 2026-11-28), 모자는 얼굴만·등급 순 */}
           {wardrobe && wardrobe.hats.some((h) => h.owned) && (
             // 모자마다 단추 한 줄은 너무 길어(사용자 의견 2026-11-28) 작은 그림 칸 격자로, 이름은 마우스를 올리면
             <div role="group" aria-label="옷 입히기" className="mt-1 flex flex-col gap-1 border-t border-dashed border-[#1d1d1f]/25 pt-1.5">
-              <span className="px-1 text-[11px] font-bold text-[#6e6e73]">옷 입히기</span>
               {/* 칸 너비는 그림 크기 그대로(1fr이면 메뉴 폭에 눌려 칸이 겹쳤다, QA 2026-11-28), 메뉴가 4칸 폭으로 넓어진다 */}
               <span className="grid grid-cols-[repeat(4,max-content)] gap-1">
                 {[null, ...wardrobe.hats.filter((h) => h.owned)].map((h) => {
@@ -529,7 +528,7 @@ export default function JaeriAssistant({
                       }}
                       className={`rounded-[2px] ${on ? "outline outline-[2px] outline-offset-1 outline-[#c2ff2e]" : ""}`}
                     >
-                      <HatTile hat={k ?? "basic"} tier={h?.tier ?? "stray"} size={22} />
+                      <HatTile hat={k ?? "basic"} tier={h?.tier ?? "stray"} size={22} face />
                     </button>
                   );
                 })}

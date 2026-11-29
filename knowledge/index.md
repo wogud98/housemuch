@@ -15,6 +15,7 @@ okf_version: "0.2"
 
 # 대출 규정 (loan/)
 - `loan/loan-regulated-areas.md`·`loan-ltv.md`·`loan-cap.md`·`loan-dsr-stress.md`: 규제지역·LTV·총액 한도·스트레스 DSR 설명(금융위·정책브리핑 원문 발췌, stable — 사용자 위임 확인 2026-11-24)
+- `loan/loan-bogeumjari.md`: 보금자리론 대상(6억원 이하·연소득 7천만원 이하·무주택 또는 1주택)·DTI 60%와 DSR 참고지표·한도(한국주택금융공사 업무처리기준·상품소개 원문 발췌, stable — 사용자 위임 확인 2026-11-28)
 - `loan/rules.json`: 주택 구입 목적 주담대 규제 수치(규제지역, LTV, 대출 총액 한도, DSR, 스트레스 금리·적용비율). 항목마다 시행 기간과 공식 출처. 기준 2026-11-23
 
 # 계산 (computations/)

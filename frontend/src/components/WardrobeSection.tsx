@@ -3,10 +3,10 @@
 import { useState } from "react";
 
 import HatTile, { TIER_LABEL } from "@/components/HatTile";
+import OddsLine from "@/components/OddsLine";
 import Presence from "@/components/Presence";
 import { HAT_NAMES, type HatKey } from "@/lib/jaeriLook";
 import { equipHat, useWardrobe } from "@/lib/wardrobe";
-import { oddsText } from "@/lib/wardrobeOdds";
 
 /**
  * 마이페이지 "재리 옷장"(specs/002 US-3): 모자를 도감처럼 보고 누르면 쓴다(다시 누르면 벗음).
@@ -53,7 +53,7 @@ export default function WardrobeSection() {
           <>
             <span>지도를 단지 단계로 둘러보면 가끔 보물상자가 나와요.</span>
             <span className="tabular-nums">
-              오늘 {w.opens_left}번 더 · {oddsText(w.odds)}
+              오늘 {w.opens_left}번 더 · <OddsLine odds={w.odds} />
             </span>
           </>
         ) : (

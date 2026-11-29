@@ -20,6 +20,23 @@ export const HAT_NAMES: Record<HatKey, string> = {
   devil: "악마 모자",
 };
 
+/**
+ * 손 흔드는 그림(wave)에서 모자 쓴 얼굴 자리(사용자 요청 2026-11-28: 재리 옆 모자 고르기는 몸통 없이 얼굴만, 모자가 잘 보이게).
+ * [왼쪽, 위, 가로, 세로], 모두 그림 가로를 1로 본 비율(그림마다 세로 비율이 달라도 가로 하나로 자리를 잡는다).
+ * 수박은 모자별 그림이 없어 기본 그림(/assistant/wave.webp) 기준. 캡·토끼는 그림 맨 위의 작은 점을 피해 조금 아래에서 시작
+ */
+export const HAT_FACE: Record<HatKey, readonly [number, number, number, number]> = {
+  basic: [0.2, 0, 0.6, 0.52],
+  melon: [0.2, 0, 0.6, 0.53],
+  cap: [0.2, 0.03, 0.65, 0.51],
+  sunvisor: [0.2, 0, 0.62, 0.54],
+  rabbit: [0.18, 0.04, 0.62, 0.58],
+  santa: [0.08, 0, 0.72, 0.57],
+  fedora: [0.06, 0, 0.88, 0.6],
+  witch: [0.06, 0, 0.87, 0.64],
+  devil: [0.22, 0, 0.6, 0.52],
+};
+
 // JSON은 [가로, 세로] 숫자 배열(스크립트가 만든 것)
 const SIZES: Record<string, Record<string, readonly number[]>> = manifest;
 

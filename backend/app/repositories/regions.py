@@ -69,6 +69,17 @@ async def list_trade_sigungu_codes(session: AsyncSession) -> list[str]:
     return [code[:5] for code in (await session.scalars(stmt)).all()]
 
 
+async def dong_codes_under(session: AsyncSession, full_name: str) -> list[str]:
+    """이 지역(전체 이름) 안의 읍·면·동 코드. 구가 있는 시의 구는 시 코드 앞자리와 달라(수원시 41110 → 장안구 41111)
+    코드 대신 전체 이름("경기도 수원시 …")으로 고른다."""
+    rows = await session.scalars(
+        select(Region.code)
+        .where(Region.level == RegionLevel.DONG, Region.full_name.startswith(f"{full_name} "))
+        .order_by(Region.code)
+    )
+    return list(rows)
+
+
 async def get_region(session: AsyncSession, code: str) -> Region | None:
     return await session.get(Region, code)
 

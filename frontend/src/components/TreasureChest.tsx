@@ -6,10 +6,10 @@ import { createPortal } from "react-dom";
 
 import ChestOpening, { type ChestOutcome } from "@/components/ChestOpening";
 import PixelChest from "@/components/PixelChest";
+import OddsLine from "@/components/OddsLine";
 import type { HatTier } from "@/lib/api";
 import { CHANCE, canOpen, FRESH, LIFETIME_MS, tick } from "@/lib/chestSpawn";
 import { equipHat, openChest, useWardrobe } from "@/lib/wardrobe";
-import { oddsText } from "@/lib/wardrobeOdds";
 
 const COMPLEX_LAYER = "hm-complex-circles"; // KoreaMap 단지 동그라미
 
@@ -134,7 +134,7 @@ export default function TreasureChest({ map }: { map: MapLibreMap | null }) {
             <PixelChest size={46} />
             {w && (
               <span className="whitespace-nowrap border border-[#1d1d1f] bg-white/95 px-1 text-[10px] font-bold tabular-nums text-[#1d1d1f]">
-                {oddsText(w.odds)}
+                <OddsLine odds={w.odds} />
               </span>
             )}
           </button>,

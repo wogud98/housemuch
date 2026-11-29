@@ -11,7 +11,6 @@ import {
   MINIMAP_MIN_ZOOM,
   MINIMAP_PAD,
   MINIMAP_SIZE,
-  miniMapCode,
   miniMapStyle,
   miniMapZoom,
   outlineFeature,
@@ -30,22 +29,7 @@ function spanPx(a: [number, number], b: [number, number], zoom: number): number 
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * 512 * 2 ** zoom;
 }
 
-describe("미니맵을 보일 때", () => {
-  it("동을 골라 두고 단지·3D 단계일 때만", () => {
-    expect(miniMapCode("1168010100", "complex", false)).toBe("1168010100");
-    expect(miniMapCode("1168010100", "dong", false)).toBeNull(); // 아직 2D 단계
-    expect(miniMapCode(null, "complex", false)).toBeNull();
-  });
-
-  it("시·도·시·군·구를 고른 것은 동이 아니라 숨김", () => {
-    expect(miniMapCode("1100000000", "complex", false)).toBeNull();
-    expect(miniMapCode("1168000000", "complex", false)).toBeNull();
-  });
-
-  it("선택 테두리를 받지 못했으면 숨김(맞출 기준이 없음)", () => {
-    expect(miniMapCode("1168010100", "complex", true)).toBeNull();
-  });
-});
+// 보일 때(고른 동 기준 → 단지·3D 단계면 늘, 사용자 요청 2026-11-28)는 miniMapFollow.test.ts
 
 describe("미니맵 확대", () => {
   it("보는 지점이 동 안이면 동이 여백까지 꼭 맞는 확대", () => {

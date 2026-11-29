@@ -6,14 +6,17 @@
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.chat_graph import CalcRefusedError, RegionNotFoundError
+from app.core.clock import KST
 from app.domain.attest import Receipt, make_receipt
-from app.domain.loan_calc import Buyer
+from app.domain.loan_calc import Area, Buyer, classify_area, split_by_regulation
 from app.domain.policy_loans import HomeStatus
+from app.repositories.regions import dong_codes_under
 from app.schemas.chat import LoanCalcArgs
 from app.schemas.loan import (
     LoanEstimateRequest,
@@ -21,7 +24,7 @@ from app.schemas.loan import (
     LoanOptionsResponse,
     SituationIn,
 )
-from app.services.loan import estimate, options
+from app.services.loan import estimate, load_rules, options
 from app.services.search import search
 
 TOOL_LOAN_CALC = "loan_calc"
@@ -39,6 +42,58 @@ class RegionNotResolvedError(RegionNotFoundError):
 class ResolvedRegion:
     code: str
     full_name: str
+    name: str = ""  # 가장 아래 이름(예: "용인시")
+
+
+@dataclass(frozen=True)
+class CalcTarget:
+    """계산 한 번의 대상: 규제 판정에 쓸 지역 코드와 답변·화면에 보일 이름.
+
+    scope: 규제지역과 그 밖이 섞인 넓은 지역을 나눠 계산할 때 "regulated"·"unregulated"(아니면 None)."""
+
+    code: str
+    label: str
+    scope: str | None = None
+
+
+# 나눈 계산의 규제지역 이름은 이만큼까지 적고 나머지는 "등 N곳"
+_NAMES_SHOWN = 3
+
+
+def _area_label(region: ResolvedRegion, names: list[str]) -> str:
+    # "용인시 수지구" → 용인시 안에서는 "수지구"
+    short = [n.removeprefix(f"{region.name} ") if region.name else n for n in names]
+    shown = "·".join(short[:_NAMES_SHOWN])
+    more = f" 등 {len(short)}곳" if len(short) > _NAMES_SHOWN else ""
+    return f"{region.full_name} 규제지역({shown}{more})"
+
+
+async def calc_targets(session: AsyncSession, region: ResolvedRegion) -> list[CalcTarget]:
+    """넓은 지역(시·도, 구가 있는 시)은 안의 동을 규제지역 여부로 나눠 계산 대상을 정한다(사용자 결정 2026-11-28).
+
+    - 모두 규제지역(예: 성남시 — 구 셋이 모두 규제지역인데 시 코드는 목록에 없음): 규제지역 동 코드로 한 번
+    - 섞여 있음(예: 경기도, 용인시): 규제지역 쪽과 그 밖 쪽 두 번
+    - 그 밖: 지역 코드 그대로 한 번
+    """
+    whole = CalcTarget(region.code, region.full_name)
+    if not region.code.endswith("00000"):  # 읍·면·동은 나눌 것이 없다
+        return [whole]
+    on = datetime.now(KST).date()
+    rules = load_rules()
+    split = split_by_regulation(rules, await dong_codes_under(session, region.full_name), on)
+    if not split.regulated:
+        return [whole]
+    own_regulated = classify_area(rules, region.code, on)[0] is Area.REGULATED
+    if not split.unregulated:
+        return [whole if own_regulated else CalcTarget(split.regulated[0], region.full_name)]
+    return [
+        CalcTarget(split.regulated[0], _area_label(region, split.names), "regulated"),
+        CalcTarget(
+            split.unregulated[0] if own_regulated else region.code,
+            f"{region.full_name}(규제지역 제외)",
+            "unregulated",
+        ),
+    ]
 
 
 async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
@@ -75,7 +130,7 @@ async def resolve_region(session: AsyncSession, name: str) -> ResolvedRegion:
     if region is None:
         raise RegionNotResolvedError(name)
     full = f"{region.subtitle} {region.name}".strip()
-    return ResolvedRegion(region.code, full)
+    return ResolvedRegion(region.code, full, region.name)
 
 
 def _options_request(inputs: dict[str, Any]) -> LoanOptionsRequest | None:
@@ -136,7 +191,8 @@ async def _run(inputs: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return out, r.rules_version
 
 
-async def loan_calc(session: AsyncSession, args: LoanCalcArgs) -> Receipt:
+async def loan_calc_all(session: AsyncSession, args: LoanCalcArgs) -> list[Receipt]:
+    """지역 하나의 계산 영수증들. 규제지역과 그 밖이 섞인 넓은 지역이면 두 장(calc_targets)."""
     region = await resolve_region(session, args.region_name)
     if args.situation is not None and args.situation.home in (
         HomeStatus.ONE_HOME,
@@ -155,13 +211,22 @@ async def loan_calc(session: AsyncSession, args: LoanCalcArgs) -> Receipt:
         reasons = list(dict.fromkeys(r for p in o.policy for r in p.reasons))
         lines = [o.bank_note or "", *(f"정책대출: {r}" for r in reasons)]
         raise CalcRefusedError("\n".join(x for x in lines if x))
-    inputs = {
-        **args.model_dump(mode="json"),
-        "region_code": region.code,
-        "region_full_name": region.full_name,
-    }
-    outputs, version = await _run(inputs)
-    return make_receipt(TOOL_LOAN_CALC, inputs, outputs, version)
+    receipts = []
+    for target in await calc_targets(session, region):
+        inputs = {
+            **args.model_dump(mode="json"),
+            "region_code": target.code,
+            "region_full_name": target.label,
+            **({"region_scope": target.scope} if target.scope else {}),
+        }
+        outputs, version = await _run(inputs)
+        receipts.append(make_receipt(TOOL_LOAN_CALC, inputs, outputs, version))
+    return receipts
+
+
+async def loan_calc(session: AsyncSession, args: LoanCalcArgs) -> Receipt:
+    """첫 영수증(섞인 지역이면 규제지역 쪽). 상담은 모든 영수증을 쓰는 loan_calc_all을 쓴다."""
+    return (await loan_calc_all(session, args))[0]
 
 
 async def attest_receipt(receipt: Receipt) -> bool:

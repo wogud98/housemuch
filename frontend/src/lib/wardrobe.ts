@@ -16,6 +16,7 @@ import {
   putEquipped,
   type Wardrobe,
 } from "@/lib/api";
+import { byTier } from "@/lib/hatOrder";
 import { onLoginResult } from "@/lib/loginPopup";
 import { isReady, useMe, whenLoggedOut } from "@/lib/session";
 
@@ -24,8 +25,9 @@ let loading: Promise<void> | null = null;
 let generation = 0; // 계정이 바뀌면 올려 앞 계정 요청의 늦은 응답을 버린다
 const listeners = new Set<() => void>();
 
+// 받은 옷장은 여기서 한 번만 등급 순으로 늘어놓는다(재리 옆 모자 고르기·마이페이지 옷장이 같은 순서)
 function set(next: Wardrobe | null | undefined) {
-  current = next;
+  current = next ? { ...next, hats: byTier(next.hats) } : next;
   for (const l of listeners) l();
 }
 
