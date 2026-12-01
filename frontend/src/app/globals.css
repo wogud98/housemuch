@@ -428,8 +428,8 @@ body {
   display: grid;
   place-items: center;
   overflow: hidden;
-  /* 지도 바다색(#0f8ea6)을 가운데가 밝게 */
-  background: radial-gradient(ellipse at 50% 42%, #33b6c9 0%, #0f8ea6 55%, #0a6e84 100%);
+  /* 지도 바다색(#aecbd8, 2026-12-01 차분한 청회색)을 아주 옅게, 가운데가 밝게 */
+  background: radial-gradient(ellipse at 50% 42%, #fbfcfd 0%, #eef3f5 55%, #dce8ed 100%);
   transition:
     opacity 0.6s var(--hm-ease-in-out),
     transform 0.6s var(--hm-ease-in-out),
@@ -440,35 +440,6 @@ body {
   transform: scale(1.04);
   filter: blur(6px);
   pointer-events: none;
-}
-.hm-loader-caustic {
-  position: absolute;
-  inset: -12%;
-  background: #fff;
-  filter: url(#hm-ld-caustic);
-  opacity: 0.36;
-  will-change: transform;
-  animation: hm-ld-drift 22s linear infinite;
-}
-.hm-loader-caustic-b {
-  filter: url(#hm-ld-caustic2);
-  opacity: 0.2;
-  animation-duration: 31s;
-  animation-direction: reverse;
-}
-@keyframes hm-ld-drift {
-  0%,
-  100% {
-    transform: translate3d(-2%, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(2%, -2%, 0) scale(1.06);
-  }
-}
-.hm-loader-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 45%, rgba(4, 60, 72, 0.3) 100%);
 }
 /* 유리 카드: 사이트 패널(hm-glass)과 같은 질감 */
 .hm-loader-tile {
@@ -599,21 +570,26 @@ body {
   }
 }
 .hm-loader-brand {
-  font-size: clamp(28px, 4.4vw, 38px);
+  font-size: clamp(40px, 6vw, 64px);
   font-weight: 800;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
   line-height: 1;
-  color: #fff;
-  text-shadow: 0 2px 14px rgba(4, 60, 72, 0.35);
+  color: #1d1d1f;
   animation: hm-ld-up 0.6s 0.35s var(--hm-ease-out) both;
+}
+.hm-loader-tag {
+  margin-top: -6px;
+  color: #3d4350;
+  font-size: 17px;
+  font-weight: 600;
+  animation: hm-ld-up 0.6s 0.45s var(--hm-ease-out) both;
 }
 .hm-loader-msg {
   margin-top: -6px;
   min-height: 1.4em;
-  color: rgba(255, 255, 255, 0.95);
+  color: #5f6673;
   font-size: 15px;
   font-weight: 500;
-  text-shadow: 0 1px 8px rgba(4, 60, 72, 0.35);
   animation: hm-ld-up 0.6s 0.5s var(--hm-ease-out) both;
 }
 .hm-loader-dots span {
@@ -636,16 +612,15 @@ body {
   width: min(220px, 50vw);
   height: 6px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(29, 29, 31, 0.08);
   overflow: hidden;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset;
   animation: hm-ld-up 0.6s 0.6s var(--hm-ease-out) both;
 }
 .hm-loader-bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #fff;
+  background: #0071e3;
   transition: width 0.45s var(--hm-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -830,140 +805,6 @@ details:not(.maplibregl-ctrl-attrib)[open]::details-content {
 }
 @media (prefers-reduced-motion: reduce) {
   details:not(.maplibregl-ctrl-attrib)::details-content {
-    transition: none;
-  }
-}
-
-/* 로딩 화면을 로고 테마로(사용자 요청 2026-11-26): 픽셀 글꼴 + 진한 테두리 + 오른쪽 아래로 밀어낸 블록 그림자.
-   워드마크·글·진행 막대·마크(지도 타일·핀)에 같은 표현을 쓴다 */
-.hm-loader .hm-loader-brand {
-  font-family: var(--font-logo), monospace;
-  font-weight: 400;
-  font-size: clamp(64px, 11vw, 104px);
-  line-height: 0.5;
-  letter-spacing: 0.02em;
-  color: #f2f2f4;
-  padding: 0.12em 0 0.18em;
-  text-shadow:
-    2px 0 0 #1d1d1f, -2px 0 0 #1d1d1f, 0 2px 0 #1d1d1f, 0 -2px 0 #1d1d1f,
-    2px 2px 0 #1d1d1f, -2px 2px 0 #1d1d1f, 2px -2px 0 #1d1d1f, -2px -2px 0 #1d1d1f,
-    3px 3px 0 #2c2c2e, 4px 4px 0 #2c2c2e, 5px 5px 0 #2c2c2e, 6px 6px 0 #2c2c2e,
-    7px 7px 0 #2c2c2e, 8px 8px 0 #2c2c2e, 9px 9px 0 #2c2c2e,
-    10px 12px 18px rgba(0, 0, 0, 0.3);
-}
-.hm-loader .hm-loader-msg {
-  font-weight: 700;
-  color: #f2f2f4;
-  text-shadow:
-    1px 0 0 #1d1d1f, -1px 0 0 #1d1d1f, 0 1px 0 #1d1d1f, 0 -1px 0 #1d1d1f,
-    1px 1px 0 #1d1d1f, -1px 1px 0 #1d1d1f, 1px -1px 0 #1d1d1f, -1px -1px 0 #1d1d1f,
-    2px 2px 0 #2c2c2e, 3px 3px 0 #2c2c2e;
-}
-/* 진행 막대: 둥근 막대 대신 픽셀 칸이 차오르는 블록 막대 */
-.hm-loader .hm-loader-bar {
-  height: 14px;
-  border-radius: 0;
-  border: 2px solid #1d1d1f;
-  background: rgba(242, 242, 244, 0.35);
-  box-shadow: 4px 4px 0 #2c2c2e;
-}
-.hm-loader .hm-loader-bar i {
-  border-radius: 0;
-  background: repeating-linear-gradient(90deg, #f2f2f4 0 8px, transparent 8px 10px);
-  transition: width 0.45s steps(6, end);
-}
-/* 마크(지도 타일): 둥근 유리 판 → 진한 테두리 + 블록 그림자, 핀도 같은 입체 그림자 */
-.hm-loader .hm-loader-tile {
-  border: 3px solid #1d1d1f;
-  border-radius: 18%;
-  box-shadow:
-    10px 10px 0 #2c2c2e,
-    10px 16px 30px rgba(0, 0, 0, 0.3);
-}
-.hm-loader .hm-ld-pin path {
-  stroke: #1d1d1f;
-}
-.hm-loader .hm-ld-pin {
-  filter: drop-shadow(6px 6px 0 #2c2c2e);
-}
-/* 다시 방문했을 때 위쪽 작은 표시도 같은 테마 */
-.hm-loader-mini {
-  border: 2px solid #1d1d1f;
-  box-shadow: 3px 3px 0 #2c2c2e;
-  font-weight: 600;
-}
-.hm-loader-mini-spin {
-  border-radius: 0;
-  border: 2px solid #1d1d1f;
-  border-top-color: #4da3ff;
-  animation-timing-function: steps(8, end);
-}
-
-/* 로딩 마크: 픽셀 지도(PixelMapMark). 빠르게 등장 → 곧바로 누름(물결) → 파란 테두리가 로딩 진행률만큼 차오름 → 다 되면 안쪽이 밝아짐 */
-.hm-loader-mark {
-  width: min(300px, 70vw);
-  filter: drop-shadow(8px 8px 0 #2c2c2e) drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
-  animation: hm-mark-in 0.35s steps(4, end) both;
-}
-@keyframes hm-mark-in {
-  from { transform: translateY(24px); opacity: 0; }
-}
-.hm-mark-cursor-press {
-  transform-box: fill-box;
-  transform-origin: 0 0;
-  animation: hm-mark-press 0.3s 0.3s both;
-}
-@keyframes hm-mark-press {
-  50% { transform: scale(0.82); }
-}
-/* 누른 뒤 커서는 사라지고(아래 조각들로 바뀜), 조각들이 위로 흩어지며 사라진다 */
-.hm-mark-cursor-gone {
-  animation: hm-mark-cursor-out 0.01s 0.62s both;
-}
-@keyframes hm-mark-cursor-out {
-  to { opacity: 0; }
-}
-.hm-mark-bit {
-  opacity: 0;
-  animation: hm-mark-bit 0.9s var(--hm-ease-out) both;
-  animation-delay: calc(0.6s + var(--d, 0s));
-}
-@keyframes hm-mark-bit {
-  0% { opacity: 1; transform: translate(0, 0); }
-  100% { opacity: 0; transform: translate(var(--x), var(--y)); }
-}
-.hm-mark-ripple {
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: hm-mark-ripple 0.6s var(--hm-ease-out) 0.4s both;
-}
-@keyframes hm-mark-ripple {
-  0% { transform: scale(0.3); opacity: 0.9; }
-  100% { transform: scale(1.6); opacity: 0; }
-}
-.hm-mark-line,
-.hm-mark-glow {
-  stroke-dasharray: 100;
-  transition: stroke-dashoffset 0.12s linear; /* 진행률이 0.1초마다 조금씩 바뀌므로 그 사이만 잇는다 */
-}
-.hm-mark-frost {
-  transition: opacity 0.3s var(--hm-ease-out);
-}
-@media (prefers-reduced-motion: reduce) {
-  .hm-loader-mark,
-  .hm-mark-cursor-press,
-  .hm-mark-ripple,
-  .hm-mark-bit {
-    animation: none;
-  }
-  .hm-mark-cursor-gone {
-    animation: none;
-    opacity: 0;
-  }
-  .hm-mark-line,
-  .hm-mark-glow,
-  .hm-mark-frost {
     transition: none;
   }
 }
