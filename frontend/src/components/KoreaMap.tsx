@@ -62,9 +62,7 @@ import {
 import {
   buildFillColorExpression,
   type ColorScope,
-  formatKrw,
   NO_DATA_COLOR,
-  perPyeong,
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
@@ -136,7 +134,7 @@ import {
   SUBWAY_COLOR,
   SUBWAY_TILES_PATH,
 } from "@/lib/mapStyle";
-import {
+import { markerPrice,
   COMPLEX_HIT_RADIUS,
   drawPill,
   PILL_IMAGE,
@@ -1151,7 +1149,8 @@ export default function KoreaMap() {
       fetchComplexMarkers([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], housingType, { signal: controller.signal })
         .then((page) => {
           source?.setData(
-            markersToGeoJSON(page.items, (m) => (m.median_per_m2 != null ? formatKrw(perPyeong(m.median_per_m2)) : null)),
+            // 알약 글자: 범례에서 고른 기준(거래가·평당가)을 따른다(사용자 피드백 2026-12-01)
+            markersToGeoJSON(page.items, (m) => markerPrice(m, priceMetric)),
           );
           setTruncated((t) => ({ ...t, complexes: page.truncated }));
         })
@@ -1168,7 +1167,7 @@ export default function KoreaMap() {
       controller.abort();
       map.off("moveend", refresh);
     };
-  }, [mapReady, housingType]);
+  }, [mapReady, housingType, priceMetric]);
 
   // 8) 색 기준(보이는 지역끼리)을 다시 잰다 — 지도가 1초 동안 가만히 있고 타일이 다 그려졌을 때만(사용자 결정 2026-11-26).
   //    멈출 때마다 바로 다시 나누면 확대·축소를 이어 할 때 색이 자꾸 바뀌며 반짝였다.

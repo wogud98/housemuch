@@ -4,6 +4,8 @@
  *
  * 알약은 늘일 수 있는 작은 이미지 한 장(icon-text-fit)이라 글자 길이에 맞게 늘어나고, 그리는 비용이 적다.
  */
+
+import { formatKrw, perPyeong } from "@/lib/colors";
 export const PILL_IMAGE = "hm-pill";
 export const PILL_IMAGE_SELECTED = "hm-pill-selected";
 
@@ -117,4 +119,16 @@ export function drawPill(style: PillStyle, ratio = 2) {
       stretchY: [[px(r - 2), px(h - r + 2)]] as [number, number][],
     },
   };
+}
+
+/**
+ * 단지 알약 글자: 범례에서 고른 기준(사용자 피드백 2026-12-01: 알약이 평당가로만 보임). 거래가면 거래가 중위값,
+ * 평당가면 ㎡당 중위가 × 3.3058. 값이 없으면 null(이름만). "가장 비싼 곳" 순위는 기준과 관계없이 ㎡당 값(넓은 집이 늘 이기지 않게)
+ */
+export function markerPrice(
+  m: { median_per_m2: number | null; median_price_krw?: number | null },
+  metric: "median_per_m2" | "median_price_krw",
+): string | null {
+  if (metric === "median_price_krw") return m.median_price_krw != null ? formatKrw(m.median_price_krw) : null;
+  return m.median_per_m2 != null ? formatKrw(perPyeong(m.median_per_m2)) : null;
 }

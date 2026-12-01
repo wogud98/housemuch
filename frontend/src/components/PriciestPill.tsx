@@ -195,7 +195,7 @@ export default function PriciestPill({
         type="button"
         onClick={() => onSelect(pick.id)}
         title="이 화면에서 가장 비싼 곳"
-        aria-label={`이 화면에서 가장 비싼 곳: ${pick.name}, 평당 ${pick.short}`}
+        aria-label={`이 화면에서 가장 비싼 곳: ${pick.name}, ${pick.short}`}
         data-selected={selected || undefined}
         className="hm-gold-pill"
         style={{ bottom: PILL_LIFT }}

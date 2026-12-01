@@ -43,9 +43,10 @@ async def get_markers(
             lat=round(lat, 6),
             n=n,
             median_per_m2=round(med) if per_m2 and med is not None else None,
+            median_price_krw=round(med_price) if med_price is not None else None,
             last_deal_date=last,
         )  # fmt: skip
-        for cid, name, lng, lat, n, med, last in rows[:MAX_MARKERS]
+        for cid, name, lng, lat, n, med, last, med_price in rows[:MAX_MARKERS]
     ]
     return ComplexMarkersResponse(
         housing_type=housing_type, items=items, truncated=len(rows) > MAX_MARKERS

@@ -128,6 +128,7 @@ export interface ComplexMarker {
   lat: number;
   n: number;
   median_per_m2: number | null;
+  median_price_krw?: number | null; // 최근 12개월 거래가 중위값(알약이 범례의 거래가 선택을 따름, 예전 응답엔 없음)
   last_deal_date: string | null;
 }
 
