@@ -3,7 +3,6 @@
 import { FillSwatch } from "@/components/ColorSwatch";
 import { overBudgetFill, SHARE_STEPS } from "@/lib/budgetMap";
 import { useColorAssist } from "@/lib/colorAssist";
-import { NO_DATA_STRIPE } from "@/lib/colors";
 import type { SwatchFill } from "@/lib/pattern";
 
 /**
@@ -78,12 +77,8 @@ export default function BudgetLegend({
         ))}
       </div>
       <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#6e6e73]">
-        <span
-          aria-hidden="true"
-          className="inline-block size-2.5 rounded-sm ring-1 ring-neutral-300"
-          style={{ background: `repeating-linear-gradient(135deg, ${NO_DATA_STRIPE} 0 1px, transparent 1px 4px)` }}
-        />
-        빗금: 거래가 5건 미만이라 칠하지 않음
+        <span aria-hidden="true" className="inline-block size-2.5 rounded-sm ring-1 ring-neutral-300" />
+        거래가 5건 미만인 곳은 색을 칠하지 않음
       </p>
       {/* 곳 수 줄은 늘 자리를 둔다: 확대 단계를 바꿔 새로 셀 때 줄이 생겼다 없어지며 범례·예산 패널이 들썩이지 않게(2026-11-26) */}
       <p className="mt-1.5 text-[12px] tabular-nums">

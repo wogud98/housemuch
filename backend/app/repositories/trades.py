@@ -296,7 +296,7 @@ async def complex_markers(
     today: date,
     limit: int,
 ) -> list[tuple[Any, ...]]:
-    """화면 범위 안 단지와 최근 12개월 요약. (id, name, lng, lat, n, median_per_m2, last_deal_date)
+    """화면 범위 안 단지와 최근 12개월 요약. (id, name, lng, lat, n, median_per_m2, last_deal_date, median_price_krw)
 
     && 는 "경계 상자가 겹치는가" 연산자로, 단지 위치 GiST 인덱스(idx_complexes_location)를 쓴다.
     """
@@ -312,6 +312,8 @@ async def complex_markers(
             # 중위값: PostgreSQL의 percentile_cont(0.5) (정렬해서 가운데 값)
             func.percentile_cont(0.5).within_group(per_m2),
             func.max(Trade.deal_date),
+            # 거래가 중위값: 지도 알약이 범례의 거래가·평당가 선택을 따르게(사용자 피드백 2026-12-01)
+            func.percentile_cont(0.5).within_group(Trade.price_krw),
         )
         .join(Trade, Trade.complex_id == Complex.id)
         .where(

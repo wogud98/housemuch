@@ -15,6 +15,7 @@ class ComplexMarker(BaseModel):
     lat: float
     n: int = Field(description="최근 12개월 유효 거래 수(해제 제외)")
     median_per_m2: int | None = Field(description="최근 12개월 ㎡당 중위가(원). 단독·다가구는 null")
+    median_price_krw: int | None = Field(description="최근 12개월 거래가 중위값(원)")
     last_deal_date: date | None
 
 

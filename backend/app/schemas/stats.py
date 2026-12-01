@@ -15,12 +15,16 @@ class RegionValue(BaseModel):
     high_dispersion: bool = Field(description="가격 차이가 큰 지역(최고·최저를 함께 보여 줌)")
 
 
+# 지도 대표값 종류. 화면은 거래가 중위값을 기본으로 보여 준다(사용자 피드백 2026-12-01: 평당가는 보기 불편)
+Metric = Literal["median_per_m2", "median_price_krw"]
+
+
 class MapStatsResponse(BaseModel):
     base_ym: str = Field(description="기준 월 YYYYMM")
     level: RegionLevel
     housing_type: HousingType
-    metric: Literal["median_per_m2", "median_price_krw"] = Field(
-        description="대표값 종류. 단독·다가구는 거래가 중위값, 나머지는 ㎡당 중위가"
+    metric: Metric = Field(
+        description="대표값 종류. 요청한 값(없으면 단독·다가구는 거래가 중위값, 나머지는 ㎡당 중위가)"
     )
     breaks: list[int] = Field(description="색 단계 경계값(오름차순). 비어 있으면 한 가지 색")
     items: list[RegionValue]

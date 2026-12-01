@@ -14,7 +14,13 @@ from app.domain.housing import HousingType, RegionLevel
 from app.domain.loan_calc import area_prefixes
 from app.domain.price_stats import default_base_ym
 from app.repositories import price_stats as repo
-from app.schemas.stats import AffordableResponse, AffordableValue, MapStatsResponse, RegionValue
+from app.schemas.stats import (
+    AffordableResponse,
+    AffordableValue,
+    MapStatsResponse,
+    Metric,
+    RegionValue,
+)
 from app.services.loan import load_rules
 
 MIN_TRADES = 5  # 이보다 거래가 적으면 비율을 보여 주지 않는다(한두 건으로 0%·100%가 되는 것을 막음)
@@ -31,6 +37,7 @@ async def get_map_stats(
     housing_type: HousingType,
     base_ym: str | None,
     today: date | None = None,
+    metric: Metric | None = None,
 ) -> MapStatsResponse:
     # "이번 달"은 한국 시간 기준이다(서버는 UTC로 돈다).
     today = today or today_kst()
@@ -39,8 +46,8 @@ async def get_map_stats(
         raise NoStatsError("계산된 시세가 없습니다.")
 
     rows = await repo.list_stats(session, level=level, housing_type=housing_type, base_ym=ym)
-    # 단독·다가구는 전용면적이 없어 거래가 중위값으로 칠한다(ADR-0002).
-    per_m2 = housing_type is not HousingType.DETACHED
+    # 단독·다가구는 전용면적이 없어 늘 거래가 중위값(ADR-0002). 그 밖은 요청한 값, 없으면 ㎡당(예전 기본)
+    per_m2 = housing_type is not HousingType.DETACHED and metric != "median_price_krw"
     items = [
         RegionValue(
             code=r.region_code,

@@ -34,17 +34,21 @@ export class ApiError extends Error {
   }
 }
 
+/** 지도 대표값: 거래가 중위값(기본, 사용자 피드백 2026-12-01: 평당가는 보기 불편) 또는 ㎡당 중위가(평당가로 보여 줌) */
+export type MapMetric = "median_per_m2" | "median_price_krw";
+
 export function statsUrl(
-  params: { level: RegionLevel; type: HousingType; baseYm?: string },
+  params: { level: RegionLevel; type: HousingType; baseYm?: string; metric?: MapMetric },
   base = getApiBaseUrl(),
 ): string {
   const q = new URLSearchParams({ level: params.level, type: params.type });
   if (params.baseYm) q.set("base_ym", params.baseYm);
+  if (params.metric) q.set("metric", params.metric);
   return `${base}/stats?${q.toString()}`;
 }
 
 export async function fetchMapStats(
-  params: { level: RegionLevel; type: HousingType; baseYm?: string },
+  params: { level: RegionLevel; type: HousingType; baseYm?: string; metric?: MapMetric },
   init?: RequestInit,
 ): Promise<MapStats> {
   const res = await fetch(statsUrl(params), init);
@@ -124,6 +128,7 @@ export interface ComplexMarker {
   lat: number;
   n: number;
   median_per_m2: number | null;
+  median_price_krw?: number | null; // 최근 12개월 거래가 중위값(알약이 범례의 거래가 선택을 따름, 예전 응답엔 없음)
   last_deal_date: string | null;
 }
 

@@ -63,11 +63,13 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
  * 배경 지도의 3D 건물이 14단계부터 그려져서 같은 단계로 맞췄다. 확대·축소 모두 자동(사용자 결정, 2026-11-19).
  * - 13단계 이하: 0°(내려다봄, 2D)
  * - 13~14: 확대할수록 0° → 50°로 점점 기울어짐(축소하면 반대로)
- * - 14 이상: 최소 50°(비스듬히, 3D). 오른쪽 버튼으로 더 기울이는 것(최대 60°)과 방향 돌리기만 허용
+ * - 14 이상: 최소 50°(비스듬히, 3D). 오른쪽 버튼으로 더 기울이는 것(최대 72°)과 방향 돌리기만 허용
+ *   (사용자 피드백 2026-12-01: 최대 60°라 위아래로 끌어도 10°만 바뀌어 거의 안 움직였다 → 72°)
  */
 export const AUTO_3D_ZOOM = 14;
 export const FLAT_BELOW_ZOOM = 13;
 export const AUTO_3D_PITCH = 50;
+export const MAX_PITCH = 72;
 
 /**
  * 카메라가 움직일 때마다(애니메이션 매 프레임) 기울기를 정한다. MapLibre setTransformCameraUpdate에서 부른다.
@@ -243,20 +245,20 @@ export function selectionOffset(): unknown[] {
 }
 
 /**
- * 바다: 깊은 청록 + 빛이 일렁이는 물결무늬(사용자 참고 이미지, 2026-11-23). 무늬는 seaTexture.ts가 한 번 계산하는
- * 256px 타일 한 장이라 추가 자원이 거의 없다. 물 이름 글자는 밝게.
+ * 바다·강: 무늬 없는 차분한 청회색 한 가지(사용자 피드백 2026-12-01: 물결무늬 청록이 촌스러움).
+ * 시세 색(갈색·회색)과 겹치지 않게 채도를 낮추고, 물 이름 글자는 어둡게.
  */
-export const SEA_COLOR = "#0f8ea6"; // 깊은 청록(물결무늬 바탕과 같은 색, 무늬를 못 쓰는 경우의 대체)
-export const RIVER_COLOR = "#4cc3d6"; // 강·하천은 땅 안에서 무겁지 않게 한 단계 밝게
-export const SEA_LABEL_COLOR = "#e6fbff"; // 어두운 바다 위 밝은 글자
-export const SEA_LABEL_HALO = "rgba(4,60,72,0.7)";
-export const SEA_PATTERN_ID = "hm-sea";
+export const SEA_COLOR = "#aecbd8";
+export const RIVER_COLOR = "#9fc2d2";
+export const SEA_LABEL_COLOR = "#3d6272";
+export const SEA_LABEL_HALO = "rgba(255,255,255,0.7)";
 export const WATER_FILL_LAYERS = ["water"] as const;
 export const WATER_LINE_LAYERS = ["waterway_river", "waterway_other", "waterway_tunnel"] as const;
 export const WATER_LABEL_LAYERS = ["water_name_point_label", "water_name_line_label", "waterway_line_label"] as const;
 
-/** 지역 경계선: 불투명 흰색으로 또렷하게(전에는 0.4px·80%라 흐릿하다는 지적, 2026-11-23). */
-export const BOUNDARY_WIDTH = { sido: 1.6, sigungu: 1.6, dong: 1.2 } as const;
+/** 지역 경계선: 흰색을 반투명·가늘게(사용자 피드백 2026-12-01: 가격대 칸 경계가 딱딱함 → 옅고 부드럽게). */
+export const BOUNDARY_WIDTH = { sido: 1.2, sigungu: 1.0, dong: 0.8 } as const;
+export const BOUNDARY_OPACITY = 0.5;
 
 /** 선택 테두리 벌 이름과 시작 단계(backend app/domain/outlines.py OUTLINE_LODS와 같아야 한다). */
 export const OUTLINE_LOD_ZOOMS = [
