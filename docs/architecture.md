@@ -50,7 +50,7 @@ infra/      Terraform, docker-compose, Caddyfile
 ## 주요 API
 | 메서드·경로 | 설명 | 로그인 |
 |---|---|---|
-| `GET /stats?level=&type=&base_ym=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용) — 구현됨 | 불필요 |
+| `GET /stats?level=&type=&base_ym=&metric=` | 지역 코드별 대표값·건수·편차 + 색 단계 경계값 (지도 색칠용). `metric`=median_price_krw(거래가)·median_per_m2(㎡당), 비우면 유형별 기본(화면은 거래가가 기본) — 구현됨 | 불필요 |
 | `GET /stats/affordable` | 살 수 있는 곳 히트맵: 지역마다 최근 12개월 거래 중 구분별(규제지역·수도권·지방) 최대 집값 이하 비율(`share`, 거래 5건 미만은 null). `min_area_m2`로 작은 평형 거르기. `capped_area_m2`·`capped_max_*`(넷 함께): 면적 상한이 있는 대출(디딤돌 85㎡)은 그 크기 이하 거래만 그 최대 집값까지 더 셈(겹치지 않게). 소득·자산은 받지 않음(최대 집값만). 동별 정렬된 거래 가격을 유형·기준 월·면적마다 Redis에 6시간 두고 예산별로 이분 탐색(예산이 사람마다 달라도 DB를 다시 훑지 않음) — 구현됨 | — |
 | `GET /regions/{code}/outline?lod=` | 선택 테두리용 바깥 경계(축소용 z0·z9는 섬·잔 굴곡 정리, 10단계부터 orig는 원본 경계 그대로. 미리 계산해 저장). 단 z0의 닫기가 섬 사이 바다까지 감싸 실제 면적의 1.25배를 넘는 섬 지역(신안·완도·진도·통영 등)은 z0 대신 z9 벌. lod를 주면 그 한 벌만(화면은 지금 단계 것만 받음). 캐시 하루 — 구현됨 | 불필요 |
 | `POST /loan/estimate` | 대출 한도로 살 수 있는 최대 집값(LTV(서민·실수요자 단계 포함)·대출 총액 한도·DSR 중 가장 작은 값). 규정 숫자는 `knowledge/loan/rules.json`(기간·출처 포함), 계산은 `domain/loan_calc.py`. 입력한 소득·자산은 저장하지 않고 `Cache-Control: no-store`. 규정 기간이 끝났으면 503 — 구현됨 | 불필요 |
