@@ -1,10 +1,9 @@
-import type { MapStats } from "@/lib/api";
+import type { MapMetric, MapStats } from "@/lib/api";
 import { RedevSwatch, RegulatedSwatch } from "@/components/ColorSwatch";
 import Term from "@/components/Term";
 import {
   type ColorScope,
   formatKrw,
-  NO_DATA_STRIPE,
   perPyeong,
 } from "@/lib/colors";
 import { LEVEL_LABEL } from "@/lib/levels";
@@ -34,8 +33,11 @@ export default function Legend({
   redevelopment = false,
   collapsed,
   onCollapsedChange,
+  onMetricChange,
 }: {
   stats: MapStats | null;
+  // 거래가 ↔ 평당가 바꾸기(단독·다가구는 면적이 없어 거래가만, 그때는 없음)
+  onMetricChange?: (metric: MapMetric) => void;
   scale: { breaks: number[]; scope: ColorScope } | null;
   ramp: readonly string[];
   regulated?: boolean; // 대출 규제지역 테두리를 그리고 있으면 범례에도
@@ -93,6 +95,27 @@ export default function Legend({
           </svg>
         </span>
       </button>
+      {onMetricChange && (
+        <div role="radiogroup" aria-label="지도 가격 기준" className="mt-2 flex gap-0.5 rounded-lg bg-[rgba(118,118,128,0.12)] p-[2px] text-[12px]">
+          {(
+            [
+              ["median_price_krw", "거래가"],
+              ["median_per_m2", "평당가"],
+            ] as const
+          ).map(([m, name]) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={metric === m}
+              onClick={() => onMetricChange(m)}
+              className={`flex-1 rounded-md py-1 font-semibold ${metric === m ? "bg-white text-[#1d1d1f] shadow-sm" : "text-[#6e6e73] hover:text-[#1d1d1f]"}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"
         aria-hidden="true"
@@ -108,14 +131,8 @@ export default function Legend({
         </div>
       )}
       <p className="mt-2 flex items-center gap-1.5 text-[12px] text-[#3a3a3c]">
-        <span
-          className="inline-block size-2.5 rounded-sm ring-1 ring-neutral-300"
-          style={{
-            background: `repeating-linear-gradient(135deg, ${NO_DATA_STRIPE} 0 1px, transparent 1px 4px)`,
-          }}
-          aria-hidden="true"
-        />
-        거래가 적어 표시하지 않음
+        <span aria-hidden="true" className="inline-block size-2.5 rounded-sm ring-1 ring-neutral-300" />
+        거래가 적은 곳은 색을 칠하지 않음
       </p>
       {redevelopment && (
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#3a3a3c]">

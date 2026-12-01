@@ -53,6 +53,7 @@ import {
   type FacilityKind,
   type OutlineLod,
   type HousingType,
+  type MapMetric,
   type MapStats,
   markersToGeoJSON,
   type RegionLevel,
@@ -63,9 +64,7 @@ import {
   type ColorScope,
   formatKrw,
   NO_DATA_COLOR,
-  NO_DATA_STRIPE,
   perPyeong,
-  valuedCodes,
   viewBreaks,
 } from "@/lib/colors";
 import { KOREA_INITIAL_VIEW, KOREA_MAX_BOUNDS } from "@/lib/config";
@@ -121,11 +120,11 @@ import {
   SEA_COLOR,
   SEA_LABEL_COLOR,
   SEA_LABEL_HALO,
-  SEA_PATTERN_ID,
   RIVER_COLOR,
   WATER_FILL_LAYERS,
   WATER_LINE_LAYERS,
   WATER_LABEL_LAYERS,
+  BOUNDARY_OPACITY,
   BOUNDARY_WIDTH,
   selectionOffset,
   subwayCasingWidth as subwayCasingWidthExpr,
@@ -149,7 +148,7 @@ import {
   pillTextExpression,
 } from "@/lib/complexMarkers";
 import { drawFacilityIcon, enabledKinds, FACILITY_KINDS, facilityImageId, iconImageExpression } from "@/lib/facilities";
-import { fillImage, fillImageId, type PatternFill, patternImage, patternImageId, stripePattern } from "@/lib/pattern";
+import { fillImage, fillImageId, type PatternFill, patternImage, patternImageId } from "@/lib/pattern";
 import { type Affordability, buildShareExpression, overBudgetFill } from "@/lib/budgetMap";
 import { useColorAssist } from "@/lib/colorAssist";
 import { markChatActivity } from "@/lib/assistant";
@@ -158,7 +157,6 @@ import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, paddingAvoiding, type SelectionState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
-import { seaPattern } from "@/lib/seaTexture";
 
 const LEVELS = ALL_LEVELS;
 /** 지도를 계속 움직여 이전 요청을 취소한 것(실패가 아님) */
@@ -194,12 +192,10 @@ function cameraOf(map: MapLibreMap): CameraState {
  * 지도에 넣는 무늬 이미지(코드로 생성): "데이터 부족" 빗금 + 색 구분 돕기 무늬(정비구역 단계, 살 수 있는 곳 "없음").
  * 배경 지도를 바꾸면 이미지가 지워지므로 지도가 이 이미지를 찾을 때마다(styleimagemissing) 다시 넣는다
  */
-const NO_DATA_IMAGE = "no-data-stripe";
 const OVER_BUDGET_PATTERN = overBudgetFill(true).pattern as PatternFill;
 type TileImage = { width: number; height: number; data: Uint8Array; pixelRatio: number };
 // 이미지 이름 → 만들기(화면 화소 비율을 받아 그만큼 촘촘히: 레티나에서 흐리지 않게)
 const MAP_IMAGES = new Map<string, (pixelRatio: number) => TileImage>([
-  [NO_DATA_IMAGE, () => ({ ...stripePattern(NO_DATA_STRIPE), pixelRatio: 1 })],
   [patternImageId(OVER_BUDGET_PATTERN), (pr) => patternImage(OVER_BUDGET_PATTERN, pr)],
   ...REDEV_ASSIST_FILLS.map((f): [string, (pr: number) => TileImage] => [fillImageId(f), (pr) => fillImage(f, pr)]),
 ]);
@@ -290,6 +286,8 @@ export default function KoreaMap() {
   // 되살릴 스크롤은 되돌아간 그 지역에만: 다른 지역을 고르면 버린다
   const [restoreFor, setRestoreFor] = useState<string | null>(null);
   const [housingType, setHousingType] = useState<HousingType>("apartment");
+  // 지도 색·범례의 대표값: 거래가 중위값이 기본, 범례에서 평당가로 바꾼다(사용자 피드백 2026-12-01)
+  const [priceMetric, setPriceMetric] = useState<MapMetric>("median_price_krw");
   // 색 기준(보이는 지역끼리): 단계마다 마지막으로 잰 경계값. 그 단계 시세(stats)와 짝으로 둬서 유형이 바뀌면 저절로 무효
   const [viewScales, setViewScales] = useState<ByLevel<{ stats: MapStats; scale: Scale }>>({});
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -465,8 +463,8 @@ export default function KoreaMap() {
   // 조건(유형, 예산 입력)이 정해지면 세 단계를 한꺼번에 받아 둔다(lib/useLevelData). 확대 단계 경계를 넘는 순간
   // 새 단계 색이 이미 있어서, 받는 동안 지도 원본이 비쳤다가 번쩍 칠해지는 일이 없다.
   const priceData = useLevelData<MapStats>(
-    mapReady ? housingType : null,
-    (lv, signal) => fetchMapStats({ level: lv, type: housingType }, { signal }),
+    mapReady ? `${housingType}:${priceMetric}` : null,
+    (lv, signal) => fetchMapStats({ level: lv, type: housingType, metric: priceMetric }, { signal }),
     "시세를 불러오지 못했습니다",
   );
   const stats = priceData.data[level] ?? null;
@@ -631,18 +629,6 @@ export default function KoreaMap() {
           },
           firstLabel,
         );
-        // 대표값이 없는 지역 위에 빗금을 깐다. 처음에는 아무 지역도 고르지 않고(빈 목록),
-        // 시세를 받은 뒤 "값이 있는 지역이 아닌 곳"으로 필터를 바꾼다.
-        map.addLayer(
-          {
-            ...common,
-            id: `hm-nodata-${lv}`,
-            type: "fill",
-            filter: ["all", ["==", ["get", "level"], lv], ["in", ["get", "code"], ["literal", []]]] as unknown as never,
-            paint: { "fill-pattern": NO_DATA_IMAGE },
-          },
-          firstLabel,
-        );
         // 색 구분 돕기: 살 수 있는 곳 "예산 안 거래 없음" 지역 위 회색 점무늬(옅은 바탕은 아래 색칠 레이어가 칠함).
         // 지역은 effect 9-1이, 보이기(투명도)는 effect 6이 정한다
         map.addLayer(
@@ -660,7 +646,9 @@ export default function KoreaMap() {
             ...common,
             id: `hm-line-${lv}`,
             type: "line",
-            paint: { "line-color": "#ffffff", "line-width": BOUNDARY_WIDTH[lv], "line-opacity": 1 },
+            // 옅고 부드럽게(사용자 피드백 2026-12-01: 가격대 칸 경계가 자연스럽게). 둥근 이음·살짝 흐림
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#ffffff", "line-width": BOUNDARY_WIDTH[lv], "line-opacity": BOUNDARY_OPACITY, "line-blur": 0.6 },
           },
           firstLabel,
         );
@@ -1011,13 +999,8 @@ export default function KoreaMap() {
       for (const id of BASEMAP_PLACE_LABELS) {
         if (map.getLayer(id)) map.setLayerZoomRange(id, BASEMAP_PLACE_LABEL_MINZOOM, 24);
       }
-      // 에메랄드빛 바다(물 색만 바꿈)
-      if (!map.hasImage(SEA_PATTERN_ID)) map.addImage(SEA_PATTERN_ID, seaPattern());
-      for (const id of WATER_FILL_LAYERS) {
-        if (!map.getLayer(id)) continue;
-        map.setPaintProperty(id, "fill-color", SEA_COLOR);
-        map.setPaintProperty(id, "fill-pattern", SEA_PATTERN_ID);
-      }
+      // 바다·호수: 무늬 없이 차분한 색 하나(사용자 피드백 2026-12-01: 물결무늬가 촌스러움)
+      for (const id of WATER_FILL_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "fill-color", SEA_COLOR);
       for (const id of WATER_LINE_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, "line-color", RIVER_COLOR);
       for (const id of WATER_LABEL_LAYERS) {
         if (!map.getLayer(id)) continue;
@@ -1116,21 +1099,6 @@ export default function KoreaMap() {
       mapRef.current = null;
     };
   }, []);
-
-  // 2) 빗금: 단계마다 대표값이 "없는" 지역(목록에 없거나 값이 null). 시세가 도착한 단계마다 한 번
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!mapReady || !map) return;
-    for (const lv of LEVELS) {
-      const s = priceData.data[lv];
-      if (!s) continue;
-      map.setFilter(`hm-nodata-${lv}`, [
-        "all",
-        ["==", ["get", "level"], lv],
-        ["!", ["in", ["get", "code"], ["literal", valuedCodes(s.items)]]],
-      ] as never);
-    }
-  }, [mapReady, priceData.data]);
 
   // 3) 단지 마커: 지도를 움직이거나 유형을 바꾸면, 충분히 확대돼 있을 때만 화면 범위의 단지를 받는다
   useEffect(() => {
@@ -1470,7 +1438,6 @@ export default function KoreaMap() {
     if (!mapReady || !map) return;
     for (const lv of LEVELS) {
       map.setPaintProperty(`hm-fill-${lv}`, "fill-opacity", fillOpacity(view.priceStrength) as never);
-      map.setLayoutProperty(`hm-nodata-${lv}`, "visibility", view.priceStrength > 0 ? "visible" : "none");
       // 색 구분 돕기의 "없음" 점무늬: 지역 색과 같은 진하기(끄면 투명)
       map.setPaintProperty(`hm-over-${lv}`, "fill-opacity", (colorAssist ? fillOpacity(view.priceStrength) : 0) as never);
     }
@@ -1826,26 +1793,21 @@ export default function KoreaMap() {
           1024px 미만: 로고를 줄인 "HsM", 주택 유형은 펼침 단추 하나로. 휴대폰(640px 미만)은 두 줄 */}
       <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-2 p-4 sm:flex-nowrap sm:p-5 lg:gap-3 [&>*]:pointer-events-auto">
         <div className="flex w-full items-center gap-3 sm:w-auto sm:min-w-0 sm:flex-1 sm:gap-2 lg:gap-3 xl:flex-none">
-          {/* 워드마크: 픽셀 글꼴 Micro 5(layout.tsx의 --font-logo)를 배경 없이 지도 위에 크게(2026-11-26).
-              밝은 글자 + 진한 테두리 + 오른쪽 아래 입체 그림자(hm-logo, 사용자 시안). 소문자 s만 강조색(밝은 파랑).
-              크기: Micro 5 대문자는 글자 크기의 750/1650. 검색칸(48px)과 꼭 같은 106px는 너무 커서(사용자 의견 2026-11-26)
-              72px(대문자 약 33px, 검색칸의 약 2/3)로. 줄 높이를 대문자 높이와 같게 두어 검색칸과 가운데 맞춤(휴대폰 52px)
-              누르면 처음 화면으로(선택 해제 + 한반도 전체, "처음 화면" 단추와 같음) */}
+          {/* 워드마크: 깔끔한 굵은 글자를 검색칸과 같은 높이(48px)의 유리 칸에(사용자 피드백 2026-12-01: 게임 같은 픽셀 제목이
+              서비스와 안 어울림). 소문자 s만 강조색. 1024px 미만은 줄인 "HsM". 누르면 처음 화면으로(선택 해제 + 한반도 전체) */}
           <h1 className="shrink-0">
             <button
               type="button"
               onClick={resetView}
               aria-label="HOWs MUCH (하우스머치) 처음 화면으로"
               title="처음 화면으로"
-              className="hm-logo block select-none whitespace-nowrap rounded-[6px] font-[family-name:var(--font-logo)] text-[52px] font-normal leading-[24px] tracking-[0.02em] text-[#f2f2f4] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:text-[44px] sm:leading-[20px] lg:text-[56px] lg:leading-[26px] xl:text-[72px] xl:leading-[33px]"
+              className="hm-glass flex h-12 select-none items-center whitespace-nowrap rounded-[14px] px-4 text-[19px] font-extrabold tracking-[-0.03em] text-[#1d1d1f] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] lg:text-[21px]"
             >
-              {/* 1024px 미만은 줄인 로고 HsM(같은 글꼴·색·입체 그림자) */}
               <span className="lg:hidden" aria-hidden="true">
-                H<span className="text-[#4da3ff]">s</span>M
+                H<span className="text-[#0071e3]">s</span>M
               </span>
               <span className="max-lg:hidden" aria-hidden="true">
-                HOW<span className="text-[#4da3ff]">s</span>
-                <span className="ml-[0.3em]">MUCH</span>
+                HOW<span className="text-[#0071e3]">s</span> MUCH
               </span>
             </button>
           </h1>
@@ -1973,6 +1935,7 @@ export default function KoreaMap() {
         ) : (
           <Legend
             stats={stats}
+            onMetricChange={housingType === "detached" ? undefined : setPriceMetric}
             scale={scale}
             ramp={ramp}
             regulated={view.regulated && !!regulated}

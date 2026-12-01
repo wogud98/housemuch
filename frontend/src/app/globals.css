@@ -45,18 +45,6 @@ body {
      1) 진한 테두리 1.5px(8방향) — 밝은 지도 위에서도 글자 모양이 또렷하게
      2) 1px씩 쌓은 입체 그림자 2~7px(오른쪽 아래) — 시안의 두꺼운 블록 그림자
      3) 옅은 번짐 — 지도에서 살짝 떠 보이게 */
-  .hm-logo {
-    text-shadow:
-      1.5px 0 0 #1d1d1f, -1.5px 0 0 #1d1d1f, 0 1.5px 0 #1d1d1f, 0 -1.5px 0 #1d1d1f,
-      1.5px 1.5px 0 #1d1d1f, -1.5px 1.5px 0 #1d1d1f, 1.5px -1.5px 0 #1d1d1f, -1.5px -1.5px 0 #1d1d1f,
-      2px 2px 0 #2c2c2e,
-      3px 3px 0 #2c2c2e,
-      4px 4px 0 #2c2c2e,
-      5px 5px 0 #2c2c2e,
-      6px 6px 0 #2c2c2e,
-      7px 7px 0 #2c2c2e,
-      8px 9px 12px rgba(0, 0, 0, 0.25);
-  }
   /* 자물쇠도 로고와 같은 입체 그림자: drop-shadow를 겹치면 앞 그림자까지 다시 밀려 블록처럼 쌓인다(1px × 3 = 3px) */
   .hm-lock-3d {
     filter: drop-shadow(1px 1px 0 #2c2c2e) drop-shadow(1px 1px 0 #2c2c2e) drop-shadow(1px 1px 0 #2c2c2e)

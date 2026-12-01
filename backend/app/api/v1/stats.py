@@ -9,7 +9,7 @@ from app.core.errors import InvalidRequestError
 from app.db.redis import CacheKV, redis_dep
 from app.db.session import get_session
 from app.domain.housing import HousingType, RegionLevel
-from app.schemas.stats import AffordableResponse, MapStatsResponse
+from app.schemas.stats import AffordableResponse, MapStatsResponse, Metric
 from app.services.stats import get_affordable, get_map_stats
 
 router = APIRouter(tags=["stats"])
@@ -30,9 +30,17 @@ async def map_stats(
     base_ym: Annotated[
         str | None, Query(pattern=r"^\d{6}$", description="기준 월 YYYYMM. 비우면 가장 최근")
     ] = None,
+    metric: Annotated[
+        Metric | None,
+        Query(
+            description="대표값: median_price_krw(거래가 중위값)·median_per_m2(㎡당 중위가). 비우면 유형별 기본"
+        ),
+    ] = None,
 ) -> MapStatsResponse:
     _reject_ri(level)
-    result = await get_map_stats(session, level=level, housing_type=type, base_ym=base_ym)
+    result = await get_map_stats(
+        session, level=level, housing_type=type, base_ym=base_ym, metric=metric
+    )
     # 시세는 하루에 한 번 바뀐다. 브라우저·CloudFront가 10분 동안 재사용하게 해 서버 부담을 줄인다.
     response.headers["Cache-Control"] = "public, max-age=600"
     return result
