@@ -48,24 +48,28 @@ export default function Legend({
 }) {
   if (!stats) return null;
   if (collapsed) {
+    // 접혀 있어도 거래가·평당가는 고를 수 있게(사용자 요청 2026-12-01)
     return (
-      <button
-        type="button"
-        onClick={() => onCollapsedChange(false)}
-        aria-expanded={false}
-        aria-label="범례 펼치기(색이 진할수록 시세가 높음)"
-        title="범례 펼치기"
-        className="hm-glass flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
-      >
-        {/* 접혀 있어도 색이 가격을 뜻한다는 걸 알 수 있게 양 끝에 Low·High(사용자 요청 2026-11-26) */}
-        <span className="text-[#6e6e73]">Low</span>
-        <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
-          {ramp.map((c) => (
-            <span key={c} className="flex-1" style={{ background: c }} />
-          ))}
-        </span>
-        <span>High</span>
-      </button>
+      <div className="hm-glass flex min-h-11 items-center gap-1 rounded-xl pr-1.5">
+        <button
+          type="button"
+          onClick={() => onCollapsedChange(false)}
+          aria-expanded={false}
+          aria-label="범례 펼치기(색이 진할수록 시세가 높음)"
+          title="범례 펼치기"
+          className="flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#1d1d1f]"
+        >
+          {/* 접혀 있어도 색이 가격을 뜻한다는 걸 알 수 있게 양 끝에 Low·High(사용자 요청 2026-11-26) */}
+          <span className="text-[#6e6e73]">Low</span>
+          <span className="flex h-3 w-16 gap-[2px] overflow-hidden rounded-[3px]" aria-hidden="true">
+            {ramp.map((c) => (
+              <span key={c} className="flex-1" style={{ background: c }} />
+            ))}
+          </span>
+          <span>High</span>
+        </button>
+        {onMetricChange && <MetricToggle metric={stats.metric} onChange={onMetricChange} compact />}
+      </div>
     );
   }
   const { metric } = stats;
@@ -95,27 +99,7 @@ export default function Legend({
           </svg>
         </span>
       </button>
-      {onMetricChange && (
-        <div role="radiogroup" aria-label="지도 가격 기준" className="mt-2 flex gap-0.5 rounded-lg bg-[rgba(118,118,128,0.12)] p-[2px] text-[12px]">
-          {(
-            [
-              ["median_price_krw", "거래가"],
-              ["median_per_m2", "평당가"],
-            ] as const
-          ).map(([m, name]) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={metric === m}
-              onClick={() => onMetricChange(m)}
-              className={`flex-1 rounded-md py-1 font-semibold ${metric === m ? "bg-white text-[#1d1d1f] shadow-sm" : "text-[#6e6e73] hover:text-[#1d1d1f]"}`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
+      {onMetricChange && <MetricToggle metric={metric} onChange={onMetricChange} />}
       <div
         className="mt-2 flex h-3 w-full gap-[2px] overflow-hidden rounded-[4px]"
         aria-hidden="true"
@@ -162,5 +146,45 @@ export default function Legend({
         {ymLabel(stats.base_ym)} 기준 · 국토교통부 실거래가
       </p>
     </section>
+  );
+}
+
+const METRIC_CHOICES = [
+  ["median_price_krw", "거래가"],
+  ["median_per_m2", "평당가"],
+] as const;
+
+/**
+ * 지도 가격 기준 고르기(거래가·평당가, 사용자 피드백 2026-12-01). 켜진 칸은 서버가 실제로 준 대표값(stats.metric)을 따른다:
+ * 화면에 보이는 색이 무엇 기준인지와 어긋나지 않게. compact: 접힌 범례 옆 작은 모양
+ */
+function MetricToggle({
+  metric,
+  onChange,
+  compact = false,
+}: {
+  metric: MapMetric;
+  onChange: (metric: MapMetric) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="지도 가격 기준"
+      className={`flex gap-0.5 rounded-lg bg-[rgba(118,118,128,0.12)] p-[2px] text-[12px] ${compact ? "" : "mt-2"}`}
+    >
+      {METRIC_CHOICES.map(([m, name]) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={metric === m}
+          onClick={() => onChange(m)}
+          className={`${compact ? "px-2" : "flex-1"} rounded-md py-1 font-semibold ${metric === m ? "bg-white text-[#1d1d1f] shadow-sm" : "text-[#6e6e73] hover:text-[#1d1d1f]"}`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
   );
 }
