@@ -32,11 +32,12 @@ export const MINIMAP_EDGE_INSET = 12;
 
 /**
  * 미니맵을 보일 때(아니면 지도 인스턴스도 만들지 않는다): 단지·3D 단계(확대 단계 눈금의 "단지·3D", 확대 14 이상 —
- * lib/zoomScale stageAt)이고 휴대폰 폭이 아닐 때. 고른 지역·오른쪽 패널과는 상관없다(사용자 요청 2026-11-28).
+ * lib/zoomScale stageAt)이고 휴대폰 폭이 아니며 오른쪽 패널이 닫혀 있을 때.
+ * 패널이 열리면 숨긴다(사용자 피드백 2026-12-01: 패널과 미니맵이 함께 있으면 지도를 너무 많이 가림. 패널이 이미 고른 곳을 알려 줌).
  * 휴대폰 폭은 화면이 좁고 오른쪽 패널이 아래 시트라 자리가 없다.
  */
-export function miniMapVisible(stage: ZoomStageKey, phone: boolean): boolean {
-  return stage === "complex" && !phone;
+export function miniMapVisible(stage: ZoomStageKey, phone: boolean, panelOpen = false): boolean {
+  return stage === "complex" && !phone && !panelOpen;
 }
 
 /** MapLibre가 쓰는 0단계 세계 폭(px). 확대 z의 세계 폭은 512 × 2^z */

@@ -31,7 +31,7 @@ import Legend from "@/components/Legend";
 import MiniMap from "@/components/MiniMap";
 import MorphBox from "@/components/MorphBox";
 import MyPagePanel from "@/components/MyPagePanel";
-import { PANEL_LEFT_EDGE, useSavedPanelWidth } from "@/components/PanelResizer";
+import { useSavedPanelWidth } from "@/components/PanelResizer";
 import Presence from "@/components/Presence";
 import MapControls, { type MapView } from "@/components/MapControls";
 import RegionPanel from "@/components/RegionPanel";
@@ -97,6 +97,7 @@ import {
   KOREAN_NAME,
   LABELS_TILES_PATH,
   outlineLodFor,
+  MAX_PITCH,
   pitchForZoom,
   ASSIST_CASING,
   ASSIST_INK,
@@ -157,6 +158,7 @@ import { loadSavedView, saveView } from "@/lib/viewSession";
 import { isReady, useMe } from "@/lib/session";
 import { boundsOf, type CameraState, paddingAvoiding, type SelectionState, rightClickAction, RIGHT_CLICK_WINDOW_MS, ViewHistory } from "@/lib/mapGestures";
 import { easeInOutCubic, MOTION, MOUSE_MOTION } from "@/lib/motion";
+import { isRotateDrag, rotateStep } from "@/lib/mouseRotate";
 
 const LEVELS = ALL_LEVELS;
 /** 지도를 계속 움직여 이전 요청을 취소한 것(실패가 아님) */
@@ -524,6 +526,7 @@ export default function KoreaMap() {
       bearing: saved?.bearing ?? 0,
       pitch: saved?.pitch ?? 0,
       maxBounds: KOREA_MAX_BOUNDS,
+      maxPitch: MAX_PITCH,
       // 마우스 움직임 곡선(lib/motion.ts MOUSE_MOTION): 끌다 놓으면 감속하며 멈춤, 더블클릭 확대는 아래에서 직접
       dragPan: MOUSE_MOTION.dragPan,
       doubleClickZoom: false,
@@ -1093,8 +1096,38 @@ export default function KoreaMap() {
     map.on("zoomend", onZoom);
     map.on("styleimagemissing", (e: { id: string }) => addMapImage(map, e.id));
 
+    // 오른쪽 버튼(또는 Ctrl+왼쪽) 끌기 = 방향·기울기(lib/mouseRotate, 사용자 피드백 2026-12-01: 회전이 너무 빠르고
+    // 기울기는 거의 안 바뀜). MapLibre 기본 처리기는 끈다. 제자리 오른쪽 클릭(위 선택 해제·뒤로)은 그대로 map 이벤트로
+    map.dragRotate.disable();
+    const rotateAbort = new AbortController();
+    const listen = { signal: rotateAbort.signal };
+    let rotateFrom: { x: number; y: number } | null = null;
+    const container = map.getCanvasContainer();
+    container.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!isRotateDrag(e)) return;
+        rotateFrom = { x: e.clientX, y: e.clientY };
+        map.stop();
+      },
+      listen,
+    );
+    container.addEventListener("contextmenu", (e) => e.preventDefault(), listen); // 브라우저 메뉴 대신 지도 조작
+    window.addEventListener(
+      "mousemove",
+      (e) => {
+        if (!rotateFrom) return;
+        const step = rotateStep(e.clientX - rotateFrom.x, e.clientY - rotateFrom.y);
+        rotateFrom = { x: e.clientX, y: e.clientY };
+        map.jumpTo({ bearing: map.getBearing() + step.bearing, pitch: map.getPitch() + step.pitch });
+      },
+      listen,
+    );
+    window.addEventListener("mouseup", () => (rotateFrom = null), listen);
+
     // 컴포넌트가 화면에서 사라질 때 지도를 정리한다. 안 하면 WebGL 메모리가 계속 쌓인다.
     return () => {
+      rotateAbort.abort();
       map.remove();
       mapRef.current = null;
     };
@@ -1686,10 +1719,9 @@ export default function KoreaMap() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.easeTo({ center: to, duration: reduce ? 0 : MOTION.moveMs, easing: easeInOutCubic });
   };
-  // 미니맵: 단지·3D 단계면 고른 지역·패널과 상관없이 늘 보인다(아니면 인스턴스 없음, lib/miniMap miniMapVisible)
-  const showMiniMap = mapInstance != null && miniMapVisible(zoomStage, phone);
-  // 오른쪽 패널(지역·단지·마이페이지)이 열려 있으면 그 바로 왼쪽으로 비켜 가려지지 않게
+  // 미니맵: 단지·3D 단계이고 오른쪽 패널(지역·단지·마이페이지)이 닫혀 있을 때만(아니면 인스턴스 없음, lib/miniMap miniMapVisible)
   const rightPanelOpen = selectedCode != null || selectedComplexId != null || myPageOpen;
+  const showMiniMap = mapInstance != null && miniMapVisible(zoomStage, phone, rightPanelOpen);
 
   /** 되돌아갈 때 되살릴 지금 선택(지역·단지·지역 패널 스크롤·마이페이지) */
   const selectionNow = (): SelectionState => ({
@@ -1763,15 +1795,12 @@ export default function KoreaMap() {
       <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 max-sm:hidden">
         <ZoomScale map={mapInstance} onStage={goToStage} />
       </div>
-      {/* 3D 단계 미니맵(사용자 요청 2026-11-28) 자리: 지도 오른쪽 아래 구석(패널 아래 끝과 같은 높이 5.5rem). 오른쪽 패널이 열려
-          있으면 패널 바로 왼쪽으로 비켜 선다(가려지지 않게). 왼쪽은 확대 단계 눈금·범례·예산 패널, 아래 가운데는 단추 줄(바닥에서
+      {/* 3D 단계 미니맵(사용자 요청 2026-11-28) 자리: 지도 오른쪽 아래 구석(패널 아래 끝과 같은 높이 5.5rem). 오른쪽 패널이 열리면
+          숨는다(miniMapVisible). 왼쪽은 확대 단계 눈금·범례·예산 패널, 아래 가운데는 단추 줄(바닥에서
           24~68px)이라 넓은 창에서는 아무것과도 겹치지 않는다. 겹침 순서는 확대 단계 눈금처럼 지도 바로 위(z 없음): 좁은 창에서
           범례·재리·정비구역 카드·상담 창이 닿으면 그쪽이 덮는다(미니맵은 보조 정보라 가려져도 되고, 조작 단추를 가리면 안 된다).
           휴대폰 폭은 그리지 않는다(miniMapVisible) */}
-      <div
-        className="pointer-events-none absolute bottom-[5.5rem] transition-[right] duration-300 motion-reduce:transition-none [&>*]:pointer-events-auto"
-        style={{ right: rightPanelOpen ? `calc(${PANEL_LEFT_EDGE} + 0.75rem)` : "1.25rem" }}
-      >
+      <div className="pointer-events-none absolute bottom-[5.5rem] right-5 [&>*]:pointer-events-auto">
         <SlidePresence
           value={showMiniMap ? mapInstance : null}
           side="right"
