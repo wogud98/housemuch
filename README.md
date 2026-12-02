@@ -32,6 +32,7 @@
 - 기간: 2026.11.18–2026.12.01
 - 형태: 개인 프로젝트. AI 코딩 에이전트(Claude Code)와 함께 요구사항 → 설계 → 구현 → 테스트 순서로 개발
 - 문서: 요구사항은 [specs/](specs/), 설계 결정 7건은 [docs/adr/](docs/adr/), AI 품질 측정은 [docs/llm-quality-log.md](docs/llm-quality-log.md)에 남김
+- 발표: SKT ALEPH 캡스톤 발표 자료 25장, 발표자 노트 포함 ([PPTX](docs/presentation/HOWs_MUCH_발표자료.pptx))
 
 ## ◆ 화면 구성
 
@@ -245,3 +246,4 @@ flowchart TD
 - [docs/runbook.md](docs/runbook.md): 배포, 백업, 데이터 옮기기
 - [docs/llm-quality-log.md](docs/llm-quality-log.md): AI 상담 품질 측정 기록
 - [docs/privacy-policy.md](docs/privacy-policy.md): 개인정보 처리방침
+- [docs/presentation/](docs/presentation/): SKT ALEPH 캡스톤 발표 자료(PPTX)
