@@ -1,6 +1,6 @@
 # 하우스머치 backend 이미지. api와 worker가 같은 이미지를 쓰고, 실행 명령만 다르다.
 # 빌드 기준 폴더는 저장소 최상위(knowledge/를 함께 넣기 위해). 넣을 파일은 Dockerfile.dockerignore가 정한다.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # uv 실행 파일만 공식 이미지에서 복사해 온다(버전 고정).
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
